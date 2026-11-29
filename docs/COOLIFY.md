@@ -23,7 +23,9 @@
 | `RUN_SEED` | – | Default `true`. Isi `false` kalau tidak ingin seed setiap start |
 | `DEMO_DATA` / `DEMO_PASSWORD` | – | `DEMO_DATA=true` membuat akun dan data demo setiap start. **Hanya untuk staging** |
 
-Centang **Is Secret** untuk password, secret, dan key.
+Centang **Is Secret** untuk password, secret, dan key. **Jangan** centang *Build Variable* untuk env di atas; semuanya dipakai saat container berjalan.
+
+Jika env wajib kosong, log deploy menampilkan `[fazt] ERROR: environment variable belum diisi di Coolify: ...`. Jika `DIRECT_URL` kosong, container memakai `DATABASE_URL` dan menampilkan peringatan. Untuk Supabase, tetap isi `DIRECT_URL` (Session pooler, port 5432) karena migrasi lewat pooler transaksi (port 6543) bisa gagal.
 
 ## 3. Storage lokal (jika belum ada S3)
 

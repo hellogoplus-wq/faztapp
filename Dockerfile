@@ -1,6 +1,6 @@
 # Fazt WebApp — image produksi (Coolify: Build Pack = Dockerfile, port 3000)
 FROM node:22-bookworm-slim AS base
-RUN apt-get update && apt-get install -y --no-install-recommends openssl ca-certificates fontconfig fonts-dejavu-core \
+RUN apt-get update && apt-get install -y --no-install-recommends openssl ca-certificates curl fontconfig fonts-dejavu-core \
   && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 
@@ -33,6 +33,6 @@ RUN mkdir -p /app/storage && chown node:node /app/storage && chmod +x docker-ent
 USER node
 EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
-  CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORT||3000)+'/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+  CMD curl -fsS "http://127.0.0.1:${PORT:-3000}/api/health" >/dev/null || exit 1
 ENTRYPOINT ["./docker-entrypoint.sh"]
 CMD ["npx", "next", "start"]
