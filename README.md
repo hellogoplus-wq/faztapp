@@ -40,6 +40,16 @@ Situs: http://localhost:3000 · Panel tim: http://localhost:3000/admin
 
 ## Deploy
 
+**Panduan lengkap:** [`docs/COOLIFY.md`](docs/COOLIFY.md) (Docker + Coolify) dan [`docs/SUPABASE.md`](docs/SUPABASE.md) (database). Ringkasan di bawah.
+
+## Akun demo
+
+```bash
+DEMO_PASSWORD='password-demo' npm run db:demo     # Owner + Fotografer demo, 3 link klien (QR aktif, galeri terbit, belum DP)
+npm run db:demo:clean                             # hapus semua data demo
+```
+Klien tidak punya akun: mereka masuk lewat link booking `/b/<kode>` dan link galeri `/g/<token>`.
+
 ### 1. Database: Supabase
 1. Buat project di Supabase.
 2. Buka **Project Settings → Database → Connection string**:

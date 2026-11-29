@@ -408,3 +408,24 @@ export async function finishSessionAction(bookingId: string) {
   revalidatePath(`/admin/sesi/${bookingId}`);
   revalidatePath(`/admin/bookings/${bookingId}`);
 }
+
+// ───────── Akun saya ─────────
+
+export async function changePassword(_: FormState, f: FormData): Promise<FormState> {
+  try {
+    const bcrypt = (await import("bcryptjs")).default;
+    const { requireUser } = await import("@/lib/auth");
+    const me = await requireUser();
+    const current = String(f.get("current") ?? "");
+    const next = String(f.get("next") ?? "");
+    if (next.length < 10) return { error: "Password baru minimal 10 karakter" };
+    if (next !== String(f.get("confirm") ?? "")) return { error: "Konfirmasi password tidak sama" };
+    const user = await db.user.findUniqueOrThrow({ where: { id: me.id } });
+    if (!(await bcrypt.compare(current, user.passwordHash))) return { error: "Password lama salah" };
+    await db.user.update({ where: { id: me.id }, data: { passwordHash: await hashPassword(next) } });
+    await audit(me.id, "user.password_change", "User", me.id);
+    return { ok: "Password diganti" };
+  } catch (e) {
+    return fail(e);
+  }
+}

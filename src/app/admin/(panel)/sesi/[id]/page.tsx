@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
-import { requirePerm } from "@/lib/auth";
+import { requirePagePerm } from "@/lib/auth";
 import { liveState } from "@/lib/session";
 import { fmtDateTime } from "@/lib/util";
 import { StaffSession } from "@/components/session/StaffSession";
@@ -13,7 +13,7 @@ export default async function SessionPage({ params }: { params: { id: string } }
     include: { client: true, city: true, package: { include: { service: true } }, checkedInBy: true },
   });
   if (!b) notFound();
-  await requirePerm("gallery.manage", b.cityId);
+  await requirePagePerm("gallery.manage", b.cityId);
   const live = await liveState(b.code);
   if (!live) notFound();
 

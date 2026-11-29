@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { BookingStatus, Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
-import { cityScope, requirePerm } from "@/lib/auth";
+import { cityScope, requirePagePerm } from "@/lib/auth";
 import { rupiah } from "@/lib/pricing";
 import { fmtDateTime } from "@/lib/util";
 import { STATUS_LABEL, STATUS_TONE } from "@/lib/status";
@@ -14,7 +14,7 @@ export default async function BookingsPage({
 }: {
   searchParams: { status?: string; kota?: string; q?: string };
 }) {
-  const user = await requirePerm("bookings.view");
+  const user = await requirePagePerm("bookings.view");
   const scope = cityScope(user, "bookings.view");
   const cities = await db.city.findMany({ where: scope.cityId ? { id: scope.cityId } : {}, orderBy: { name: "asc" } });
 

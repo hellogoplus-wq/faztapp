@@ -69,7 +69,7 @@ async function makePhotos() {
   await shot(page, "01-home");
   await page.click("text=Manado");
   await page.waitForURL(`${BASE}/kota/manado`);
-  ok((await page.locator(".pkg").count()) === 11, "11 paket Manado tampil");
+  ok((await page.locator(".grid .pkg").count()) === 11, "11 paket Manado tampil");
   ok(await seen(page.locator("text=Rp480.000")), "harga Rp480.000 tampil");
   await shot(page, "02-kota");
 
@@ -111,6 +111,8 @@ async function makePhotos() {
   const bookingUrl = page.url();
 
   // 6. CHECK-IN QR. Geser jadwal ke 30 menit lagi agar QR aktif (dibuka 2 jam sebelum).
+  // Database uji: kosongkan jadwal lain di sekitar sekarang agar tes tidak terganggu sisa run sebelumnya.
+  sql(`UPDATE "Booking" SET "startAt" = "startAt" - interval '400 days', "endAt" = "endAt" - interval '400 days' WHERE code NOT IN ('${code}', '${code2}') AND "startAt" < now() + interval '12 hours' AND "endAt" > now() - interval '12 hours'`);
   sql(`UPDATE "Booking" SET "startAt" = now() + interval '30 minutes', "endAt" = now() + interval '90 minutes' WHERE code = '${code}'`);
   sql(`UPDATE "Booking" SET "startAt" = now() + interval '10 hours', "endAt" = now() + interval '630 minutes' WHERE code = '${code2}'`);
   const client = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
@@ -262,8 +264,15 @@ async function makePhotos() {
   await ep.waitForURL(`${BASE}/admin`);
   ok(!(await ep.locator("nav >> text=Harga & Pajak").count()), "Editor tidak melihat menu Harga");
   const r = await ep.goto(`${BASE}/admin/harga`);
-  ok(r.status() >= 400 || (await ep.locator("text=Tidak punya izin").count()) > 0 || (await ep.content()).includes("Tidak punya izin"), "Editor ditolak membuka Harga");
+  ok(await seen(ep.locator("h1", { hasText: "Tidak punya akses" })), "Editor ditolak membuka Harga (halaman Tidak punya akses)");
 
+  // Ganti password Editor dari halaman Akun saya
+  await ep.goto(`${BASE}/admin/akun`);
+  await ep.fill("#current", "editor-password-123");
+  await ep.fill("#next", "editor-password-baru-456");
+  await ep.fill("#confirm", "editor-password-baru-456");
+  await ep.click("text=Ganti password");
+  ok(await seen(ep.locator("text=Password diganti")), "ganti password dari Akun saya");
   await shot(page, "08-tim");
   ok(errors.length === 0, `tidak ada error JS di browser ${errors.length ? errors.join(" | ") : ""}`);
   await browser.close();

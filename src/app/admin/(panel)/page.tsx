@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { db } from "@/lib/db";
-import { cityScope, requirePerm } from "@/lib/auth";
+import { cityScope, requirePagePerm } from "@/lib/auth";
 import { onTimeRate } from "@/lib/schedule";
 import { rupiah } from "@/lib/pricing";
 import { fmtDateTime } from "@/lib/util";
@@ -8,7 +8,7 @@ import { STATUS_LABEL, STATUS_TONE } from "@/lib/status";
 import { SlaBadge } from "@/components/SlaBadge";
 
 export default async function Dashboard() {
-  const user = await requirePerm("bookings.view");
+  const user = await requirePagePerm("bookings.view");
   const scope = cityScope(user, "bookings.view");
   const now = new Date();
   const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);

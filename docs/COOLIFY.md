@@ -1,0 +1,61 @@
+# Deploy Fazt WebApp di Coolify
+
+## 1. Buat resource
+
+1. Coolify → **Projects → + New → Application**.
+2. Sumber: GitHub repo `hellogoplus-wq/faztapp`, branch `main`.
+3. **Build Pack: Dockerfile.** Dockerfile ada di root repo.
+4. **Ports Exposes: `3000`.**
+5. **Domain:** misalnya `https://app.fazt.photo`. Coolify mengurus HTTPS (Let's Encrypt) secara otomatis.
+6. Health check sudah ada di image (`/api/health`). Kalau mau mengisinya di Coolify juga: path `/api/health`, port `3000`.
+
+## 2. Environment variables
+
+| Variabel | Wajib | Isi |
+| --- | --- | --- |
+| `DATABASE_URL` | ✓ | Transaction pooler Supabase (lihat `docs/SUPABASE.md`) |
+| `DIRECT_URL` | ✓ | Session pooler Supabase |
+| `SESSION_SECRET` | ✓ | Acak minimal 32 karakter: `openssl rand -base64 48`. **Jangan diganti setelah live:** semua user ter-logout dan QR yang sedang aktif jadi tidak valid |
+| `APP_URL` | ✓ | Domain publik, misalnya `https://app.fazt.photo` (dipakai untuk link galeri dan QR) |
+| `ADMIN_EMAIL` / `ADMIN_PASSWORD` | ✓ (pertama kali) | Akun Owner pertama. Password minimal 10 karakter. Setelah login, ganti password di **Akun saya**, lalu hapus `ADMIN_PASSWORD` dari env |
+| `STORAGE_DRIVER` | ✓ | `s3` untuk produksi. `local` hanya kalau memakai volume (lihat poin 3) |
+| `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_FORCE_PATH_STYLE` | jika `s3` | Dari penyedia S3. Bucket **privat** |
+| `RUN_SEED` | – | Default `true`. Isi `false` kalau tidak ingin seed setiap start |
+| `DEMO_DATA` / `DEMO_PASSWORD` | – | `DEMO_DATA=true` membuat akun dan data demo setiap start. **Hanya untuk staging** |
+
+Centang **Is Secret** untuk password, secret, dan key.
+
+## 3. Storage lokal (jika belum ada S3)
+
+Kalau sementara memakai `STORAGE_DRIVER=local`, tambahkan **Persistent Storage** di Coolify:
+- Destination path: `/app/storage`
+
+Tanpa volume ini, **semua foto hilang setiap kali redeploy.**
+
+## 4. Deploy dan cek
+
+1. Klik **Deploy**. Di log akan muncul `Menjalankan migrasi database...`, lalu `RLS aktif di semua tabel.`, lalu `Seed selesai.`
+2. Buka `https://<domain>/api/health`. Harusnya muncul `{"ok":true}`.
+3. Login di `https://<domain>/admin/login`.
+
+## 5. Akun demo (staging)
+
+Jalankan sekali dari **Terminal** container di Coolify:
+
+```bash
+DEMO_PASSWORD='password-demo-kamu' npm run db:demo
+```
+
+Hasilnya dicetak di layar: akun Owner demo, akun Fotografer demo, dan 3 link klien (QR check-in aktif, galeri sudah terbit, belum DP). Data demo dihapus dengan:
+
+```bash
+npm run db:demo:clean
+```
+
+## 6. Update aplikasi
+
+Push ke `main`, lalu **Redeploy** (atau aktifkan *Auto Deploy* lewat GitHub App). Migrasi baru jalan otomatis saat container start.
+
+## Spesifikasi server
+
+Minimal 2 vCPU / 2 GB RAM (build Next.js dan pemrosesan foto dengan sharp butuh memori). Untuk upload banyak foto sekaligus, 4 GB lebih nyaman.

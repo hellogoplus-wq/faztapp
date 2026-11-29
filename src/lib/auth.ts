@@ -92,6 +92,13 @@ export async function requirePerm(perm: Permission, cityId?: string | null): Pro
   return u;
 }
 
+/** Untuk halaman: tanpa izin → halaman "Tidak punya akses" (pesan error tidak tampil di produksi). */
+export async function requirePagePerm(perm: Permission, cityId?: string | null): Promise<SessionUser> {
+  const u = await requireUser();
+  if (!can(u.grants, perm, cityId)) redirect(`/admin/tanpa-akses?izin=${encodeURIComponent(perm)}`);
+  return u;
+}
+
 export function userCan(u: SessionUser, perm: Permission, cityId?: string | null) {
   return can(u.grants, perm, cityId);
 }

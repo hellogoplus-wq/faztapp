@@ -30,7 +30,7 @@ export const DEFAULT_ROLES: { key: string; name: string; permissions: Permission
   },
   { key: "purchasing", name: "Purchasing", permissions: ["bookings.view"] },
   { key: "cs", name: "Customer Service", permissions: ["bookings.view", "bookings.manage"] },
-  { key: "photographer", name: "Fotografer", permissions: ["gallery.manage"] },
+  { key: "photographer", name: "Fotografer", permissions: ["bookings.view", "gallery.manage"] },
 ];
 
 export type Grant = { permissions: string[]; cityId: string | null };

@@ -1,11 +1,11 @@
 import { db } from "@/lib/db";
-import { requirePerm } from "@/lib/auth";
+import { requirePagePerm } from "@/lib/auth";
 import { durationLabel } from "@/lib/catalog";
 import { ActionForm } from "@/components/ActionForm";
 import { saveAddOn, savePackage, saveService } from "../../actions";
 
 export default async function CatalogPage() {
-  await requirePerm("catalog.manage");
+  await requirePagePerm("catalog.manage");
   const [services, addOns] = await Promise.all([
     db.service.findMany({ orderBy: { sort: "asc" }, include: { packages: { orderBy: { sort: "asc" } } } }),
     db.addOn.findMany({ orderBy: { sort: "asc" } }),

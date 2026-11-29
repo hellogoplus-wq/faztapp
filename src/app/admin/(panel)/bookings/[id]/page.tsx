@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
-import { requirePerm, userCan } from "@/lib/auth";
+import { requirePagePerm, userCan } from "@/lib/auth";
 import { percentFromBp, rupiah } from "@/lib/pricing";
 import { fmtDateTime, waLink } from "@/lib/util";
 import { STATUS_LABEL, STATUS_TONE } from "@/lib/status";
@@ -23,7 +23,7 @@ export default async function BookingDetail({ params }: { params: { id: string }
     },
   });
   if (!b) notFound();
-  const user = await requirePerm("bookings.view", b.cityId);
+  const user = await requirePagePerm("bookings.view", b.cityId);
   const can = (p: Parameters<typeof userCan>[1]) => userCan(user, p, b.cityId);
 
   const appUrl = process.env.APP_URL ?? "";

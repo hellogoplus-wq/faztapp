@@ -1,0 +1,10 @@
+node_modules
+.next
+.git
+.env
+.env.*
+!.env.example
+storage
+e2e/output
+*.bundle
+npm-debug.log

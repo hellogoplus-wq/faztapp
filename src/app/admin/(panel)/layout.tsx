@@ -29,6 +29,7 @@ export default async function PanelLayout({ children }: { children: React.ReactN
             {n.label}
           </Link>
         ))}
+        <Link href="/admin/akun">Akun saya</Link>
         <Link href="/" target="_blank">
           Lihat situs ↗
         </Link>

@@ -1,12 +1,12 @@
 import { db } from "@/lib/db";
-import { requirePerm } from "@/lib/auth";
+import { requirePagePerm } from "@/lib/auth";
 import { ActionForm } from "@/components/ActionForm";
 import { saveCity } from "../../actions";
 
 type City = Awaited<ReturnType<typeof db.city.findMany>>[number];
 
 export default async function CitiesPage() {
-  await requirePerm("cities.manage");
+  await requirePagePerm("cities.manage");
   const cities = await db.city.findMany({ orderBy: { name: "asc" } });
   return (
     <div className="stack">

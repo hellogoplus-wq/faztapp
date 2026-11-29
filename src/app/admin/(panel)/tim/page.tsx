@@ -1,11 +1,11 @@
 import { db } from "@/lib/db";
-import { requirePerm } from "@/lib/auth";
+import { requirePagePerm } from "@/lib/auth";
 import { PERMISSIONS } from "@/lib/permissions";
 import { ActionForm } from "@/components/ActionForm";
 import { addUserRole, createUser, removeUserRole, saveRole, toggleUser } from "../../actions";
 
 export default async function TeamPage() {
-  const me = await requirePerm("users.manage");
+  const me = await requirePagePerm("users.manage");
   const [users, roles, cities] = await Promise.all([
     db.user.findMany({ orderBy: { createdAt: "asc" }, include: { roles: { include: { role: true, city: true } } } }),
     db.role.findMany({ orderBy: { name: "asc" } }),

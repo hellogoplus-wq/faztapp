@@ -1,12 +1,12 @@
 import Link from "next/link";
 import { db } from "@/lib/db";
-import { requirePerm, userCan } from "@/lib/auth";
+import { requirePagePerm, userCan } from "@/lib/auth";
 import { durationLabel } from "@/lib/catalog";
 import { ActionForm } from "@/components/ActionForm";
 import { savePricing } from "../../actions";
 
 export default async function PricingPage({ searchParams }: { searchParams: { kota?: string } }) {
-  const user = await requirePerm("pricing.manage");
+  const user = await requirePagePerm("pricing.manage");
   const cities = (await db.city.findMany({ orderBy: { name: "asc" } })).filter((c) => userCan(user, "pricing.manage", c.id));
   const city = cities.find((c) => c.slug === searchParams.kota) ?? cities[0];
   if (!city) return <p>Belum ada kota.</p>;
