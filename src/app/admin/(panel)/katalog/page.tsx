@@ -14,7 +14,7 @@ export default async function CatalogPage() {
   return (
     <div className="stack">
       <h1>Layanan &amp; Paket</h1>
-      <p className="muted">Katalog berlaku untuk semua kota. Harga diatur per kota di menu Harga &amp; Pajak. Paket tanpa harga tidak tampil ke klien.</p>
+      <p className="muted">Add-on dengan "tambah waktu sesi" muncul sebagai pilihan klien saat sesi berakhir (harganya diisi per kota). Katalog berlaku untuk semua kota. Harga diatur per kota di menu Harga &amp; Pajak. Paket tanpa harga tidak tampil ke klien.</p>
 
       {services.map((s) => (
         <details key={s.id} className="card" open>
@@ -86,12 +86,14 @@ export default async function CatalogPage() {
             <input type="hidden" name="id" value={a.id} />
             <div className="field"><label>Nama</label><input name="name" defaultValue={a.name} /></div>
             <div className="field"><label>Deskripsi</label><input name="description" defaultValue={a.description ?? ""} /></div>
+            <div className="field"><label>Tambah waktu sesi (menit)</label><input name="extraMinutes" type="number" min={0} defaultValue={a.extraMinutes ?? ""} placeholder="kosong = bukan tambah waktu" /></div>
             <label className="check field"><input type="checkbox" name="active" defaultChecked={a.active} /> Aktif</label>
           </ActionForm>
         ))}
         <ActionForm action={saveAddOn} className="card" submitLabel="Tambah add-on" submitClass="btn small">
           <div className="field"><label>Nama add-on baru</label><input name="name" placeholder="mis. Tambahan 1 orang" required /></div>
           <div className="field"><label>Deskripsi</label><input name="description" /></div>
+          <div className="field"><label>Tambah waktu sesi (menit)</label><input name="extraMinutes" type="number" min={0} placeholder="kosong = bukan tambah waktu" /></div>
           <label className="check field"><input type="checkbox" name="active" defaultChecked /> Aktif</label>
         </ActionForm>
       </div>

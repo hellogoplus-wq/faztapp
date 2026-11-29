@@ -37,7 +37,7 @@ export default async function BookingDetail({ params }: { params: { id: string }
 
   const transitions: { to: string; label: string; perm: Parameters<typeof userCan>[1]; cls?: string; confirm?: string }[] = [];
   if (b.status === "PENDING_DP") transitions.push({ to: "CONFIRMED", label: "Konfirmasi tanpa DP", perm: "bookings.manage", cls: "btn ghost" });
-  if (b.status === "CONFIRMED") transitions.push({ to: "SHOT", label: "Sesi selesai dipotret (mulai SLA 24 jam)", perm: "gallery.manage" });
+  if (b.status === "CONFIRMED") transitions.push({ to: "SHOT", label: b.checkedInAt ? "Akhiri sesi (manual)" : "Sesi selesai tanpa QR (manual)", perm: "gallery.manage", cls: "btn ghost", confirm: "Tandai sesi selesai? Jam SLA 24 jam mulai berjalan." });
   if (b.status === "SHOT") transitions.push({ to: "PUBLISHED", label: "Approve & terbitkan galeri", perm: "gallery.publish", confirm: "Terbitkan galeri ke klien?" });
   if (b.status === "PUBLISHED") transitions.push({ to: "COMPLETED", label: "Tandai selesai", perm: "bookings.manage", cls: "btn ghost" });
   if (!["COMPLETED", "CANCELLED"].includes(b.status)) transitions.push({ to: "CANCELLED", label: "Batalkan booking", perm: "bookings.manage", cls: "btn danger small", confirm: "Batalkan booking ini?" });
@@ -104,6 +104,22 @@ export default async function BookingDetail({ params }: { params: { id: string }
           </p>
         </div>
       </div>
+
+      {b.checkedInAt && (
+        <div className="row">
+          <Link className="btn" href={`/admin/sesi/${b.id}`}>
+            {b.checkedOutAt ? "Ringkasan sesi" : "⏱ Layar sesi (timer)"}
+          </Link>
+          <span className="muted">
+            Check-in {fmtDateTime(b.checkedInAt, tz)}
+            {b.checkedOutAt && ` · selesai ${fmtDateTime(b.checkedOutAt, tz)} (${b.checkoutBy === "CLIENT" ? "klien" : "fotografer"})`}
+            {b.extraMinutes > 0 && ` · tambahan ${b.extraMinutes} menit`}
+          </span>
+        </div>
+      )}
+      {b.status === "CONFIRMED" && !b.checkedInAt && (
+        <div className="alert info">Saat bertemu klien: scan QR check-in di HP klien (halaman booking) untuk memulai sesi.</div>
+      )}
 
       <div className="row">
         {transitions.filter((t) => can(t.perm)).map((t) => (

@@ -86,6 +86,12 @@ async function main() {
     });
   }
 
+  if (!(await db.addOn.findFirst({ where: { extraMinutes: 30 } }))) {
+    await db.addOn.create({
+      data: { name: "Extra 30 menit", description: "Tambah waktu saat sesi berakhir.", extraMinutes: 30, sort: 1 },
+    });
+  }
+
   for (const r of DEFAULT_ROLES) {
     await db.role.upsert({
       where: { key: r.key },

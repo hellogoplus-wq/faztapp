@@ -5,6 +5,8 @@ import { percentFromBp, rupiah } from "@/lib/pricing";
 import { fmtDateTime, waLink } from "@/lib/util";
 import { SiteFooter, SiteHeader } from "@/components/SiteChrome";
 import { STATUS_LABEL } from "@/lib/status";
+import { liveState } from "@/lib/session";
+import { ClientSession } from "@/components/session/ClientSession";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Booking kamu", robots: { index: false } };
@@ -15,6 +17,7 @@ export default async function BookingStatus({ params }: { params: { code: string
     include: { city: true, client: true, items: true, gallery: true },
   });
   if (!b) notFound();
+  const live = b.status === "CONFIRMED" || b.checkedOutAt ? await liveState(b.code) : null;
   const due = b.total - b.paidAmount;
   const depositDue = Math.max(0, b.depositAmount - b.paidAmount);
   const waText = `Halo Fazt ${b.city.name}, saya ${b.client.name}. Booking ${b.code}. Berikut bukti transfer DP ${rupiah(depositDue)}.`;
@@ -35,6 +38,8 @@ export default async function BookingStatus({ params }: { params: { code: string
               <p style={{ margin: "6px 0 0", whiteSpace: "pre-line" }}>{b.city.paymentInstructions}</p>
             </div>
           )}
+
+          {live && (b.status === "CONFIRMED" || b.status === "SHOT") && <ClientSession initial={live} />}
 
           {b.status === "PUBLISHED" || b.status === "COMPLETED" ? (
             b.gallery && (

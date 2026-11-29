@@ -50,27 +50,28 @@ model Service {
 }
 
 model Package {
-  id             String   @id @default(cuid())
+  id             String    @id @default(cuid())
   serviceId      String
   name           String
   durationMin    Int
   maxPeople      Int?
   selectionQuota Int? // jumlah foto yang boleh dipilih klien untuk retouch
-  description    String?  @db.Text
-  active         Boolean  @default(true)
-  sort           Int      @default(0)
-  service        Service  @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+  description    String?   @db.Text
+  active         Boolean   @default(true)
+  sort           Int       @default(0)
+  service        Service   @relation(fields: [serviceId], references: [id], onDelete: Cascade)
   prices         Price[]
   bookings       Booking[]
 }
 
 model AddOn {
-  id          String  @id @default(cuid())
-  name        String
-  description String? @db.Text
-  active      Boolean @default(true)
-  sort        Int     @default(0)
-  prices      Price[]
+  id           String  @id @default(cuid())
+  name         String
+  description  String? @db.Text
+  extraMinutes Int? // diisi = add-on tambah waktu, bisa dipilih klien saat sesi berakhir
+  active       Boolean @default(true)
+  sort         Int     @default(0)
+  prices       Price[]
 }
 
 // Harga per kota. Tepat satu dari packageId / addOnId terisi.
@@ -103,6 +104,7 @@ model User {
   roles        UserRole[]
   payments     Payment[]
   auditLogs    AuditLog[]
+  checkIns     Booking[]  @relation("CheckIns")
 }
 
 // Role = kumpulan izin. Bisa ditambah dari panel tanpa ubah kode.
@@ -117,13 +119,13 @@ model Role {
 
 // cityId null = berlaku di semua kota.
 model UserRole {
-  id     String @id @default(cuid())
+  id     String  @id @default(cuid())
   userId String
   roleId String
   cityId String?
-  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
-  role   Role   @relation(fields: [roleId], references: [id], onDelete: Cascade)
-  city   City?  @relation(fields: [cityId], references: [id], onDelete: Cascade)
+  user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role   Role    @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  city   City?   @relation(fields: [cityId], references: [id], onDelete: Cascade)
 
   @@unique([userId, roleId, cityId])
 }
@@ -171,18 +173,25 @@ model Booking {
   paidAmount    Int           @default(0)
   // Jejak SLA
   confirmedAt   DateTime?
+  // Check-in QR: sesi resmi dimulai saat fotografer scan QR di HP klien.
+  checkedInAt   DateTime?
+  checkedInById String?
+  extraMinutes  Int           @default(0)
+  checkedOutAt  DateTime?
+  checkoutBy    String? // CLIENT | STAFF
   shotAt        DateTime?
   publishedAt   DateTime?
   cancelledAt   DateTime?
   createdAt     DateTime      @default(now())
   updatedAt     DateTime      @updatedAt
 
-  city     City          @relation(fields: [cityId], references: [id])
-  client   Client        @relation(fields: [clientId], references: [id])
-  package  Package       @relation(fields: [packageId], references: [id])
-  items    BookingItem[]
-  payments Payment[]
-  gallery  Gallery?
+  city        City          @relation(fields: [cityId], references: [id])
+  client      Client        @relation(fields: [clientId], references: [id])
+  package     Package       @relation(fields: [packageId], references: [id])
+  checkedInBy User?         @relation("CheckIns", fields: [checkedInById], references: [id])
+  items       BookingItem[]
+  payments    Payment[]
+  gallery     Gallery?
 
   @@index([cityId, startAt])
   @@index([status])

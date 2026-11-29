@@ -6,8 +6,9 @@ import { loginAction } from "../actions";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Masuk", robots: { index: false } };
 
-export default async function LoginPage() {
-  if (await currentUser()) redirect("/admin");
+export default async function LoginPage({ searchParams }: { searchParams: { next?: string } }) {
+  const next = searchParams.next?.startsWith("/") && !searchParams.next.startsWith("//") ? searchParams.next : "";
+  if (await currentUser()) redirect(next || "/admin");
   return (
     <main style={{ minHeight: "100vh", display: "grid", placeItems: "center", background: "var(--blue)", padding: 16 }}>
       <div className="card" style={{ width: "100%", maxWidth: 380 }}>
@@ -16,6 +17,7 @@ export default async function LoginPage() {
           FAZT · Tim
         </div>
         <ActionForm action={loginAction} submitLabel="Masuk" submitClass="btn" className="stack">
+          <input type="hidden" name="next" value={next} />
           <div>
             <label htmlFor="email">Email</label>
             <input id="email" name="email" type="email" autoComplete="username" required />

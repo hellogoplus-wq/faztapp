@@ -148,3 +148,11 @@ td.num, th.num { text-align: right; white-space: nowrap; }
 .thumbs .t { position: relative; }
 .thumbs img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 6px; }
 .thumbs .x { position: absolute; top: 4px; right: 4px; background: rgba(0,0,0,.65); color: #fff; border: 0; border-radius: 999px; width: 24px; height: 24px; cursor: pointer; }
+
+/* Sesi & check-in */
+.qr { width: min(280px, 80vw); margin: 0 auto; }
+.qr svg { width: 100%; height: auto; display: block; }
+.session-card .timer { font-family: var(--head); font-size: clamp(56px, 16vw, 96px); color: var(--blue); line-height: 1; margin: 12px 0; font-variant-numeric: tabular-nums; }
+.session-card.ended { border: 2px solid var(--warn); background: #fffaf0; animation: pulse 1.6s ease-in-out 3; }
+.session-card.ended .timer { color: var(--warn); }
+@keyframes pulse { 50% { box-shadow: 0 0 0 8px rgba(178, 106, 0, 0.15); } }

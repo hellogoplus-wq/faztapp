@@ -23,7 +23,8 @@ const fail = (e: unknown): FormState => ({ error: e instanceof Error ? e.message
 export async function loginAction(_: FormState, f: FormData): Promise<FormState> {
   const ok = await login(str(f, "email"), String(f.get("password") ?? ""));
   if (!ok) return { error: "Email atau password salah" };
-  redirect("/admin");
+  const next = str(f, "next");
+  redirect(next.startsWith("/") && !next.startsWith("//") ? next : "/admin");
 }
 
 export async function logoutAction() {
@@ -80,8 +81,12 @@ export async function setBookingStatus(_: FormState, f: FormData): Promise<FormS
       await db.booking.update({ where: { id: b.id }, data: { status: "CONFIRMED", confirmedAt: now } });
       await audit(u.id, "booking.confirm_manual", "Booking", b.id);
     } else if (to === "SHOT" && b.status === "CONFIRMED") {
+      // Jalur manual (tanpa scan QR), mis. HP klien mati.
       const u = await requirePerm("gallery.manage", b.cityId);
-      await db.booking.update({ where: { id: b.id }, data: { status: "SHOT", shotAt: now } });
+      await db.booking.update({
+        where: { id: b.id },
+        data: { status: "SHOT", shotAt: now, ...(b.checkedInAt ? { checkedOutAt: now, checkoutBy: "STAFF" } : {}) },
+      });
       await audit(u.id, "booking.shot", "Booking", b.id);
     } else if (to === "PUBLISHED" && b.status === "SHOT") {
       const u = await requirePerm("gallery.publish", b.cityId);
@@ -183,7 +188,13 @@ export async function saveAddOn(_: FormState, f: FormData): Promise<FormState> {
     const id = str(f, "id");
     const name = str(f, "name");
     if (!name) return { error: "Isi nama add-on" };
-    const data = { name, description: str(f, "description") || null, active: f.get("active") === "on" };
+    const extra = num(f, "extraMinutes");
+    const data = {
+      name,
+      description: str(f, "description") || null,
+      active: f.get("active") === "on",
+      extraMinutes: extra && extra > 0 ? extra : null,
+    };
     if (id) await db.addOn.update({ where: { id }, data });
     else await db.addOn.create({ data });
     await audit(u.id, id ? "addon.update" : "addon.create", "AddOn", id || undefined, data);
@@ -373,4 +384,27 @@ export async function saveRole(_: FormState, f: FormData): Promise<FormState> {
   } catch (e) {
     return fail(e);
   }
+}
+
+// ───────── Sesi (check-in QR) ─────────
+
+export async function checkInAction(_: FormState, f: FormData): Promise<FormState> {
+  let bookingId: string;
+  try {
+    const { checkIn } = await import("@/lib/session");
+    const { requireUser } = await import("@/lib/auth");
+    const b = await checkIn(str(f, "token"), await requireUser());
+    bookingId = b.id;
+  } catch (e) {
+    return fail(e);
+  }
+  redirect(`/admin/sesi/${bookingId}`);
+}
+
+export async function finishSessionAction(bookingId: string) {
+  const { finishSession } = await import("@/lib/session");
+  const { requireUser } = await import("@/lib/auth");
+  await finishSession(bookingId, "STAFF", await requireUser());
+  revalidatePath(`/admin/sesi/${bookingId}`);
+  revalidatePath(`/admin/bookings/${bookingId}`);
 }

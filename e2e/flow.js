@@ -4,6 +4,10 @@
 const { chromium } = require("playwright");
 const fs = require("fs");
 const path = require("path");
+const { execSync } = require("child_process");
+const DB = process.env.TEST_DATABASE_URL || "postgresql://fazt:fazt@localhost:5432/fazt";
+// Menggeser waktu di database untuk mensimulasikan jalannya sesi (khusus lingkungan uji).
+const sql = (q) => execSync(`psql "${DB}" -qtAc ${JSON.stringify(q)}`).toString().trim();
 
 const BASE = process.env.BASE_URL || "http://localhost:3000";
 const ADMIN_EMAIL = process.env.ADMIN_EMAIL || "owner@fazt.photo";
@@ -81,6 +85,7 @@ async function makePhotos() {
   ok(await seen(page.locator("text=Jadwal itu sudah terisi")), "bentrok jadwal ditolak");
   await book(page, { date: day(3), time: "11:00", pkgText: "30 menit" });
   ok(page.url().includes("/b/FZ-"), "booking jam 11:00 (setelah jeda) diterima");
+  const code2 = page.url().split("/b/")[1];
 
   // 4. Admin: login
   await page.goto(`${BASE}/admin`);
@@ -103,11 +108,66 @@ async function makePhotos() {
   await page.reload();
   ok(await seen(page.locator(".badge", { hasText: "Terkonfirmasi" })), "DP tercatat → Terkonfirmasi");
 
-  // 6. Sesi selesai → SLA mulai
-  await page.click("text=Sesi selesai dipotret");
-  await page.waitForSelector("text=Approve & terbitkan galeri");
-  await page.reload();
-  ok(await seen(page.locator(".badge", { hasText: "sisa" })), "SLA 24 jam berjalan");
+  const bookingUrl = page.url();
+
+  // 6. CHECK-IN QR. Geser jadwal ke 30 menit lagi agar QR aktif (dibuka 2 jam sebelum).
+  sql(`UPDATE "Booking" SET "startAt" = now() + interval '30 minutes', "endAt" = now() + interval '90 minutes' WHERE code = '${code}'`);
+  sql(`UPDATE "Booking" SET "startAt" = now() + interval '10 hours', "endAt" = now() + interval '630 minutes' WHERE code = '${code2}'`);
+  const client = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
+  const cp = await client.newPage();
+  cp.on("pageerror", (e) => errors.push(e.message));
+  await cp.goto(`${BASE}/b/${code}`);
+  ok(await seen(cp.locator(".qr svg")), "klien melihat QR check-in setelah DP");
+  ok(await seen(cp.locator("text=/Berganti dalam \\d+ detik/")), "QR menampilkan hitung mundur 60 detik");
+  const checkinUrl = await cp.locator(".qr").getAttribute("data-checkin-url");
+  await shot(cp, "09-qr-klien");
+
+  // QR palsu ditolak; QR asli → Mulai sesi
+  await page.goto(`${BASE}/checkin/palsu.palsu`);
+  ok(await seen(page.locator("text=QR tidak valid")), "QR palsu ditolak");
+  await page.goto(checkinUrl.replace(/^https?:\/\/[^/]+/, BASE));
+  await page.click("text=Mulai sesi sekarang");
+  await page.waitForURL(/\/admin\/sesi\//);
+  ok(await seen(page.locator("[data-phase=running] .timer")), "fotografer check-in → timer sesi berjalan");
+  const sesiUrl = page.url();
+  await shot(page, "10-sesi-fotografer");
+  await page.goto(checkinUrl.replace(/^https?:\/\/[^/]+/, BASE));
+  await page.waitForURL(/\/admin\/sesi\//);
+  ok(true, "scan ulang QR yang sama aman (langsung ke layar sesi)");
+  ok(await seen(cp.locator("[data-phase=running]")), "HP klien otomatis berubah ke timer sesi");
+
+  // Harga tambah waktu (diisi Owner)
+  await page.goto(`${BASE}/admin/harga`);
+  await page.locator("tr", { hasText: "Extra 30 menit" }).locator("input").fill("200000");
+  await page.click("text=Simpan harga Manado");
+  await page.waitForSelector("text=Harga & pajak disimpan");
+
+  // Waktu habis (simulasi: check-in 61 menit lalu, paket 1 jam)
+  sql(`UPDATE "Booking" SET "checkedInAt" = now() - interval '61 minutes' WHERE code = '${code}'`);
+  ok(await seen(cp.locator("[data-phase=ended]", { hasText: "Waktu sesi habis" })), "klien dapat notifikasi sesi berakhir");
+  ok(await seen(cp.locator("text=Tambah 30 menit (Rp200.000)")), "opsi tambah 30 menit tampil dengan harga");
+  await page.goto(sesiUrl);
+  ok(await seen(page.locator("[data-phase=ended]", { hasText: "Menunggu klien memilih" })), "fotografer melihat sesi berakhir");
+  await shot(cp, "11-sesi-berakhir-klien");
+
+  // Tambah waktu bentrok dengan sesi berikutnya → ditolak
+  sql(`UPDATE "Booking" SET "startAt" = now() + interval '60 minutes', "endAt" = now() + interval '90 minutes' WHERE code = '${code2}'`);
+  await cp.click("text=Tambah 30 menit");
+  ok(await seen(cp.locator("text=bentrok dengan jadwal sesi berikutnya")), "tambah waktu yang bentrok ditolak");
+  sql(`UPDATE "Booking" SET "startAt" = now() + interval '10 hours', "endAt" = now() + interval '630 minutes' WHERE code = '${code2}'`);
+  await cp.click("text=Tambah 30 menit");
+  ok(await seen(cp.locator("[data-phase=running]", { hasText: "termasuk tambahan 30 menit" })), "tambah 30 menit berhasil, timer jalan lagi");
+  ok(await seen(cp.locator("td", { hasText: "Rp1.030.000" })), "total naik: 830.000 + 200.000 = Rp1.030.000");
+
+  // Habis lagi → klien pilih Selesai
+  sql(`UPDATE "Booking" SET "checkedInAt" = now() - interval '91 minutes' WHERE code = '${code}'`);
+  await cp.locator("button", { hasText: "Selesai, terima kasih" }).waitFor({ timeout: 10000 });
+  await cp.click("text=Selesai, terima kasih");
+  ok(await seen(cp.locator("[data-phase=done]", { hasText: "Galeri siap paling lambat" })), "klien selesai → info galeri ≤ 24 jam");
+  await page.goto(sesiUrl);
+  ok(await seen(page.locator("text=dikonfirmasi klien")), "fotografer melihat sesi diakhiri klien");
+  await page.goto(bookingUrl);
+  ok(await seen(page.locator(".badge", { hasText: "sisa" })), "SLA 24 jam berjalan sejak sesi selesai");
 
   // 7. Terbit tanpa foto ditolak
   page.once("dialog", (d) => d.accept());
@@ -135,9 +195,6 @@ async function makePhotos() {
   const galleryHref = await page.locator("a", { hasText: "Buka galeri klien" }).getAttribute("href");
 
   // 10. Galeri klien (konteks baru = tanpa login)
-  const client = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
-  const cp = await client.newPage();
-  cp.on("pageerror", (e) => errors.push(e.message));
   await cp.goto(BASE + galleryHref);
   ok((await cp.locator(".tile img").count()) === 5, "klien melihat 5 foto");
   await cp.waitForTimeout(500);
