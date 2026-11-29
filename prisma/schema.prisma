@@ -1,0 +1,270 @@
+// Fazt WebApp — skema data.
+// Hampir semua data menempel ke City, supaya ekspansi = tambah baris, bukan sistem baru.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  // Supabase: DATABASE_URL = pooled (port 6543, ?pgbouncer=true), DIRECT_URL = direct (port 5432) untuk migrasi.
+  directUrl = env("DIRECT_URL")
+}
+
+// ───────────── Wilayah ─────────────
+
+model City {
+  id                  String   @id @default(cuid())
+  slug                String   @unique
+  name                String
+  timezone            String   @default("Asia/Makassar")
+  active              Boolean  @default(true)
+  whatsapp            String? // nomor WA admin kota, format 628xxx
+  paymentInstructions String?  @db.Text
+  depositPercent      Int      @default(50)
+  bufferMinutes       Int      @default(60) // jeda perjalanan antar sesi
+  // Pajak (per kota). Rate dalam basis poin: 1100 = 11%.
+  taxEnabled          Boolean  @default(false)
+  taxName             String   @default("PPN")
+  taxRateBp           Int      @default(0)
+  pricesIncludeTax    Boolean  @default(true)
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  prices    Price[]
+  bookings  Booking[]
+  userRoles UserRole[]
+}
+
+// ───────────── Katalog ─────────────
+
+model Service {
+  id          String    @id @default(cuid())
+  slug        String    @unique
+  name        String
+  description String?   @db.Text
+  active      Boolean   @default(true)
+  sort        Int       @default(0)
+  packages    Package[]
+}
+
+model Package {
+  id             String   @id @default(cuid())
+  serviceId      String
+  name           String
+  durationMin    Int
+  maxPeople      Int?
+  selectionQuota Int? // jumlah foto yang boleh dipilih klien untuk retouch
+  description    String?  @db.Text
+  active         Boolean  @default(true)
+  sort           Int      @default(0)
+  service        Service  @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+  prices         Price[]
+  bookings       Booking[]
+}
+
+model AddOn {
+  id          String  @id @default(cuid())
+  name        String
+  description String? @db.Text
+  active      Boolean @default(true)
+  sort        Int     @default(0)
+  prices      Price[]
+}
+
+// Harga per kota. Tepat satu dari packageId / addOnId terisi.
+model Price {
+  id        String   @id @default(cuid())
+  cityId    String
+  packageId String?
+  addOnId   String?
+  amount    Int // Rupiah
+  active    Boolean  @default(true)
+  updatedAt DateTime @updatedAt
+  city      City     @relation(fields: [cityId], references: [id], onDelete: Cascade)
+  package   Package? @relation(fields: [packageId], references: [id], onDelete: Cascade)
+  addOn     AddOn?   @relation(fields: [addOnId], references: [id], onDelete: Cascade)
+
+  @@unique([cityId, packageId])
+  @@unique([cityId, addOnId])
+}
+
+// ───────────── Akses ─────────────
+
+model User {
+  id           String     @id @default(cuid())
+  email        String     @unique
+  name         String
+  phone        String?
+  passwordHash String
+  active       Boolean    @default(true)
+  createdAt    DateTime   @default(now())
+  roles        UserRole[]
+  payments     Payment[]
+  auditLogs    AuditLog[]
+}
+
+// Role = kumpulan izin. Bisa ditambah dari panel tanpa ubah kode.
+model Role {
+  id          String     @id @default(cuid())
+  key         String     @unique
+  name        String
+  permissions String[]
+  system      Boolean    @default(false) // role bawaan tidak bisa dihapus
+  users       UserRole[]
+}
+
+// cityId null = berlaku di semua kota.
+model UserRole {
+  id     String @id @default(cuid())
+  userId String
+  roleId String
+  cityId String?
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role   Role   @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  city   City?  @relation(fields: [cityId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, roleId, cityId])
+}
+
+// ───────────── Booking ─────────────
+
+model Client {
+  id        String    @id @default(cuid())
+  name      String
+  phone     String
+  email     String?
+  createdAt DateTime  @default(now())
+  bookings  Booking[]
+}
+
+enum BookingStatus {
+  PENDING_DP
+  CONFIRMED
+  SHOT
+  PUBLISHED
+  COMPLETED
+  CANCELLED
+}
+
+model Booking {
+  id            String        @id @default(cuid())
+  code          String        @unique // kode pendek untuk klien, mis. FZ-7K3Q9
+  cityId        String
+  clientId      String
+  packageId     String
+  startAt       DateTime
+  endAt         DateTime
+  location      String
+  people        Int?
+  notes         String?       @db.Text
+  status        BookingStatus @default(PENDING_DP)
+  // Harga dibekukan saat booking dibuat.
+  subtotal      Int
+  taxName       String?
+  taxRateBp     Int           @default(0)
+  taxInclusive  Boolean       @default(true)
+  taxAmount     Int           @default(0)
+  total         Int
+  depositAmount Int
+  paidAmount    Int           @default(0)
+  // Jejak SLA
+  confirmedAt   DateTime?
+  shotAt        DateTime?
+  publishedAt   DateTime?
+  cancelledAt   DateTime?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  city     City          @relation(fields: [cityId], references: [id])
+  client   Client        @relation(fields: [clientId], references: [id])
+  package  Package       @relation(fields: [packageId], references: [id])
+  items    BookingItem[]
+  payments Payment[]
+  gallery  Gallery?
+
+  @@index([cityId, startAt])
+  @@index([status])
+}
+
+model BookingItem {
+  id        String  @id @default(cuid())
+  bookingId String
+  kind      String // PACKAGE | ADDON
+  refId     String
+  name      String
+  qty       Int     @default(1)
+  unitPrice Int
+  amount    Int
+  booking   Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+}
+
+model Payment {
+  id           String   @id @default(cuid())
+  bookingId    String
+  kind         String // DP | PELUNASAN | LAINNYA | REFUND
+  amount       Int // negatif untuk refund
+  method       String // transfer, QRIS, tunai, ...
+  note         String?
+  recordedById String?
+  paidAt       DateTime @default(now())
+  booking      Booking  @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  recordedBy   User?    @relation(fields: [recordedById], references: [id])
+}
+
+// ───────────── Galeri ─────────────
+
+model Gallery {
+  id        String   @id @default(cuid())
+  bookingId String   @unique
+  token     String   @unique // link rahasia klien
+  createdAt DateTime @default(now())
+  booking   Booking  @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  photos    Photo[]
+}
+
+model Photo {
+  id          String    @id @default(cuid())
+  galleryId   String
+  filename    String
+  originalKey String
+  webKey      String
+  thumbKey    String
+  width       Int
+  height      Int
+  bytes       Int
+  sort        Int       @default(0)
+  loved       Boolean   @default(false)
+  selected    Boolean   @default(false)
+  createdAt   DateTime  @default(now())
+  gallery     Gallery   @relation(fields: [galleryId], references: [id], onDelete: Cascade)
+  comments    Comment[]
+
+  @@index([galleryId, sort])
+}
+
+model Comment {
+  id         String   @id @default(cuid())
+  photoId    String
+  author     String // CLIENT | STAFF
+  authorName String
+  body       String   @db.Text
+  createdAt  DateTime @default(now())
+  photo      Photo    @relation(fields: [photoId], references: [id], onDelete: Cascade)
+}
+
+// ───────────── Sistem ─────────────
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  userId    String?
+  action    String
+  entity    String
+  entityId  String?
+  data      Json?
+  createdAt DateTime @default(now())
+  user      User?    @relation(fields: [userId], references: [id])
+
+  @@index([entity, entityId])
+}
