@@ -97,7 +97,7 @@ export function NotifyButton() {
   return (
     <button
       type="button"
-      className="btn ghost small"
+      className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium hover:bg-muted"
       onClick={async () => setPerm(await Notification.requestPermission())}
     >
       🔔 Aktifkan notifikasi

@@ -1,6 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { ChevronLeft, ChevronRight, Download, Heart, MessageCircle, Check, Share2, X } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 
 type Comment = { id: string; authorName: string; body: string; createdAt: string };
 type Photo = {
@@ -18,16 +21,18 @@ export function GalleryClient({
   token,
   code,
   quota,
+  openId: initialOpen = null,
   photos: initial,
 }: {
   token: string;
   code: string;
   quota: number | null;
+  openId?: string | null;
   photos: Photo[];
 }) {
   const [photos, setPhotos] = useState(initial);
   const [filter, setFilter] = useState<Filter>("all");
-  const [openId, setOpenId] = useState<string | null>(null);
+  const [openId, setOpenId] = useState<string | null>(initial.some((p) => p.id === initialOpen) ? initialOpen : null);
   const [msg, setMsg] = useState<string | null>(null);
   const base = `/api/g/${token}`;
 
@@ -110,118 +115,161 @@ export function GalleryClient({
     return () => window.removeEventListener("keydown", onKey);
   }, [open, go]);
 
+  const tab = (f: Filter, label: React.ReactNode) => (
+    <button
+      type="button"
+      onClick={() => setFilter(f)}
+      className={cn(
+        "rounded-full border px-3.5 py-1.5 text-sm font-medium transition-colors",
+        filter === f ? "border-foreground bg-foreground text-background" : "hover:bg-muted",
+      )}
+    >
+      {label}
+    </button>
+  );
+
   return (
     <>
-      <div className="gal-bar">
-        <div className="wrap row spread">
-          <div className="tabs" role="tablist">
-            <button className={filter === "all" ? "on" : ""} onClick={() => setFilter("all")}>
-              Semua ({photos.length})
-            </button>
-            <button className={filter === "loved" ? "on" : ""} onClick={() => setFilter("loved")}>
-              ♥ Favorit ({lovedCount})
-            </button>
-            <button className={filter === "selected" ? "on" : ""} onClick={() => setFilter("selected")}>
-              ✓ Dipilih ({selectedCount}
-              {quota ? `/${quota}` : ""})
-            </button>
+      <div className="sticky top-0 z-20 border-b bg-background/85 backdrop-blur-xl">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3">
+          <div className="flex flex-wrap gap-2" role="tablist">
+            {tab("all", <>Semua ({photos.length})</>)}
+            {tab("loved", <>♥ Favorit ({lovedCount})</>)}
+            {tab("selected", <>✓ Dipilih ({selectedCount}{quota ? `/${quota}` : ""})</>)}
           </div>
-          <a className="btn small" href={`${base}/zip${filter === "all" ? "" : `?f=${filter}`}`}>
-            ⬇ Download {filter === "all" ? "semua" : filter === "loved" ? "favorit" : "pilihan"} (ZIP)
-          </a>
+          <Button asChild size="lg" className="rounded-full">
+            <a href={`${base}/zip${filter === "all" ? "" : `?f=${filter}`}`}>
+              <Download /> Download {filter === "all" ? "semua" : filter === "loved" ? "favorit" : "pilihan"} (ZIP)
+            </a>
+          </Button>
         </div>
       </div>
 
-      <div className="wrap">
-        {msg && (
-          <div className="alert info" style={{ marginTop: 12 }}>
-            {msg}
-          </div>
-        )}
+      <div className="mx-auto max-w-6xl px-4">
+        {msg && <p className="mt-4 rounded-lg bg-primary/10 px-3 py-2 text-sm text-primary">{msg}</p>}
         {shown.length === 0 ? (
-          <p className="muted" style={{ padding: "32px 0" }}>
+          <p className="py-16 text-center text-muted-foreground">
             {photos.length === 0 ? "Foto sedang diproses. Cek lagi sebentar ya." : "Belum ada foto di sini."}
           </p>
         ) : (
-          <div className="masonry">
+          <div className="columns-2 gap-2 py-4 md:columns-3 md:gap-3 lg:columns-4">
             {shown.map((p) => (
-              <div key={p.id} className="tile" onClick={() => setOpenId(p.id)}>
+              <button
+                type="button"
+                key={p.id}
+                data-testid="photo-tile"
+                className="group relative mb-2 block w-full cursor-zoom-in break-inside-avoid overflow-hidden rounded-xl bg-muted md:mb-3"
+                onClick={() => setOpenId(p.id)}
+              >
                 <img
                   src={`${base}/p/${p.id}/thumb`}
                   alt={p.filename}
                   width={p.width}
                   height={p.height}
                   loading="lazy"
+                  className="w-full transition-transform duration-500 group-hover:scale-[1.03]"
                 />
-                <div className="marks">
-                  {p.loved && <span style={{ color: "#c0233b" }}>♥</span>}
-                  {p.selected && <span style={{ color: "#0200a9" }}>✓</span>}
-                  {p.comments.length > 0 && <span>💬 {p.comments.length}</span>}
-                </div>
-              </div>
+                <span className="absolute top-2 right-2 flex gap-1">
+                  {p.loved && <span className="rounded-full bg-white/90 px-2 py-0.5 text-xs font-bold text-rose-600">♥</span>}
+                  {p.selected && <span className="rounded-full bg-white/90 px-2 py-0.5 text-xs font-bold text-primary">✓</span>}
+                  {p.comments.length > 0 && <span className="rounded-full bg-white/90 px-2 py-0.5 text-xs font-bold text-foreground">💬 {p.comments.length}</span>}
+                </span>
+              </button>
             ))}
           </div>
         )}
       </div>
 
       {open && (
-        <div className="lightbox" role="dialog" aria-modal="true" aria-label={open.filename}>
-          <div className="stage">
-            <img src={`${base}/p/${open.id}/web`} alt={open.filename} />
-            <button className="nav prev" onClick={() => go(-1)} aria-label="Sebelumnya">
-              ‹
+        <div className="fixed inset-0 z-50 grid grid-rows-[1fr_auto] bg-black/95 text-white" role="dialog" aria-modal="true" aria-label={open.filename}>
+          <div className="relative flex min-h-0 items-center justify-center p-3">
+            <img src={`${base}/p/${open.id}/web`} alt={open.filename} className="max-h-full max-w-full object-contain" />
+            <button className="absolute top-1/2 left-2 -translate-y-1/2 rounded-full bg-white/10 p-3 hover:bg-white/20" onClick={() => go(-1)} aria-label="Sebelumnya">
+              <ChevronLeft />
             </button>
-            <button className="nav next" onClick={() => go(1)} aria-label="Berikutnya">
-              ›
+            <button className="absolute top-1/2 right-2 -translate-y-1/2 rounded-full bg-white/10 p-3 hover:bg-white/20" onClick={() => go(1)} aria-label="Berikutnya">
+              <ChevronRight />
             </button>
-            <button className="close" onClick={() => setOpenId(null)} aria-label="Tutup">
-              ×
+            <button className="absolute top-3 right-3 rounded-full bg-white/10 p-2 hover:bg-white/20" onClick={() => setOpenId(null)} aria-label="Tutup">
+              <X />
             </button>
           </div>
-          <div className="panel">
-            <div className="row" style={{ marginBottom: 8 }}>
-              <button className={`btn ghost small ${open.loved ? "on" : ""}`} onClick={() => toggle(open, "loved")}>
-                ♥ {open.loved ? "Favorit" : "Love"}
-              </button>
-              <button
-                className={`btn ghost small ${open.selected ? "on" : ""}`}
-                onClick={() => toggle(open, "selected")}
-              >
-                ✓ {open.selected ? "Dipilih" : "Pilih"}
-              </button>
-              <a className="btn ghost small" href={`${base}/p/${open.id}/full?dl=1`}>
-                ⬇ Download
-              </a>
-              <button className="btn ghost small" onClick={() => share(open)}>
-                ↗ Share
-              </button>
-              <span className="muted" style={{ marginLeft: "auto", fontSize: 12 }}>
-                {idx + 1}/{shown.length} · {code}
-              </span>
-            </div>
-            {open.comments.map((c) => (
-              <div key={c.id} className="comment">
-                <strong>{c.authorName}</strong>: {c.body}
+          <div className="max-h-[40vh] overflow-y-auto border-t border-white/10 bg-neutral-950 px-4 py-3">
+            <div className="mx-auto max-w-3xl">
+              <div className="flex flex-wrap items-center gap-2">
+                <LbButton on={open.loved} onClick={() => toggle(open, "loved")}>
+                  <Heart className={cn("size-4", open.loved && "fill-current")} /> {open.loved ? "Favorit" : "Love"}
+                </LbButton>
+                <LbButton on={open.selected} onClick={() => toggle(open, "selected")}>
+                  <Check className="size-4" /> {open.selected ? "Dipilih" : "Pilih"}
+                </LbButton>
+                <LbButton href={`${base}/p/${open.id}/full?dl=1`}>
+                  <Download className="size-4" /> Download
+                </LbButton>
+                <LbButton onClick={() => share(open)}>
+                  <Share2 className="size-4" /> Share
+                </LbButton>
+                <span className="ml-auto text-xs text-white/50">
+                  {idx + 1}/{shown.length} · {code}
+                </span>
               </div>
-            ))}
-            <form
-              className="row"
-              style={{ marginTop: 8, flexWrap: "nowrap" }}
-              onSubmit={(e) => {
-                e.preventDefault();
-                const input = e.currentTarget.elements.namedItem("c") as HTMLInputElement;
-                if (input.value.trim()) comment(open, input.value.trim());
-                input.value = "";
-              }}
-            >
-              <input name="c" placeholder="Tulis komentar (mis. tolong cerahkan sedikit)" maxLength={1000} />
-              <button className="btn small" type="submit">
-                Kirim
-              </button>
-            </form>
+              {open.comments.map((c) => (
+                <p key={c.id} className="mt-2 border-t border-white/10 pt-2 text-sm">
+                  <span className="font-semibold">{c.authorName}</span>: {c.body}
+                </p>
+              ))}
+              <form
+                className="mt-3 flex gap-2"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const input = e.currentTarget.elements.namedItem("c") as HTMLInputElement;
+                  if (input.value.trim()) comment(open, input.value.trim());
+                  input.value = "";
+                }}
+              >
+                <div className="relative flex-1">
+                  <MessageCircle className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-white/40" />
+                  <input
+                    name="c"
+                    placeholder="Tulis komentar (mis. tolong cerahkan sedikit)"
+                    maxLength={1000}
+                    className="h-10 w-full rounded-full border border-white/15 bg-white/5 pr-3 pl-9 text-sm outline-none placeholder:text-white/40 focus:border-white/40"
+                  />
+                </div>
+                <Button type="submit" size="lg" className="h-10 rounded-full bg-white text-black hover:bg-white/90">
+                  Kirim
+                </Button>
+              </form>
+            </div>
           </div>
         </div>
       )}
     </>
+  );
+}
+
+function LbButton({
+  on,
+  onClick,
+  href,
+  children,
+}: {
+  on?: boolean;
+  onClick?: () => void;
+  href?: string;
+  children: React.ReactNode;
+}) {
+  const cls = cn(
+    "inline-flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-sm font-medium transition-colors",
+    on ? "border-white bg-white text-black" : "border-white/20 hover:bg-white/10",
+  );
+  return href ? (
+    <a href={href} className={cls}>
+      {children}
+    </a>
+  ) : (
+    <button type="button" onClick={onClick} className={cls}>
+      {children}
+    </button>
   );
 }

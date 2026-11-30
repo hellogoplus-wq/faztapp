@@ -105,6 +105,7 @@ model User {
   payments     Payment[]
   auditLogs    AuditLog[]
   checkIns     Booking[]  @relation("CheckIns")
+  assignments  Booking[]  @relation("Assignments")
 }
 
 // Role = kumpulan izin. Bisa ditambah dari panel tanpa ubah kode.
@@ -133,12 +134,14 @@ model UserRole {
 // ───────────── Booking ─────────────
 
 model Client {
-  id        String    @id @default(cuid())
-  name      String
-  phone     String
-  email     String?
-  createdAt DateTime  @default(now())
-  bookings  Booking[]
+  id           String    @id @default(cuid())
+  name         String
+  phone        String
+  email        String?   @unique // akun klien: login dengan email + password
+  passwordHash String?
+  lastLoginAt  DateTime?
+  createdAt    DateTime  @default(now())
+  bookings     Booking[]
 }
 
 enum BookingStatus {
@@ -185,15 +188,20 @@ model Booking {
   createdAt     DateTime      @default(now())
   updatedAt     DateTime      @updatedAt
 
-  city        City          @relation(fields: [cityId], references: [id])
-  client      Client        @relation(fields: [clientId], references: [id])
-  package     Package       @relation(fields: [packageId], references: [id])
-  checkedInBy User?         @relation("CheckIns", fields: [checkedInById], references: [id])
-  items       BookingItem[]
-  payments    Payment[]
-  gallery     Gallery?
+  city             City          @relation(fields: [cityId], references: [id])
+  client           Client        @relation(fields: [clientId], references: [id])
+  package          Package       @relation(fields: [packageId], references: [id])
+  checkedInBy      User?         @relation("CheckIns", fields: [checkedInById], references: [id])
+  photographerId   String?
+  photographer     User?         @relation("Assignments", fields: [photographerId], references: [id])
+  // Klien mengizinkan foto sesi ini dipakai sebagai portfolio Fazt.
+  portfolioConsent Boolean       @default(false)
+  items            BookingItem[]
+  payments         Payment[]
+  gallery          Gallery?
 
   @@index([cityId, startAt])
+  @@index([photographerId, startAt])
   @@index([status])
 }
 
@@ -245,6 +253,7 @@ model Photo {
   bytes       Int
   sort        Int       @default(0)
   loved       Boolean   @default(false)
+  portfolio   Boolean   @default(false) // dipilih tim untuk portfolio (tampil hanya jika klien setuju)
   selected    Boolean   @default(false)
   createdAt   DateTime  @default(now())
   gallery     Gallery   @relation(fields: [galleryId], references: [id], onDelete: Cascade)

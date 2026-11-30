@@ -1,5 +1,8 @@
 // Daftar izin. Role dibuat dari kombinasi izin ini di panel Owner.
 
+/** Panjang minimal password untuk semua akun (tim dan klien). */
+export const PASSWORD_MIN = 8;
+
 export const PERMISSIONS = {
   "catalog.manage": "Kelola layanan, paket, add-on",
   "pricing.manage": "Kelola harga & pajak per kota",

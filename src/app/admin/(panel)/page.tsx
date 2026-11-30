@@ -1,11 +1,14 @@
 import Link from "next/link";
+import { ArrowUpRight, CalendarClock, Camera, Clock, Wallet } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { AdminPage, Panel } from "@/components/admin/page";
+import { StatusBadge } from "@/components/admin/status-badge";
+import { SlaBadge } from "@/components/SlaBadge";
 import { db } from "@/lib/db";
 import { cityScope, requirePagePerm } from "@/lib/auth";
 import { onTimeRate } from "@/lib/schedule";
 import { rupiah } from "@/lib/pricing";
 import { fmtDateTime } from "@/lib/util";
-import { STATUS_LABEL, STATUS_TONE } from "@/lib/status";
-import { SlaBadge } from "@/components/SlaBadge";
 
 export default async function Dashboard() {
   const user = await requirePagePerm("bookings.view");
@@ -13,96 +16,98 @@ export default async function Dashboard() {
   const now = new Date();
   const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
 
-  const [monthBookings, published, payments, upcoming, running] = await Promise.all([
+  const [monthBookings, published, payments, upcoming, running, pendingDp] = await Promise.all([
     db.booking.count({ where: { ...scope, status: { not: "CANCELLED" }, startAt: { gte: monthStart } } }),
-    db.booking.findMany({
-      where: { ...scope, publishedAt: { gte: monthStart } },
-      select: { shotAt: true, publishedAt: true },
-    }),
+    db.booking.findMany({ where: { ...scope, publishedAt: { gte: monthStart } }, select: { shotAt: true, publishedAt: true } }),
     db.payment.aggregate({ where: { paidAt: { gte: monthStart }, booking: scope }, _sum: { amount: true } }),
     db.booking.findMany({
       where: { ...scope, status: { in: ["PENDING_DP", "CONFIRMED"] }, startAt: { gte: now } },
       orderBy: { startAt: "asc" },
       take: 8,
-      include: { client: true, city: true, package: { include: { service: true } } },
+      include: { client: true, city: true, package: { include: { service: true } }, photographer: true },
     }),
-    db.booking.findMany({
-      where: { ...scope, status: "SHOT" },
-      orderBy: { shotAt: "asc" },
-      include: { client: true, city: true },
-    }),
+    db.booking.findMany({ where: { ...scope, status: "SHOT" }, orderBy: { shotAt: "asc" }, include: { client: true, city: true, photographer: true } }),
+    db.booking.count({ where: { ...scope, status: "PENDING_DP" } }),
   ]);
   const rate = onTimeRate(published);
 
+  const kpis = [
+    { icon: CalendarClock, label: "Sesi bulan ini", value: String(monthBookings), note: "Gerbang Fase 1: 50/bulan", tone: "from-[oklch(0.333_0.230_264.38)] to-[oklch(0.549_0.207_277.73)]" },
+    { icon: Clock, label: "Galeri tepat 24 jam", value: rate === null ? "–" : `${Math.round(rate)}%`, note: `${published.length} galeri terbit · target 95%`, tone: "from-emerald-600 to-teal-500" },
+    { icon: Wallet, label: "Uang masuk bulan ini", value: rupiah(payments._sum.amount ?? 0), note: `${pendingDp} booking menunggu DP`, tone: "from-amber-500 to-orange-500" },
+    { icon: Camera, label: "Galeri dikerjakan", value: String(running.length), note: "SLA 24 jam berjalan", tone: "from-violet-600 to-fuchsia-500" },
+  ];
+
   return (
-    <div className="stack">
-      <h1>Dashboard</h1>
-      <div className="kpis">
-        <div className="kpi">
-          <div className="l">Sesi bulan ini</div>
-          <div className="v">{monthBookings}</div>
-          <small>gerbang Fase 1: 50/bulan</small>
-        </div>
-        <div className="kpi">
-          <div className="l">Galeri tepat 24 jam</div>
-          <div className="v">{rate === null ? "–" : `${rate.toLocaleString("id-ID", { maximumFractionDigits: 0 })}%`}</div>
-          <small>{published.length} galeri terbit · target 95%</small>
-        </div>
-        <div className="kpi">
-          <div className="l">Uang masuk bulan ini</div>
-          <div className="v">{rupiah(payments._sum.amount ?? 0)}</div>
-        </div>
-        <div className="kpi">
-          <div className="l">Galeri dikerjakan</div>
-          <div className="v">{running.length}</div>
-        </div>
-      </div>
-
-      {running.length > 0 && (
-        <>
-          <h2>Antrian galeri (SLA berjalan)</h2>
-          <div className="table-wrap">
-            <table>
-              <thead>
-                <tr><th>Klien</th><th>Kota</th><th>Selesai dipotret</th><th>SLA</th></tr>
-              </thead>
-              <tbody>
-                {running.map((b) => (
-                  <tr key={b.id}>
-                    <td><Link href={`/admin/bookings/${b.id}`}>{b.client.name}</Link></td>
-                    <td>{b.city.name}</td>
-                    <td>{b.shotAt && fmtDateTime(b.shotAt, b.city.timezone)}</td>
-                    <td><SlaBadge shotAt={b.shotAt} publishedAt={b.publishedAt} /></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+    <AdminPage title="Dashboard" description="Ringkasan operasional bulan ini.">
+      <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4" data-testid="kpis">
+        {kpis.map((k) => (
+          <div key={k.label} className="flex flex-col items-start gap-6 rounded-2xl border px-4 pt-4 pb-3.5 transition-colors hover:bg-secondary">
+            <div className={`flex size-11 items-center justify-center rounded-lg bg-gradient-to-br ${k.tone}`}>
+              <k.icon className="size-5 text-white" />
+            </div>
+            <div className="space-y-1">
+              <p className="text-sm text-muted-foreground">{k.label}</p>
+              <p className="font-display text-3xl leading-none">{k.value}</p>
+              <p className="text-xs text-muted-foreground">{k.note}</p>
+            </div>
           </div>
-        </>
-      )}
+        ))}
+      </section>
 
-      <h2>Sesi mendatang</h2>
-      {upcoming.length === 0 ? (
-        <p className="muted">Belum ada sesi terjadwal.</p>
-      ) : (
-        <div className="table-wrap">
-          <table>
-            <thead>
-              <tr><th>Jadwal</th><th>Klien</th><th>Paket</th><th>Status</th></tr>
-            </thead>
-            <tbody>
-              {upcoming.map((b) => (
-                <tr key={b.id}>
-                  <td className="nowrap">{fmtDateTime(b.startAt, b.city.timezone)}</td>
-                  <td><Link href={`/admin/bookings/${b.id}`}>{b.client.name}</Link><br /><small>{b.location}</small></td>
-                  <td>{b.package.service.name} · {b.package.name}</td>
-                  <td><span className={`badge ${STATUS_TONE[b.status]}`}>{STATUS_LABEL[b.status]}</span></td>
-                </tr>
+      <div className="grid gap-6 lg:grid-cols-2">
+        <Panel title="Antrian galeri" description="Sesi selesai yang galerinya belum terbit.">
+          {running.length === 0 ? (
+            <p className="py-6 text-center text-sm text-muted-foreground">Tidak ada galeri yang sedang dikerjakan.</p>
+          ) : (
+            <ul className="divide-y">
+              {running.map((b) => (
+                <li key={b.id}>
+                  <Link href={`/admin/bookings/${b.id}`} className="group flex items-center justify-between gap-3 py-3">
+                    <div className="min-w-0">
+                      <p className="truncate font-medium">{b.client.name}</p>
+                      <p className="text-xs text-muted-foreground">
+                        {b.shotAt && fmtDateTime(b.shotAt, b.city.timezone)}{b.photographer && ` · ${b.photographer.name}`}
+                      </p>
+                    </div>
+                    <SlaBadge shotAt={b.shotAt} publishedAt={b.publishedAt} />
+                  </Link>
+                </li>
               ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </div>
+            </ul>
+          )}
+        </Panel>
+
+        <Panel
+          title="Sesi mendatang"
+          actions={
+            <Button asChild variant="ghost" size="sm">
+              <Link href="/admin/bookings">Semua <ArrowUpRight /></Link>
+            </Button>
+          }
+        >
+          {upcoming.length === 0 ? (
+            <p className="py-6 text-center text-sm text-muted-foreground">Belum ada sesi terjadwal.</p>
+          ) : (
+            <ul className="divide-y">
+              {upcoming.map((b) => (
+                <li key={b.id}>
+                  <Link href={`/admin/bookings/${b.id}`} className="flex items-center justify-between gap-3 py-3">
+                    <div className="min-w-0">
+                      <p className="truncate font-medium">{b.client.name}</p>
+                      <p className="truncate text-xs text-muted-foreground">
+                        {fmtDateTime(b.startAt, b.city.timezone)} · {b.package.service.name}
+                        {b.photographer ? ` · ${b.photographer.name}` : " · belum ada fotografer"}
+                      </p>
+                    </div>
+                    <StatusBadge status={b.status} />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Panel>
+      </div>
+    </AdminPage>
   );
 }

@@ -4,7 +4,8 @@ import { finishSession, liveState } from "@/lib/session";
 export const dynamic = "force-dynamic";
 
 // Klien memilih "Selesai" setelah waktu sesi habis.
-export async function POST(_: Request, { params }: { params: { code: string } }) {
+export async function POST(_: Request, ctx: { params: Promise<{ code: string }> }) {
+  const params = await ctx.params;
   const b = await db.booking.findUnique({ where: { code: params.code }, select: { id: true } });
   if (!b) return Response.json({ error: "Booking tidak ditemukan" }, { status: 404 });
   try {

@@ -1,7 +1,9 @@
 import { notFound } from "next/navigation";
+import { SiteHeader } from "@/components/site/site-header";
+import { SiteFooter } from "@/components/site/site-footer";
 import { db } from "@/lib/db";
 import { cityAddOns, cityCatalog } from "@/lib/catalog";
-import { SiteFooter, SiteHeader } from "@/components/SiteChrome";
+import { currentClient } from "@/lib/client-auth";
 import { BookingForm } from "./BookingForm";
 
 export const dynamic = "force-dynamic";
@@ -11,40 +13,37 @@ export default async function BookingPage({
   params,
   searchParams,
 }: {
-  params: { slug: string };
-  searchParams: { paket?: string };
+  params: Promise<{ slug: string }>;
+  searchParams: Promise<{ paket?: string }>;
 }) {
-  const city = await db.city.findUnique({ where: { slug: params.slug } });
+  const [{ slug }, { paket }] = await Promise.all([params, searchParams]);
+  const city = await db.city.findUnique({ where: { slug } });
   if (!city || !city.active) notFound();
-  const [services, addOns] = await Promise.all([cityCatalog(city.id), cityAddOns(city.id)]);
+  const [services, addOns, me] = await Promise.all([cityCatalog(city.id), cityAddOns(city.id), currentClient()]);
 
   return (
-    <>
+    <div className="bg-paper">
       <SiteHeader />
-      <section className="section">
-        <div className="wrap narrow">
-          <h1>Booking Fazt {city.name}</h1>
-          <p className="muted">
-            Isi data di bawah. Setelah kirim, kamu dapat invoice DP {city.depositPercent}%. Jadwal terkunci setelah DP
-            diterima.
-          </p>
+      <section className="mx-auto max-w-5xl px-4 py-12">
+        <p className="text-sm font-semibold tracking-widest text-primary uppercase">Booking</p>
+        <h1 className="mt-2 text-5xl">Fazt {city.name}</h1>
+        <p className="mt-2 max-w-xl text-muted-foreground">
+          Isi data di bawah. Setelah kirim, kamu dapat invoice DP {city.depositPercent}% dan akun untuk memantau sesi & galeri.
+        </p>
+        <div className="mt-8">
           <BookingForm
             citySlug={city.slug}
+            me={me ? { name: me.name, phone: me.phone, email: me.email } : null}
             services={services.map((s) => ({
               name: s.name,
-              packages: s.packages.map((p) => ({
-                id: p.id,
-                name: p.name,
-                price: p.price,
-                maxPeople: p.maxPeople,
-              })),
+              packages: s.packages.map((p) => ({ id: p.id, name: p.name, price: p.price, maxPeople: p.maxPeople })),
             }))}
             addOns={addOns.map((a) => ({ id: a.id, name: a.name, price: a.price }))}
-            defaultPackageId={searchParams.paket}
+            defaultPackageId={paket}
           />
         </div>
       </section>
       <SiteFooter />
-    </>
+    </div>
   );
 }

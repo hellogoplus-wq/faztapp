@@ -21,7 +21,7 @@ const APP_URL = process.env.APP_URL ?? "http://localhost:3000";
 
 async function clean() {
   const bookings = await db.booking.findMany({
-    where: { client: { name: { startsWith: TAG } } },
+    where: { client: { OR: [{ name: { startsWith: TAG } }, { email: { endsWith: `@${DOMAIN}` } }] } },
     include: { gallery: { include: { photos: true } } },
   });
   for (const b of bookings) {
@@ -32,7 +32,7 @@ async function clean() {
   const ids = bookings.map((b) => b.id);
   await db.auditLog.deleteMany({ where: { entityId: { in: ids } } });
   await db.booking.deleteMany({ where: { id: { in: ids } } });
-  await db.client.deleteMany({ where: { name: { startsWith: TAG } } });
+  await db.client.deleteMany({ where: { OR: [{ name: { startsWith: TAG } }, { email: { endsWith: `@${DOMAIN}` } }] } });
   const users = await db.user.findMany({ where: { email: { endsWith: `@${DOMAIN}` } }, select: { id: true } });
   await db.auditLog.deleteMany({ where: { userId: { in: users.map((u) => u.id) } } });
   await db.payment.updateMany({ where: { recordedById: { in: users.map((u) => u.id) } }, data: { recordedById: null } });
@@ -74,8 +74,9 @@ async function makeBooking(opts: {
   cityId: string;
   packageName: string;
   serviceSlug: string;
-  client: string;
-  phone: string;
+  clientId: string;
+  photographerId?: string;
+  consent?: boolean;
   startAt: Date;
   location: string;
   paid: "none" | "dp" | "full";
@@ -93,12 +94,13 @@ async function makeBooking(opts: {
     city.depositPercent,
   );
   const paidAmount = opts.paid === "full" ? q.total : opts.paid === "dp" ? q.depositAmount : 0;
-  const client = await db.client.create({ data: { name: `${TAG} ${opts.client}`, phone: opts.phone } });
   return db.booking.create({
     data: {
       code: bookingCode(),
       cityId: city.id,
-      clientId: client.id,
+      clientId: opts.clientId,
+      photographerId: opts.photographerId ?? null,
+      portfolioConsent: opts.consent ?? false,
       packageId: pkg.id,
       startAt: opts.startAt,
       endAt: new Date(opts.startAt.getTime() + pkg.durationMin * 60_000),
@@ -137,27 +139,75 @@ async function main() {
   if (password.length < 10) throw new Error("DEMO_PASSWORD minimal 10 karakter");
 
   await upsertUser(`owner@${DOMAIN}`, "Demo Owner", password, "owner", null);
-  await upsertUser(`fotografer@${DOMAIN}`, "Demo Fotografer", password, "photographer", city.id);
+  const fotografer = await upsertUser(`fotografer@${DOMAIN}`, "Demo Fotografer", password, "photographer", city.id);
+  const klien = await db.client.create({
+    data: {
+      name: `${TAG} Keluarga Wenas`,
+      phone: "081200000001",
+      email: `klien@${DOMAIN}`,
+      passwordHash: await bcrypt.hash(password, 12),
+    },
+  });
 
   const now = Date.now();
-  // 1) Klien dengan QR check-in aktif: DP lunas, sesi 1 jam lagi.
+  // 1) Sesi dengan QR check-in aktif: DP lunas, sesi 1 jam lagi, sudah ditugaskan ke fotografer demo.
   const checkin = await makeBooking({
-    cityId: city.id, serviceSlug: "family-wisuda", packageName: "1 jam",
-    client: "Keluarga Wenas", phone: "081200000001", startAt: new Date(now + 60 * 60_000),
-    location: "Taman Kesatuan Bangsa, Manado", paid: "dp",
+    cityId: city.id, serviceSlug: "family-wisuda", packageName: "1 jam", clientId: klien.id, photographerId: fotografer.id,
+    startAt: new Date(now + 60 * 60_000), location: "Taman Kesatuan Bangsa, Manado", paid: "dp",
   });
-  // 2) Klien dengan galeri sudah terbit.
-  const gal = await makeBooking({
-    cityId: city.id, serviceSlug: "couple-event", packageName: "1 jam",
-    client: "Rina & Dimas", phone: "081200000002", startAt: new Date(now - 26 * 3_600_000),
-    location: "Pantai Malalayang", paid: "full",
+  // 2) Dua sesi lama yang galerinya sudah terbit → tampil sebagai dua folder di akun klien.
+  const galA = await publishedSession(city.id, klien.id, fotografer.id, "couple-event", "1 jam", 26, 8, 0, true);
+  const galB = await publishedSession(city.id, klien.id, fotografer.id, "family-wisuda", "30 menit", 24 * 40, 6, 3, false);
+  // 3) Sesi baru, belum DP.
+  const pending = await makeBooking({
+    cityId: city.id, serviceSlug: "personal", packageName: "Personal 30 menit", clientId: klien.id,
+    startAt: new Date(now + 3 * 86_400_000), location: "Kampus Unsrat", paid: "none",
   });
-  const shotAt = new Date(now - 25 * 3_600_000);
-  const total = 8;
-  for (let i = 0; i < total; i++) {
-    const buf = await demoPhoto(i, total);
-    const id = `demo-${gal.id}-${i}`;
-    const prefix = `g/${gal.gallery!.id}/${id}`;
+
+  console.log(`
+════════ AKUN DEMO FAZT ════════
+Password semua akun demo: ${password}${process.env.DEMO_PASSWORD ? "  (dari DEMO_PASSWORD)" : "  (acak, simpan sekarang)"}
+
+Owner platform  : ${APP_URL}/admin/login   → owner@${DOMAIN}
+Fotografer      : ${APP_URL}/admin/login   → fotografer@${DOMAIN}  (masuk ke portal fotografer)
+Klien           : ${APP_URL}/masuk         → klien@${DOMAIN}
+
+Yang bisa dicoba:
+  • Akun klien: 2 folder galeri + 2 sesi mendatang
+  • QR check-in aktif : ${APP_URL}/b/${checkin.code}  (buka di HP klien, scan dari menu Scan QR fotografer)
+  • Galeri terbit     : ${APP_URL}/g/${galA.token}
+  • Belum DP          : ${APP_URL}/b/${pending.code}
+  • Landing page      : ${APP_URL}/  (3 foto portfolio dari galeri yang diizinkan klien)
+
+QR check-in aktif sampai ±7 jam ke depan. Jalankan ulang perintah ini untuk menyegarkan.
+Hapus semua data demo: npm run db:demo:clean
+════════════════════════════════
+`);
+  void galB;
+}
+
+/** Sesi yang sudah selesai dan galerinya terbit, lengkap dengan foto contoh. */
+async function publishedSession(
+  cityId: string,
+  clientId: string,
+  photographerId: string,
+  serviceSlug: string,
+  packageName: string,
+  hoursAgo: number,
+  count: number,
+  palette: number,
+  consent: boolean,
+) {
+  const now = Date.now();
+  const b = await makeBooking({
+    cityId, serviceSlug, packageName, clientId, photographerId, consent,
+    startAt: new Date(now - hoursAgo * 3_600_000), location: "Pantai Malalayang", paid: "full",
+  });
+  const shotAt = new Date(now - (hoursAgo - 1) * 3_600_000);
+  for (let i = 0; i < count; i++) {
+    const buf = await demoPhoto(i + palette, count + palette);
+    const id = `demo-${b.id}-${i}`;
+    const prefix = `g/${b.gallery!.id}/${id}`;
     const web = await sharp(buf).resize({ width: 2048, height: 2048, fit: "inside" }).jpeg({ quality: 85 }).toBuffer({ resolveWithObject: true });
     const thumb = await sharp(buf).resize({ width: 600, height: 1200, fit: "inside" }).jpeg({ quality: 78 }).toBuffer();
     await storage().put(`${prefix}/original.jpg`, buf, "image/jpeg");
@@ -165,44 +215,21 @@ async function main() {
     await storage().put(`${prefix}/thumb.jpg`, thumb, "image/jpeg");
     await db.photo.create({
       data: {
-        id, galleryId: gal.gallery!.id, filename: `FAZT_DEMO_${String(i + 1).padStart(2, "0")}.jpg`,
+        id, galleryId: b.gallery!.id, filename: `FAZT_DEMO_${String(i + 1).padStart(2, "0")}.jpg`,
         originalKey: `${prefix}/original.jpg`, webKey: `${prefix}/web.jpg`, thumbKey: `${prefix}/thumb.jpg`,
         width: web.info.width, height: web.info.height, bytes: buf.length, sort: i, loved: i === 1,
+        portfolio: consent && i < 3,
       },
     });
   }
   await db.booking.update({
-    where: { id: gal.id },
+    where: { id: b.id },
     data: {
       status: "PUBLISHED", checkedInAt: new Date(shotAt.getTime() - 60 * 60_000), checkedOutAt: shotAt,
       checkoutBy: "CLIENT", shotAt, publishedAt: new Date(shotAt.getTime() + 18 * 3_600_000),
     },
   });
-  // 3) Klien baru booking, belum DP.
-  const pending = await makeBooking({
-    cityId: city.id, serviceSlug: "personal", packageName: "Personal 30 menit",
-    client: "Andre (wisuda)", phone: "081200000003", startAt: new Date(now + 3 * 86_400_000),
-    location: "Kampus Unsrat", paid: "none",
-  });
-
-  console.log(`
-════════ AKUN DEMO FAZT ════════
-Login tim: ${APP_URL}/admin/login
-  Owner       : owner@${DOMAIN}
-  Fotografer  : fotografer@${DOMAIN}   (kota Manado)
-  Password    : ${password}${process.env.DEMO_PASSWORD ? "  (dari DEMO_PASSWORD)" : "  (acak, simpan sekarang)"}
-
-Klien (tanpa login, cukup link):
-  1. QR check-in aktif   : ${APP_URL}/b/${checkin.code}
-     (buka di HP klien, scan dengan HP fotografer yang sudah login)
-  2. Galeri sudah terbit : ${APP_URL}/g/${gal.gallery!.token}
-     Halaman booking     : ${APP_URL}/b/${gal.code}
-  3. Baru booking, belum DP: ${APP_URL}/b/${pending.code}
-
-QR check-in aktif sampai ±7 jam ke depan. Jalankan ulang perintah ini untuk menyegarkan.
-Hapus semua data demo: npm run db:demo:clean
-════════════════════════════════
-`);
+  return { code: b.code, token: b.gallery!.token };
 }
 
 main()

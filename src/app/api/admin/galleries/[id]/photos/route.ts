@@ -12,7 +12,8 @@ const MAX_BYTES = 80 * 1024 * 1024;
 const ACCEPT = ["image/jpeg", "image/png", "image/webp", "image/tiff"];
 
 // Upload satu foto hasil edit (JPG dari Lightroom) ke galeri. Dipanggil per file oleh uploader.
-export async function POST(req: Request, { params }: { params: { id: string } }) {
+export async function POST(req: Request, ctx: { params: Promise<{ id: string }> }) {
+  const params = await ctx.params;
   const user = await currentUser();
   if (!user) return Response.json({ error: "Belum login" }, { status: 401 });
   const gallery = await db.gallery.findUnique({ where: { id: params.id }, include: { booking: true } });

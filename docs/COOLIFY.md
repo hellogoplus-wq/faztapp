@@ -17,7 +17,7 @@
 | `DIRECT_URL` | ✓ | Session pooler Supabase |
 | `SESSION_SECRET` | ✓ | Acak minimal 32 karakter: `openssl rand -base64 48`. **Jangan diganti setelah live:** semua user ter-logout dan QR yang sedang aktif jadi tidak valid |
 | `APP_URL` | ✓ | Domain publik, misalnya `https://app.fazt.photo` (dipakai untuk link galeri dan QR) |
-| `ADMIN_EMAIL` / `ADMIN_PASSWORD` | ✓ (pertama kali) | Akun Owner pertama. Password minimal 10 karakter. Setelah login, ganti password di **Akun saya**, lalu hapus `ADMIN_PASSWORD` dari env |
+| `ADMIN_EMAIL` / `ADMIN_PASSWORD` | ✓ (pertama kali) | Akun Owner pertama. Password minimal 8 karakter. Setelah login, ganti password di **Akun saya**, lalu hapus `ADMIN_PASSWORD` dari env |
 | `STORAGE_DRIVER` | ✓ | `s3` untuk produksi. `local` hanya kalau memakai volume (lihat poin 3) |
 | `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_FORCE_PATH_STYLE` | jika `s3` | Dari penyedia S3. Bucket **privat** |
 | `RUN_SEED` | – | Default `true`. Isi `false` kalau tidak ingin seed setiap start |

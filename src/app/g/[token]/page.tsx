@@ -1,45 +1,74 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
+import { ChevronLeft } from "lucide-react";
 import { db } from "@/lib/db";
 import { galleryAccess } from "@/lib/gallery";
+import { currentClient } from "@/lib/client-auth";
 import { fmtDate } from "@/lib/util";
+import { Logo } from "@/components/site/logo";
 import { GalleryClient } from "./GalleryClient";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Galeri", robots: { index: false, follow: false } };
 
-export default async function GalleryPage({ params }: { params: { token: string } }) {
-  const access = await galleryAccess(params.token);
+export default async function GalleryPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ token: string }>;
+  searchParams: Promise<{ foto?: string }>;
+}) {
+  const [{ token }, { foto }] = await Promise.all([params, searchParams]);
+  const access = await galleryAccess(token);
   if (!access) notFound();
   const { booking, gallery } = access;
-  const photos = await db.photo.findMany({
-    where: { galleryId: gallery.id },
-    orderBy: [{ sort: "asc" }, { createdAt: "asc" }],
-    include: { comments: { orderBy: { createdAt: "asc" } } },
-  });
+  const [photos, me] = await Promise.all([
+    db.photo.findMany({
+      where: { galleryId: gallery.id },
+      orderBy: [{ sort: "asc" }, { createdAt: "asc" }],
+      include: { comments: { orderBy: { createdAt: "asc" } } },
+    }),
+    currentClient(),
+  ]);
+  const cover = photos[0];
 
   return (
-    <>
-      <header className="gal-head">
-        <div className="wrap">
-          <div className="brand" style={{ marginBottom: 16 }}>
-            <img src="/logo.webp" alt="" />
-            FAZT
+    <div className="min-h-svh bg-background">
+      <header className="relative overflow-hidden bg-brand text-white">
+        {cover && (
+          <img
+            src={`/api/g/${token}/p/${cover.id}/web`}
+            alt=""
+            aria-hidden
+            className="absolute inset-0 size-full scale-110 object-cover opacity-30 blur-2xl"
+          />
+        )}
+        <div className="relative mx-auto max-w-6xl px-4 pt-5 pb-12">
+          <div className="flex items-center justify-between">
+            <Logo tone="dark" />
+            {me && (
+              <Link href="/akun" className="flex items-center gap-1 text-sm text-white/80 hover:text-white">
+                <ChevronLeft className="size-4" /> Semua galeri
+              </Link>
+            )}
           </div>
-          <h1>{booking.client.name}</h1>
-          <p style={{ margin: 0, opacity: 0.9 }}>
-            {booking.package.service.name} · {fmtDate(booking.startAt, booking.city.timezone)} · {photos.length} foto
+          <p className="mt-10 text-sm text-white/70">
+            {booking.package.service.name} · {fmtDate(booking.startAt, booking.city.timezone)}
           </p>
+          <h1 className="mt-1 text-5xl md:text-6xl">{booking.client.name}</h1>
+          <p className="mt-2 text-sm text-white/70">{photos.length} foto · di-tone Fazt style</p>
         </div>
       </header>
       {!access.published && (
-        <div className="wrap" style={{ paddingTop: 16 }}>
-          <div className="alert info">Pratinjau staf: galeri ini belum terbit untuk klien.</div>
+        <div className="mx-auto max-w-6xl px-4 pt-4">
+          <p className="rounded-lg bg-primary/10 px-3 py-2 text-sm text-primary">Pratinjau staf: galeri ini belum terbit untuk klien.</p>
         </div>
       )}
       <GalleryClient
-        token={params.token}
+        token={token}
         code={booking.code}
         quota={booking.package.selectionQuota}
+        openId={foto ?? null}
         photos={photos.map((p) => ({
           id: p.id,
           filename: p.filename,
@@ -47,17 +76,10 @@ export default async function GalleryPage({ params }: { params: { token: string 
           height: p.height,
           loved: p.loved,
           selected: p.selected,
-          comments: p.comments.map((c) => ({
-            id: c.id,
-            authorName: c.authorName,
-            body: c.body,
-            createdAt: c.createdAt.toISOString(),
-          })),
+          comments: p.comments.map((c) => ({ id: c.id, authorName: c.authorName, body: c.body, createdAt: c.createdAt.toISOString() })),
         }))}
       />
-      <footer className="site-foot">
-        <div className="wrap">Fazt jadinya, abadi kenangannya. · @fazt.photo</div>
-      </footer>
-    </>
+      <footer className="border-t py-8 text-center text-xs text-muted-foreground">Fazt jadinya, abadi kenangannya. · @fazt.photo</footer>
+    </div>
   );
 }

@@ -1,0 +1,46 @@
+import Link from "next/link";
+import { CalendarDays, LayoutDashboard, LogOut, ScanLine } from "lucide-react";
+import { Logo } from "@/components/site/logo";
+import { homeFor, requirePagePerm } from "@/lib/auth";
+import { logoutAction } from "@/app/admin/actions";
+
+export const dynamic = "force-dynamic";
+export const metadata = { title: "Fotografer", robots: { index: false } };
+
+export default async function PhotographerLayout({ children }: { children: React.ReactNode }) {
+  const me = await requirePagePerm("gallery.manage");
+  const adminish = homeFor(me) === "/admin";
+  return (
+    <div className="min-h-svh bg-paper pb-24">
+      <header className="sticky top-0 z-30 border-b bg-background/85 backdrop-blur-xl">
+        <div className="mx-auto flex h-14 max-w-3xl items-center justify-between px-4">
+          <Logo href="/fotografer" />
+          <div className="flex items-center gap-1">
+            <span className="mr-2 hidden text-sm text-muted-foreground sm:inline">{me.name}</span>
+            {adminish && (
+              <Link href="/admin" className="rounded-full p-2 text-muted-foreground hover:bg-muted" aria-label="Panel admin">
+                <LayoutDashboard className="size-5" />
+              </Link>
+            )}
+            <form action={logoutAction}>
+              <button className="rounded-full p-2 text-muted-foreground hover:bg-muted" aria-label="Keluar">
+                <LogOut className="size-5" />
+              </button>
+            </form>
+          </div>
+        </div>
+      </header>
+      <main className="mx-auto max-w-3xl px-4 py-6">{children}</main>
+      <nav className="fixed inset-x-0 bottom-0 z-30 border-t bg-background/90 backdrop-blur-xl">
+        <div className="mx-auto grid max-w-3xl grid-cols-2 gap-2 p-2">
+          <Link href="/fotografer" className="flex flex-col items-center gap-0.5 rounded-xl py-2 text-xs font-medium hover:bg-muted">
+            <CalendarDays className="size-5" /> Jadwal
+          </Link>
+          <Link href="/fotografer/scan" className="flex flex-col items-center gap-0.5 rounded-xl bg-primary py-2 text-xs font-medium text-primary-foreground">
+            <ScanLine className="size-5" /> Scan QR
+          </Link>
+        </div>
+      </nav>
+    </div>
+  );
+}

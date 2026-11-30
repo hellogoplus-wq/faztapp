@@ -1,0 +1,35 @@
+import Link from "next/link";
+import { Logo } from "./logo";
+
+export function SiteFooter() {
+  return (
+    <footer className="border-t bg-paper">
+      <div className="mx-auto grid max-w-6xl gap-8 px-4 py-12 md:grid-cols-[1.5fr_1fr_1fr]">
+        <div className="space-y-3">
+          <Logo />
+          <p className="max-w-sm text-sm text-muted-foreground">
+            Fazt jadinya, abadi kenangannya. Semua foto di-tone Fazt style dan siap download dalam 24 jam.
+          </p>
+        </div>
+        <div className="space-y-2 text-sm">
+          <p className="font-semibold">Fazt</p>
+          <Link className="block text-muted-foreground hover:text-foreground" href="/#portfolio">Portfolio</Link>
+          <Link className="block text-muted-foreground hover:text-foreground" href="/#layanan">Layanan & harga</Link>
+          <Link className="block text-muted-foreground hover:text-foreground" href="/akun">Akun klien</Link>
+        </div>
+        <div className="space-y-2 text-sm">
+          <p className="font-semibold">Ikuti</p>
+          <a className="block text-muted-foreground hover:text-foreground" href="https://instagram.com/fazt.photo" target="_blank" rel="noreferrer">
+            Instagram @fazt.photo
+          </a>
+          <Link className="block text-muted-foreground hover:text-foreground" href="/admin/login">Masuk tim Fazt</Link>
+        </div>
+      </div>
+      <div className="border-t">
+        <p className="mx-auto max-w-6xl px-4 py-4 text-xs text-muted-foreground">
+          © {new Date().getFullYear()} Fazt Photo · Fast result, forever memories.
+        </p>
+      </div>
+    </footer>
+  );
+}

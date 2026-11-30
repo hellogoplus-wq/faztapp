@@ -8,7 +8,8 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 300;
 
 // Download semua foto (atau yang di-love / dipilih) sebagai ZIP, di-stream tanpa menumpuk di memori.
-export async function GET(req: Request, { params }: { params: { token: string } }) {
+export async function GET(req: Request, ctx: { params: Promise<{ token: string }> }) {
+  const params = await ctx.params;
   const access = await galleryAccess(params.token);
   if (!access) return new Response("Not found", { status: 404 });
   const f = new URL(req.url).searchParams.get("f");

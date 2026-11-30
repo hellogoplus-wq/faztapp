@@ -1,22 +1,34 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { CalendarDays, ExternalLink, Heart, MapPin, MessageCircle, Star, Timer, Trash2, UserRound } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { ActionForm } from "@/components/action-form";
+import { AdminPage, Panel } from "@/components/admin/page";
+import { StatusBadge } from "@/components/admin/status-badge";
+import { SlaBadge } from "@/components/SlaBadge";
+import { Uploader } from "@/components/staff/uploader";
 import { db } from "@/lib/db";
 import { requirePagePerm, userCan } from "@/lib/auth";
+import type { Permission } from "@/lib/permissions";
 import { percentFromBp, rupiah } from "@/lib/pricing";
 import { fmtDateTime, waLink } from "@/lib/util";
-import { STATUS_LABEL, STATUS_TONE } from "@/lib/status";
-import { SlaBadge } from "@/components/SlaBadge";
-import { ActionForm } from "@/components/ActionForm";
-import { addPayment, deletePhoto, setBookingStatus } from "../../../actions";
-import { Uploader } from "./Uploader";
+import { cn } from "@/lib/utils";
+import { addPayment, assignPhotographer, deletePhoto, setBookingStatus, togglePortfolioPhoto } from "../../../actions";
 
-export default async function BookingDetail({ params }: { params: { id: string } }) {
+type Transition = { to: string; label: string; perm: Permission; variant?: "default" | "outline" | "destructive"; confirm?: string };
+
+export default async function BookingDetail({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
   const b = await db.booking.findUnique({
-    where: { id: params.id },
+    where: { id },
     include: {
       client: true,
       city: true,
       package: { include: { service: true } },
+      photographer: true,
       items: true,
       payments: { orderBy: { paidAt: "asc" }, include: { recordedBy: true } },
       gallery: { include: { photos: { orderBy: [{ sort: "asc" }, { createdAt: "asc" }] } } },
@@ -24,202 +36,249 @@ export default async function BookingDetail({ params }: { params: { id: string }
   });
   if (!b) notFound();
   const user = await requirePagePerm("bookings.view", b.cityId);
-  const can = (p: Parameters<typeof userCan>[1]) => userCan(user, p, b.cityId);
+  const can = (p: Permission) => userCan(user, p, b.cityId);
+  const photographers = can("bookings.manage")
+    ? await db.user.findMany({
+        where: {
+          active: true,
+          roles: { some: { role: { permissions: { has: "gallery.manage" } }, OR: [{ cityId: null }, { cityId: b.cityId }] } },
+        },
+        orderBy: { name: "asc" },
+      })
+    : [];
 
   const appUrl = process.env.APP_URL ?? "";
   const galleryUrl = b.gallery ? `${appUrl}/g/${b.gallery.token}` : "";
-  const statusUrl = `${appUrl}/b/${b.code}`;
   const due = b.total - b.paidAmount;
   const tz = b.city.timezone;
   const photos = b.gallery?.photos ?? [];
   const loved = photos.filter((p) => p.loved).length;
   const selected = photos.filter((p) => p.selected).length;
+  const inPortfolio = photos.filter((p) => p.portfolio).length;
 
-  const transitions: { to: string; label: string; perm: Parameters<typeof userCan>[1]; cls?: string; confirm?: string }[] = [];
-  if (b.status === "PENDING_DP") transitions.push({ to: "CONFIRMED", label: "Konfirmasi tanpa DP", perm: "bookings.manage", cls: "btn ghost" });
-  if (b.status === "CONFIRMED") transitions.push({ to: "SHOT", label: b.checkedInAt ? "Akhiri sesi (manual)" : "Sesi selesai tanpa QR (manual)", perm: "gallery.manage", cls: "btn ghost", confirm: "Tandai sesi selesai? Jam SLA 24 jam mulai berjalan." });
+  const transitions: Transition[] = [];
+  if (b.status === "PENDING_DP") transitions.push({ to: "CONFIRMED", label: "Konfirmasi tanpa DP", perm: "bookings.manage", variant: "outline" });
+  if (b.status === "CONFIRMED")
+    transitions.push({ to: "SHOT", label: b.checkedInAt ? "Akhiri sesi (manual)" : "Sesi selesai tanpa QR (manual)", perm: "gallery.manage", variant: "outline", confirm: "Tandai sesi selesai? Jam SLA 24 jam mulai berjalan." });
   if (b.status === "SHOT") transitions.push({ to: "PUBLISHED", label: "Approve & terbitkan galeri", perm: "gallery.publish", confirm: "Terbitkan galeri ke klien?" });
-  if (b.status === "PUBLISHED") transitions.push({ to: "COMPLETED", label: "Tandai selesai", perm: "bookings.manage", cls: "btn ghost" });
-  if (!["COMPLETED", "CANCELLED"].includes(b.status)) transitions.push({ to: "CANCELLED", label: "Batalkan booking", perm: "bookings.manage", cls: "btn danger small", confirm: "Batalkan booking ini?" });
+  if (b.status === "PUBLISHED") transitions.push({ to: "COMPLETED", label: "Tandai selesai", perm: "bookings.manage", variant: "outline" });
+  if (!["COMPLETED", "CANCELLED"].includes(b.status))
+    transitions.push({ to: "CANCELLED", label: "Batalkan booking", perm: "bookings.manage", variant: "destructive", confirm: "Batalkan booking ini?" });
 
-  const waGallery = `Halo ${b.client.name}! Foto sesi Fazt kamu sudah jadi ⚡\n\nBuka & download di sini:\n${galleryUrl}\n\nKamu bisa love, pilih, dan komentar foto langsung di galeri.${due > 0 ? `\n\nSisa pelunasan: ${rupiah(due)}.` : ""}\n\nFazt jadinya, abadi kenangannya. 📸`;
-  const waInvoice = `Halo ${b.client.name}, terima kasih sudah booking Fazt ${b.city.name}!\n\nKode: ${b.code}\nJadwal: ${fmtDateTime(b.startAt, tz)}\nLokasi: ${b.location}\nTotal: ${rupiah(b.total)}\nDP: ${rupiah(b.depositAmount)}\n\nDetail & status booking:\n${statusUrl}`;
+  const waGallery = `Halo ${b.client.name}! Foto sesi Fazt kamu sudah jadi ⚡\n\nBuka & download di sini:\n${galleryUrl}\n\nAtau masuk ke akun kamu di ${appUrl}/akun untuk melihat semua galeri.${due > 0 ? `\n\nSisa pelunasan: ${rupiah(due)}.` : ""}\n\nFazt jadinya, abadi kenangannya. 📸`;
+  const waInvoice = `Halo ${b.client.name}, terima kasih sudah booking Fazt ${b.city.name}!\n\nKode: ${b.code}\nJadwal: ${fmtDateTime(b.startAt, tz)}\nLokasi: ${b.location}\nTotal: ${rupiah(b.total)}\nDP: ${rupiah(b.depositAmount)}\n\nDetail & status booking:\n${appUrl}/b/${b.code}`;
 
   return (
-    <div className="stack">
-      <p><Link href="/admin/bookings">← Semua booking</Link></p>
-      <div className="row spread">
-        <h1 style={{ margin: 0 }}>{b.client.name}</h1>
-        <div className="row">
-          <span className={`badge ${STATUS_TONE[b.status]}`}>{STATUS_LABEL[b.status]}</span>
+    <AdminPage
+      title={b.client.name}
+      description={
+        <span className="flex flex-wrap items-center gap-2">
+          <Link href="/admin/bookings" className="hover:underline">Booking</Link> / {b.code} · Fazt {b.city.name}
+        </span>
+      }
+      actions={
+        <div className="flex items-center gap-2">
+          <StatusBadge status={b.status} />
           <SlaBadge shotAt={b.shotAt} publishedAt={b.publishedAt} />
         </div>
-      </div>
-
-      <div className="grid">
-        <div className="card">
-          <h3>Sesi</h3>
-          <p>
-            <strong>{fmtDateTime(b.startAt, tz)}</strong> – {fmtDateTime(b.endAt, tz).split(" ").pop()}
-            <br />
-            {b.package.service.name} · {b.package.name}
-            {b.people ? ` · ${b.people} orang` : ""}
-            <br />
-            📍 {b.location}
-          </p>
-          {b.notes && <p className="muted" style={{ whiteSpace: "pre-line" }}>{b.notes}</p>}
-          <p>
-            <small>Kode {b.code} · Fazt {b.city.name}</small>
-          </p>
-        </div>
-        <div className="card">
-          <h3>Klien</h3>
-          <p>
-            {b.client.name}
-            <br />
-            {b.client.phone}
-            {b.client.email && <><br />{b.client.email}</>}
-          </p>
-          <div className="row">
-            <a className="btn small" href={waLink(b.client.phone, waInvoice)} target="_blank" rel="noreferrer">
-              WA invoice
-            </a>
+      }
+    >
+      <div className="grid gap-4 lg:grid-cols-3">
+        <Panel title="Sesi">
+          <div className="space-y-1.5 text-sm">
+            <p className="flex items-center gap-2 font-medium"><CalendarDays className="size-4 text-muted-foreground" /> {fmtDateTime(b.startAt, tz)}</p>
+            <p>{b.package.service.name} · {b.package.name}{b.people ? ` · ${b.people} orang` : ""}</p>
+            <p className="flex items-center gap-2 text-muted-foreground"><MapPin className="size-4" /> {b.location}</p>
+            {b.notes && <p className="pt-2 whitespace-pre-line text-muted-foreground">{b.notes}</p>}
+          </div>
+        </Panel>
+        <Panel title="Klien">
+          <div className="space-y-1 text-sm">
+            <p className="font-medium">{b.client.name}</p>
+            <p className="text-muted-foreground">{b.client.phone}</p>
+            {b.client.email && <p className="text-muted-foreground">{b.client.email}</p>}
+            <p className="pt-1 text-xs text-muted-foreground">Portfolio: {b.portfolioConsent ? "diizinkan klien" : "tidak diizinkan"}</p>
+          </div>
+          <div className="mt-4 flex flex-wrap gap-2">
+            <Button asChild size="sm" variant="outline" className="rounded-full">
+              <a href={waLink(b.client.phone, waInvoice)} target="_blank" rel="noreferrer"><MessageCircle /> WA invoice</a>
+            </Button>
             {(b.status === "PUBLISHED" || b.status === "COMPLETED") && (
-              <a className="btn small" href={waLink(b.client.phone, waGallery)} target="_blank" rel="noreferrer">
-                WA link galeri
-              </a>
+              <Button asChild size="sm" className="rounded-full">
+                <a href={waLink(b.client.phone, waGallery)} target="_blank" rel="noreferrer"><MessageCircle /> WA link galeri</a>
+              </Button>
             )}
           </div>
-        </div>
-        <div className="card">
-          <h3>Jejak waktu</h3>
-          <p style={{ fontSize: 14 }}>
-            Dibuat: {fmtDateTime(b.createdAt, tz)}
-            <br />
-            Terkonfirmasi: {b.confirmedAt ? fmtDateTime(b.confirmedAt, tz) : "–"}
-            <br />
-            Selesai dipotret: {b.shotAt ? fmtDateTime(b.shotAt, tz) : "–"}
-            <br />
-            Galeri terbit: {b.publishedAt ? fmtDateTime(b.publishedAt, tz) : "–"}
-          </p>
-        </div>
+        </Panel>
+        <Panel title="Jejak waktu">
+          <dl className="space-y-1 text-sm">
+            {[
+              ["Dibuat", b.createdAt],
+              ["Terkonfirmasi", b.confirmedAt],
+              ["Check-in", b.checkedInAt],
+              ["Sesi selesai", b.shotAt],
+              ["Galeri terbit", b.publishedAt],
+            ].map(([k, v]) => (
+              <div key={k as string} className="flex justify-between gap-3">
+                <dt className="text-muted-foreground">{k as string}</dt>
+                <dd>{v ? fmtDateTime(v as Date, tz) : "–"}</dd>
+              </div>
+            ))}
+            {b.extraMinutes > 0 && <p className="pt-1 text-xs text-muted-foreground">Tambah waktu {b.extraMinutes} menit</p>}
+          </dl>
+        </Panel>
       </div>
 
-      {b.checkedInAt && (
-        <div className="row">
-          <Link className="btn" href={`/admin/sesi/${b.id}`}>
-            {b.checkedOutAt ? "Ringkasan sesi" : "⏱ Layar sesi (timer)"}
-          </Link>
-          <span className="muted">
-            Check-in {fmtDateTime(b.checkedInAt, tz)}
-            {b.checkedOutAt && ` · selesai ${fmtDateTime(b.checkedOutAt, tz)} (${b.checkoutBy === "CLIENT" ? "klien" : "fotografer"})`}
-            {b.extraMinutes > 0 && ` · tambahan ${b.extraMinutes} menit`}
-          </span>
-        </div>
-      )}
-      {b.status === "CONFIRMED" && !b.checkedInAt && (
-        <div className="alert info">Saat bertemu klien: scan QR check-in di HP klien (halaman booking) untuk memulai sesi.</div>
-      )}
-
-      <div className="row">
-        {transitions.filter((t) => can(t.perm)).map((t) => (
-          <ActionForm key={t.to} action={setBookingStatus} submitLabel={t.label} submitClass={t.cls ?? "btn"} confirmText={t.confirm}>
-            <input type="hidden" name="bookingId" value={b.id} />
-            <input type="hidden" name="to" value={t.to} />
-          </ActionForm>
-        ))}
-      </div>
-
-      <h2>Pembayaran</h2>
-      <div className="grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))" }}>
-        <div className="table-wrap">
-          <table>
-            <tbody>
-              {b.items.map((i) => (
-                <tr key={i.id}><td>{i.name}</td><td className="num">{rupiah(i.amount)}</td></tr>
-              ))}
-              {b.taxName && (
-                <tr>
-                  <td>{b.taxName} {percentFromBp(b.taxRateBp)} {b.taxInclusive ? "(termasuk)" : ""}</td>
-                  <td className="num">{rupiah(b.taxAmount)}</td>
-                </tr>
-              )}
-              <tr><td><strong>Total</strong></td><td className="num"><strong>{rupiah(b.total)}</strong></td></tr>
-              <tr><td>DP minimal</td><td className="num">{rupiah(b.depositAmount)}</td></tr>
-              {b.payments.map((p) => (
-                <tr key={p.id}>
-                  <td>
-                    {p.kind} · {p.method}
-                    <br />
-                    <small>{fmtDateTime(p.paidAt, tz)}{p.recordedBy ? ` · ${p.recordedBy.name}` : ""}{p.note ? ` · ${p.note}` : ""}</small>
-                  </td>
-                  <td className="num">{rupiah(p.amount)}</td>
-                </tr>
-              ))}
-              <tr><td><strong>Sisa</strong></td><td className="num"><strong>{rupiah(due)}</strong></td></tr>
-            </tbody>
-          </table>
-        </div>
-        {can("payments.manage") && b.status !== "CANCELLED" && (
-          <ActionForm action={addPayment} submitLabel="Catat pembayaran" className="card">
-            <input type="hidden" name="bookingId" value={b.id} />
-            <div className="fields">
-              <div className="field">
-                <label>Jenis</label>
-                <select name="kind" defaultValue={b.paidAmount < b.depositAmount ? "DP" : "PELUNASAN"}>
-                  <option value="DP">DP</option>
-                  <option value="PELUNASAN">Pelunasan</option>
-                  <option value="LAINNYA">Lainnya</option>
-                  <option value="REFUND">Refund</option>
-                </select>
-              </div>
-              <div className="field">
-                <label>Nominal (Rp)</label>
-                <input name="amount" inputMode="numeric" defaultValue={b.paidAmount < b.depositAmount ? b.depositAmount - b.paidAmount : Math.max(due, 0)} required />
-              </div>
-            </div>
-            <div className="fields">
-              <div className="field">
-                <label>Metode</label>
-                <select name="method"><option>transfer</option><option>QRIS</option><option>tunai</option></select>
-              </div>
-              <div className="field">
-                <label>Catatan</label>
-                <input name="note" placeholder="mis. BCA a.n. ..." />
-              </div>
-            </div>
-          </ActionForm>
+      <div className="flex flex-wrap items-start gap-3">
+        {b.checkedInAt && (
+          <Button asChild size="lg">
+            <Link href={`/fotografer/sesi/${b.id}`}><Timer /> {b.checkedOutAt ? "Ringkasan sesi" : "Layar sesi (timer)"}</Link>
+          </Button>
         )}
+        {transitions
+          .filter((t) => can(t.perm))
+          .map((t) => (
+            <ActionForm key={t.to} action={setBookingStatus} submitLabel={t.label} submitVariant={t.variant} confirmText={t.confirm} className="gap-2">
+              <input type="hidden" name="bookingId" value={b.id} />
+              <input type="hidden" name="to" value={t.to} />
+            </ActionForm>
+          ))}
+      </div>
+      {b.status === "CONFIRMED" && !b.checkedInAt && (
+        <p className="rounded-lg bg-primary/5 px-3 py-2 text-sm text-primary">
+          Saat bertemu klien, fotografer scan QR check-in di HP klien (menu Scan QR di portal fotografer).
+        </p>
+      )}
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Panel title="Fotografer" description={b.photographer ? `Ditugaskan: ${b.photographer.name}` : "Belum ada fotografer"}>
+          {can("bookings.manage") ? (
+            <ActionForm action={assignPhotographer} submitLabel="Simpan penugasan" submitVariant="outline">
+              <input type="hidden" name="bookingId" value={b.id} />
+              <NativeSelect name="photographerId" defaultValue={b.photographerId ?? ""} className="w-full">
+                <NativeSelectOption value="">Belum ditugaskan</NativeSelectOption>
+                {photographers.map((p) => (
+                  <NativeSelectOption key={p.id} value={p.id}>{p.name}</NativeSelectOption>
+                ))}
+              </NativeSelect>
+            </ActionForm>
+          ) : (
+            <p className="flex items-center gap-2 text-sm"><UserRound className="size-4" /> {b.photographer?.name ?? "–"}</p>
+          )}
+        </Panel>
+
+        <Panel title="Pembayaran">
+          <dl className="divide-y text-sm">
+            {b.items.map((i) => (
+              <div key={i.id} className="flex justify-between gap-3 py-2"><dt>{i.name}</dt><dd className="tabular-nums">{rupiah(i.amount)}</dd></div>
+            ))}
+            {b.taxName && (
+              <div className="flex justify-between gap-3 py-2"><dt>{b.taxName} {percentFromBp(b.taxRateBp)} {b.taxInclusive ? "(termasuk)" : ""}</dt><dd className="tabular-nums">{rupiah(b.taxAmount)}</dd></div>
+            )}
+            <div className="flex justify-between gap-3 py-2 font-semibold"><dt>Total</dt><dd className="tabular-nums">{rupiah(b.total)}</dd></div>
+            <div className="flex justify-between gap-3 py-2 text-muted-foreground"><dt>DP minimal</dt><dd className="tabular-nums">{rupiah(b.depositAmount)}</dd></div>
+            {b.payments.map((p) => (
+              <div key={p.id} className="flex justify-between gap-3 py-2">
+                <dt>
+                  {p.kind} · {p.method}
+                  <span className="block text-xs text-muted-foreground">
+                    {fmtDateTime(p.paidAt, tz)}{p.recordedBy ? ` · ${p.recordedBy.name}` : ""}{p.note ? ` · ${p.note}` : ""}
+                  </span>
+                </dt>
+                <dd className="tabular-nums">{rupiah(p.amount)}</dd>
+              </div>
+            ))}
+            <div className="flex justify-between gap-3 py-2 font-semibold"><dt>Sisa</dt><dd className="tabular-nums" data-testid="due">{rupiah(due)}</dd></div>
+          </dl>
+          {can("payments.manage") && b.status !== "CANCELLED" && (
+            <ActionForm action={addPayment} submitLabel="Catat pembayaran" className="mt-4 border-t pt-4">
+              <input type="hidden" name="bookingId" value={b.id} />
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <Label htmlFor="kind">Jenis</Label>
+                  <NativeSelect id="kind" name="kind" defaultValue={b.paidAmount < b.depositAmount ? "DP" : "PELUNASAN"} className="w-full">
+                    <NativeSelectOption value="DP">DP</NativeSelectOption>
+                    <NativeSelectOption value="PELUNASAN">Pelunasan</NativeSelectOption>
+                    <NativeSelectOption value="LAINNYA">Lainnya</NativeSelectOption>
+                    <NativeSelectOption value="REFUND">Refund</NativeSelectOption>
+                  </NativeSelect>
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="amount">Nominal (Rp)</Label>
+                  <Input id="amount" name="amount" inputMode="numeric" defaultValue={b.paidAmount < b.depositAmount ? b.depositAmount - b.paidAmount : Math.max(due, 0)} required />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="method">Metode</Label>
+                  <NativeSelect id="method" name="method" className="w-full">
+                    <NativeSelectOption>transfer</NativeSelectOption>
+                    <NativeSelectOption>QRIS</NativeSelectOption>
+                    <NativeSelectOption>tunai</NativeSelectOption>
+                  </NativeSelect>
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="note">Catatan</Label>
+                  <Input id="note" name="note" placeholder="mis. BCA a.n. ..." />
+                </div>
+              </div>
+            </ActionForm>
+          )}
+        </Panel>
       </div>
 
-      <h2>Galeri</h2>
       {b.gallery && (
-        <div className="stack">
-          <div className="row">
-            <Link className="btn ghost small" href={`/g/${b.gallery.token}`} target="_blank">
-              {b.status === "PUBLISHED" || b.status === "COMPLETED" ? "Buka galeri klien ↗" : "Pratinjau galeri ↗"}
-            </Link>
-            <span className="muted">{photos.length} foto · ♥ {loved} · ✓ {selected}{b.package.selectionQuota ? `/${b.package.selectionQuota}` : ""}</span>
-          </div>
-          {can("gallery.manage") && b.status !== "CANCELLED" && <Uploader galleryId={b.gallery.id} startSort={photos.length ? Math.max(...photos.map((p) => p.sort)) + 1 : 0} />}
+        <Panel
+          title="Galeri"
+          description={`${photos.length} foto · ♥ ${loved} · ✓ ${selected}${b.package.selectionQuota ? `/${b.package.selectionQuota}` : ""} · ★ ${inPortfolio} portfolio${b.portfolioConsent ? "" : " (klien belum mengizinkan, tidak tampil publik)"}`}
+          actions={
+            <Button asChild variant="ghost" size="sm">
+              <Link href={`/g/${b.gallery.token}`} target="_blank">
+                <ExternalLink /> {b.status === "PUBLISHED" || b.status === "COMPLETED" ? "Buka galeri klien" : "Pratinjau galeri"}
+              </Link>
+            </Button>
+          }
+        >
+          {can("gallery.manage") && b.status !== "CANCELLED" && (
+            <div className="mb-4">
+              <Uploader galleryId={b.gallery.id} startSort={photos.length ? Math.max(...photos.map((p) => p.sort)) + 1 : 0} />
+            </div>
+          )}
           {photos.length > 0 && (
-            <div className="thumbs">
+            <div className="grid grid-cols-3 gap-2 sm:grid-cols-5 lg:grid-cols-8" data-testid="admin-photos">
               {photos.map((p) => (
-                <div key={p.id} className="t">
-                  <img src={`/api/g/${b.gallery!.token}/p/${p.id}/thumb`} alt={p.filename} loading="lazy" />
-                  <small style={{ fontSize: 11 }}>{p.loved ? "♥ " : ""}{p.selected ? "✓ " : ""}{p.filename}</small>
-                  {can("gallery.manage") && (
-                    <form action={deletePhoto}>
-                      <input type="hidden" name="photoId" value={p.id} />
-                      <button className="x" title="Hapus foto" aria-label={`Hapus ${p.filename}`}>×</button>
-                    </form>
-                  )}
-                </div>
+                <figure key={p.id} className="group relative">
+                  <img src={`/api/g/${b.gallery!.token}/p/${p.id}/thumb`} alt={p.filename} loading="lazy" className="aspect-square w-full rounded-lg object-cover" />
+                  <figcaption className="mt-1 flex items-center gap-1 truncate text-[11px] text-muted-foreground">
+                    {p.loved && <Heart className="size-3 fill-rose-500 text-rose-500" />}
+                    {p.selected && <span className="font-bold text-primary">✓</span>}
+                    <span className="truncate">{p.filename}</span>
+                  </figcaption>
+                  <div className="absolute top-1 right-1 flex gap-1">
+                    {can("gallery.publish") && (
+                      <form action={togglePortfolioPhoto.bind(null, p.id)}>
+                        <button
+                          className={cn("rounded-full p-1.5 backdrop-blur", p.portfolio ? "bg-amber-400 text-black" : "bg-black/50 text-white opacity-80 hover:opacity-100")}
+                          title={p.portfolio ? "Hapus dari portfolio" : "Jadikan portfolio"}
+                          aria-label={`${p.portfolio ? "Hapus dari" : "Jadikan"} portfolio ${p.filename}`}
+                        >
+                          <Star className={cn("size-3.5", p.portfolio && "fill-current")} />
+                        </button>
+                      </form>
+                    )}
+                    {can("gallery.manage") && (
+                      <form action={deletePhoto}>
+                        <input type="hidden" name="photoId" value={p.id} />
+                        <button className="rounded-full bg-black/50 p-1.5 text-white opacity-0 backdrop-blur transition-opacity group-hover:opacity-100 focus:opacity-100" title="Hapus foto" aria-label={`Hapus ${p.filename}`}>
+                          <Trash2 className="size-3.5" />
+                        </button>
+                      </form>
+                    )}
+                  </div>
+                </figure>
               ))}
             </div>
           )}
-        </div>
+        </Panel>
       )}
-    </div>
+    </AdminPage>
   );
 }

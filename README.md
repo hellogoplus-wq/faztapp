@@ -6,15 +6,24 @@ Aplikasi booking dan galeri klien Fazt Photo. Ini **Tahap 1 (MVP)** dari bluepri
 
 | Bagian | Fitur |
 | --- | --- |
-| Situs publik | Beranda, pilih kota, pricelist otomatis sesuai harga kota, form booking |
-| Booking | Harga dibekukan saat dipesan, pajak inklusif/eksklusif, DP %, cek bentrok jadwal + jeda perjalanan, halaman status & invoice klien |
-| Galeri klien | Link rahasia per sesi, love, pilih (dengan kuota paket), komentar per foto, download satu / ZIP semua / ZIP favorit / ZIP pilihan, share ke Instagram lewat menu share HP |
-| Check-in QR | Setelah DP, HP klien menampilkan QR yang berganti tiap 60 detik. Fotografer scan dengan kamera HP → sesi resmi mulai. Timer di HP klien & fotografer; saat habis ada bunyi/getar/notifikasi dan klien memilih **tambah waktu** (ditolak jika bentrok sesi berikutnya) atau **selesai**. Jam mulai/selesai tercatat, SLA 24 jam mulai saat sesi selesai |
-| Panel tim | Dashboard (sesi/bulan, % galeri tepat 24 jam, uang masuk, antrian SLA), daftar booking + filter, catat DP/pelunasan/refund, alur status, upload foto (3 paralel, ulang yang gagal), approve & terbit, tombol WA invoice & WA link galeri |
-| Pengaturan | Layanan, paket, add-on, harga per kota, pajak per kota, kota baru, user, role custom dengan izin per kota |
-| Keamanan | Login bcrypt + sesi JWT httpOnly, izin dicek di server per aksi & per kota, audit log semua perubahan penting |
+| Situs publik | Landing page (hero folder kaca, cara kerja, **portfolio dari galeri klien yang mengizinkan**, layanan & harga mulai), pricelist per kota, form booking |
+| Akun klien | Booking langsung membuat akun (email + password min. 8). `/masuk`, `/daftar`, `/akun`: sesi mendatang + QR, **setiap sesi jadi folder galeri** (glass folder), izin portfolio per sesi, ganti password |
+| Booking | Harga dibekukan, pajak inklusif/eksklusif per kota, DP %, cek bentrok jadwal + jeda perjalanan, invoice klien |
+| Check-in QR | QR di HP klien berganti tiap 60 detik. **Fotografer scan dari aplikasi** (`/fotografer/scan`, kamera HP) atau kamera HP biasa. Timer di kedua HP; saat habis: tambah waktu (cek bentrok) atau selesai. SLA 24 jam mulai saat selesai |
+| Galeri klien | Love, pilih (kuota paket), komentar, download satu / ZIP semua / favorit / pilihan, share ke Instagram via menu share HP |
+| Portal fotografer | `/fotografer`: jadwal sendiri, sesi perlu upload (SLA), ambil sesi yang belum ada fotografernya, scan QR, layar sesi (timer, akhiri, upload) |
+| Panel tim | Kerangka dashboard dari registry *demostack-dashboard* (sidebar + topbar, mode gelap, pencarian ⌘K, notifikasi SLA). Dashboard KPI, booking, penugasan fotografer, pembayaran, upload, approve & terbit, pilih foto portfolio (★) |
+| Pengaturan | Layanan, paket, add-on (termasuk tambah waktu), harga & pajak per kota, kota, user & role custom per kota |
+| Keamanan | Password min. 8 untuk semua akun, bcrypt, sesi JWT httpOnly terpisah untuk tim dan klien, izin per aksi & per kota, RLS di semua tabel, audit log |
 
-**Belum (tahap berikutnya):** portal fotografer, penugasan adil, auto-tone di server, payment gateway otomatis, notifikasi WA otomatis, toko cetak. Lihat blueprint.
+**Belum (tahap berikutnya):** penugasan otomatis yang adil (rotasi), auto-tone di server, payment gateway, notifikasi WA otomatis, toko cetak.
+
+## Struktur UI
+
+- **Tailwind CSS v4 + shadcn/ui** (`components.json`, style `radix-nova`). Komponen shadcn di `src/components/ui/`. Folder ini penting: CLI shadcn menaruh komponen di sana, dan semua import memakai `@/components/ui/...`.
+- `src/components/ui/glass-folder-cards.tsx`: komponen Glass Folder (dipakai di akun klien & hero landing).
+- `src/components/watermelon/demostack-dashboard/`: hasil `npx shadcn@latest add https://registry.watermelon.sh/r/demostack-dashboard.json` (sumber asli). Versi Fazt-nya di `src/components/admin/admin-shell.tsx`.
+- Font: Montserrat (judul memakai bobot ExtraBold). Warna brand: biru logo `#0200A9`.
 
 ### Aturan check-in
 - QR berlaku 60 detik (ditandatangani HMAC dengan `SESSION_SECRET`), dibuka 2 jam sebelum jadwal sampai 6 jam setelah jadwal selesai.
@@ -24,7 +33,7 @@ Aplikasi booking dan galeri klien Fazt Photo. Ini **Tahap 1 (MVP)** dari bluepri
 
 ## Stack
 
-Next.js 14 (App Router) · PostgreSQL via Prisma (Supabase) · storage foto lokal atau S3-compatible · sharp untuk thumbnail/web.
+Next.js 15 (App Router, React 19) · Tailwind v4 + shadcn/ui · PostgreSQL via Prisma (Supabase) · storage foto lokal atau S3-compatible · sharp untuk thumbnail/web.
 
 ## Jalankan di komputer (dev)
 
@@ -48,7 +57,7 @@ Situs: http://localhost:3000 · Panel tim: http://localhost:3000/admin
 DEMO_PASSWORD='password-demo' npm run db:demo     # Owner + Fotografer demo, 3 link klien (QR aktif, galeri terbit, belum DP)
 npm run db:demo:clean                             # hapus semua data demo
 ```
-Klien tidak punya akun: mereka masuk lewat link booking `/b/<kode>` dan link galeri `/g/<token>`.
+Menghasilkan akun **Owner** (`owner@demo.fazt.photo`), **Fotografer** (`fotografer@demo.fazt.photo`), dan **Klien** (`klien@demo.fazt.photo`, 2 folder galeri + 2 sesi) dengan password yang sama.
 
 ### 1. Database: Supabase
 1. Buat project di Supabase.
@@ -88,7 +97,7 @@ Wajib di produksi: `SESSION_SECRET` acak (`openssl rand -base64 48`), `APP_URL` 
 1. Klien booking di `/kota/manado` → dapat halaman status + instruksi DP.
 2. Tim: **Booking & Galeri → klik booking → WA invoice**.
 3. DP masuk → **Catat pembayaran** → status otomatis *Terkonfirmasi*. Halaman booking klien kini menampilkan QR check-in (aktif 2 jam sebelum jadwal).
-4. Bertemu klien → fotografer scan QR di HP klien dengan kamera HP → **Mulai sesi**. Waktu habis → klien memilih tambah waktu atau selesai (atau fotografer **Akhiri sesi**). Jam SLA 24 jam mulai. Cadangan bila HP klien mati: tombol *Sesi selesai tanpa QR (manual)* di detail booking.
+4. Bertemu klien → fotografer buka **Scan QR** di portal fotografer, arahkan ke QR di HP klien → **Mulai sesi**. Waktu habis → klien memilih tambah waktu atau selesai (atau fotografer **Akhiri sesi**). Jam SLA 24 jam mulai. Cadangan bila HP klien mati: tombol *Sesi selesai tanpa QR (manual)* di detail booking.
 5. Export JPG dari Lightroom (preset Fazt style) → **Upload**.
 6. **Approve & terbitkan galeri** → **WA link galeri** ke klien.
 7. Pelunasan → **Catat pembayaran** → **Tandai selesai**.

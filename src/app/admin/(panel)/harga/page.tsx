@@ -1,15 +1,22 @@
 import Link from "next/link";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { ActionForm } from "@/components/action-form";
+import { AdminPage, Panel } from "@/components/admin/page";
+import { Check, F } from "@/components/admin/form-bits";
 import { db } from "@/lib/db";
 import { requirePagePerm, userCan } from "@/lib/auth";
 import { durationLabel } from "@/lib/catalog";
-import { ActionForm } from "@/components/ActionForm";
 import { savePricing } from "../../actions";
 
-export default async function PricingPage({ searchParams }: { searchParams: { kota?: string } }) {
+export default async function PricingPage({ searchParams }: { searchParams: Promise<{ kota?: string }> }) {
+  const { kota } = await searchParams;
   const user = await requirePagePerm("pricing.manage");
   const cities = (await db.city.findMany({ orderBy: { name: "asc" } })).filter((c) => userCan(user, "pricing.manage", c.id));
-  const city = cities.find((c) => c.slug === searchParams.kota) ?? cities[0];
-  if (!city) return <p>Belum ada kota.</p>;
+  const city = cities.find((c) => c.slug === kota) ?? cities[0];
+  if (!city) return <AdminPage title="Harga & Pajak"><p>Belum ada kota.</p></AdminPage>;
 
   const [services, addOns, prices] = await Promise.all([
     db.service.findMany({ orderBy: { sort: "asc" }, include: { packages: { orderBy: { sort: "asc" } } } }),
@@ -18,80 +25,85 @@ export default async function PricingPage({ searchParams }: { searchParams: { ko
   ]);
   const pkgPrice = new Map(prices.filter((p) => p.packageId).map((p) => [p.packageId!, p.amount]));
   const addPrice = new Map(prices.filter((p) => p.addOnId).map((p) => [p.addOnId!, p.amount]));
+  const priceInput = (name: string, value?: number) => (
+    <Input name={name} inputMode="numeric" defaultValue={value ?? ""} placeholder="tidak dijual" className="ml-auto h-8 w-36 text-right tabular-nums" />
+  );
 
   return (
-    <div className="stack">
-      <h1>Harga &amp; Pajak</h1>
-      {cities.length > 1 && (
-        <div className="tabs">
-          {cities.map((c) => (
-            <Link key={c.id} href={`/admin/harga?kota=${c.slug}`} className={`btn small ${c.id === city.id ? "" : "ghost"}`}>
-              {c.name}
-            </Link>
-          ))}
-        </div>
-      )}
+    <AdminPage
+      title="Harga & Pajak"
+      description="Kosongkan harga = tidak dijual di kota itu. Perubahan tidak mengubah booking yang sudah ada."
+      actions={
+        cities.length > 1 &&
+        cities.map((c) => (
+          <Button key={c.id} asChild size="sm" variant={c.id === city.id ? "default" : "outline"} className="rounded-full">
+            <Link href={`/admin/harga?kota=${c.slug}`}>{c.name}</Link>
+          </Button>
+        ))
+      }
+    >
       <ActionForm action={savePricing} submitLabel={`Simpan harga ${city.name}`} key={city.id}>
         <input type="hidden" name="cityId" value={city.id} />
-
-        <div className="card" style={{ marginBottom: 16 }}>
-          <h3>Pajak di {city.name}</h3>
-          <label className="check field">
-            <input type="checkbox" name="taxEnabled" defaultChecked={city.taxEnabled} /> Kenakan pajak
-          </label>
-          <div className="fields">
-            <div className="field"><label>Nama pajak</label><input name="taxName" defaultValue={city.taxName} /></div>
-            <div className="field"><label>Tarif (%)</label><input name="taxRate" inputMode="decimal" defaultValue={city.taxRateBp / 100} /></div>
-            <div className="field">
-              <label>Harga di bawah</label>
-              <select name="pricesIncludeTax" defaultValue={city.pricesIncludeTax ? "1" : "0"}>
-                <option value="1">sudah termasuk pajak</option>
-                <option value="0">belum termasuk pajak (ditambah saat checkout)</option>
-              </select>
+        <Panel title={`Pajak di ${city.name}`} description="Kewajiban dan tarif pajak tergantung status usaha (PKP/non-PKP) dan omzet. Pastikan ke konsultan pajak sebelum mengaktifkan.">
+          <div className="space-y-4">
+            <Check label="Kenakan pajak" name="taxEnabled" defaultChecked={city.taxEnabled} />
+            <div className="grid gap-3 sm:grid-cols-3">
+              <F label="Nama pajak" name="taxName" defaultValue={city.taxName} />
+              <F label="Tarif (%)" name="taxRate" inputMode="decimal" defaultValue={city.taxRateBp / 100} />
+              <div className="space-y-1.5">
+                <label className="text-sm font-medium" htmlFor="pricesIncludeTax">Harga</label>
+                <NativeSelect id="pricesIncludeTax" name="pricesIncludeTax" defaultValue={city.pricesIncludeTax ? "1" : "0"} className="w-full">
+                  <NativeSelectOption value="1">sudah termasuk pajak</NativeSelectOption>
+                  <NativeSelectOption value="0">belum termasuk (ditambah saat checkout)</NativeSelectOption>
+                </NativeSelect>
+              </div>
             </div>
           </div>
-          <p className="muted" style={{ fontSize: 13, margin: 0 }}>
-            Kewajiban dan tarif pajak tergantung status usaha (PKP/non-PKP) dan omzet. Pastikan ke konsultan pajak sebelum mengaktifkan.
-          </p>
-        </div>
+        </Panel>
 
-        <p className="muted">Kosongkan harga = paket tidak dijual di {city.name}. Perubahan tidak mengubah booking yang sudah ada.</p>
         {services.map((s) => (
-          <div key={s.id} className="table-wrap" style={{ marginBottom: 12 }}>
-            <table>
-              <thead><tr><th>{s.name}{!s.active && " (nonaktif)"}</th><th>Durasi</th><th className="num">Harga (Rp)</th></tr></thead>
-              <tbody>
+          <div key={s.id} className="overflow-hidden rounded-2xl border">
+            <Table>
+              <TableHeader>
+                <TableRow className="bg-muted/40">
+                  <TableHead>{s.name}{!s.active && " (nonaktif)"}</TableHead>
+                  <TableHead>Durasi</TableHead>
+                  <TableHead className="text-right">Harga (Rp)</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
                 {s.packages.map((p) => (
-                  <tr key={p.id}>
-                    <td>{p.name}{!p.active && <small> (nonaktif)</small>}</td>
-                    <td>{durationLabel(p.durationMin)}</td>
-                    <td className="num">
-                      <input name={`pkg_${p.id}`} inputMode="numeric" defaultValue={pkgPrice.get(p.id) ?? ""} placeholder="tidak dijual" style={{ maxWidth: 160, textAlign: "right" }} />
-                    </td>
-                  </tr>
+                  <TableRow key={p.id}>
+                    <TableCell>{p.name}{!p.active && <span className="text-xs text-muted-foreground"> (nonaktif)</span>}</TableCell>
+                    <TableCell className="text-muted-foreground">{durationLabel(p.durationMin)}</TableCell>
+                    <TableCell className="text-right">{priceInput(`pkg_${p.id}`, pkgPrice.get(p.id))}</TableCell>
+                  </TableRow>
                 ))}
-              </tbody>
-            </table>
+              </TableBody>
+            </Table>
           </div>
         ))}
         {addOns.length > 0 && (
-          <div className="table-wrap" style={{ marginBottom: 16 }}>
-            <table>
-              <thead><tr><th>Add-on</th><th className="num">Harga (Rp)</th></tr></thead>
-              <tbody>
+          <div className="overflow-hidden rounded-2xl border">
+            <Table>
+              <TableHeader>
+                <TableRow className="bg-muted/40">
+                  <TableHead>Add-on</TableHead>
+                  <TableHead className="text-right">Harga (Rp)</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
                 {addOns.map((a) => (
-                  <tr key={a.id}>
-                    <td>{a.name}</td>
-                    <td className="num">
-                      <input name={`add_${a.id}`} inputMode="numeric" defaultValue={addPrice.get(a.id) ?? ""} placeholder="tidak dijual" style={{ maxWidth: 160, textAlign: "right" }} />
-                    </td>
-                  </tr>
+                  <TableRow key={a.id} data-testid={`addon-${a.name}`}>
+                    <TableCell>{a.name}{a.extraMinutes ? <span className="text-xs text-muted-foreground"> · tambah {a.extraMinutes} menit</span> : null}</TableCell>
+                    <TableCell className="text-right">{priceInput(`add_${a.id}`, addPrice.get(a.id))}</TableCell>
+                  </TableRow>
                 ))}
-              </tbody>
-            </table>
+              </TableBody>
+            </Table>
           </div>
         )}
       </ActionForm>
-    </div>
+    </AdminPage>
   );
 }

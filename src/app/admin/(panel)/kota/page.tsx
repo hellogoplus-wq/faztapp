@@ -1,57 +1,65 @@
+import { Plus } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { ActionForm } from "@/components/action-form";
+import { AdminPage } from "@/components/admin/page";
+import { Check, F } from "@/components/admin/form-bits";
 import { db } from "@/lib/db";
 import { requirePagePerm } from "@/lib/auth";
-import { ActionForm } from "@/components/ActionForm";
 import { saveCity } from "../../actions";
 
 type City = Awaited<ReturnType<typeof db.city.findMany>>[number];
+
+function CityForm({ city }: { city?: City }) {
+  return (
+    <ActionForm action={saveCity} submitLabel={city ? "Simpan kota" : "Tambah kota"} submitSize="default">
+      {city && <input type="hidden" name="id" value={city.id} />}
+      <div className="grid gap-3 sm:grid-cols-3">
+        <F label="Nama kota" name="name" defaultValue={city?.name} required />
+        {!city && <F label="Slug URL" name="slug" placeholder="mis. bitung" />}
+        <div className="space-y-1.5">
+          <Label>Zona waktu</Label>
+          <NativeSelect name="timezone" defaultValue={city?.timezone ?? "Asia/Makassar"} className="w-full">
+            <NativeSelectOption value="Asia/Jakarta">WIB (Asia/Jakarta)</NativeSelectOption>
+            <NativeSelectOption value="Asia/Makassar">WITA (Asia/Makassar)</NativeSelectOption>
+            <NativeSelectOption value="Asia/Jayapura">WIT (Asia/Jayapura)</NativeSelectOption>
+          </NativeSelect>
+        </div>
+        <F label="WhatsApp admin" name="whatsapp" defaultValue={city?.whatsapp ?? ""} placeholder="08xx / 628xx" />
+        <F label="DP (%)" name="depositPercent" type="number" min={0} max={100} defaultValue={city?.depositPercent ?? 50} />
+        <F label="Jeda antar sesi (menit)" name="bufferMinutes" type="number" min={0} defaultValue={city?.bufferMinutes ?? 60} />
+      </div>
+      <div className="space-y-1.5">
+        <Label>Instruksi pembayaran (tampil ke klien)</Label>
+        <Textarea name="paymentInstructions" rows={3} defaultValue={city?.paymentInstructions ?? ""} placeholder="Nomor rekening / QRIS dan cara konfirmasi" />
+      </div>
+      <Check label="Aktif (tampil di situs)" name="active" defaultChecked={city?.active ?? true} />
+    </ActionForm>
+  );
+}
 
 export default async function CitiesPage() {
   await requirePagePerm("cities.manage");
   const cities = await db.city.findMany({ orderBy: { name: "asc" } });
   return (
-    <div className="stack">
-      <h1>Kota</h1>
-      <p className="muted">Kota baru langsung punya halaman booking sendiri setelah aktif dan harganya diisi.</p>
-      {cities.map((c) => (
-        <details key={c.id} className="card">
-          <summary style={{ cursor: "pointer" }}>
-            <strong>{c.name}</strong> <small>/kota/{c.slug}</small> {!c.active && <span className="badge">nonaktif</span>}
-          </summary>
-          <div style={{ marginTop: 12 }}><CityForm city={c} /></div>
+    <AdminPage title="Kota" description="Kota baru langsung punya halaman booking sendiri setelah aktif dan harganya diisi.">
+      <div className="space-y-3">
+        {cities.map((c) => (
+          <details key={c.id} className="rounded-2xl border">
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-5 py-4">
+              <span className="font-medium">{c.name} <span className="text-sm text-muted-foreground">/kota/{c.slug}</span></span>
+              {!c.active && <Badge variant="outline">nonaktif</Badge>}
+            </summary>
+            <div className="border-t p-5"><CityForm city={c} /></div>
+          </details>
+        ))}
+        <details className="rounded-2xl border border-dashed">
+          <summary className="flex cursor-pointer list-none items-center gap-2 px-5 py-4 font-medium text-primary"><Plus className="size-4" /> Tambah kota</summary>
+          <div className="border-t p-5"><CityForm /></div>
         </details>
-      ))}
-      <details className="card">
-        <summary className="btn ghost small">+ Tambah kota</summary>
-        <div style={{ marginTop: 12 }}><CityForm /></div>
-      </details>
-    </div>
-  );
-}
-
-function CityForm({ city }: { city?: City }) {
-  return (
-    <ActionForm action={saveCity}>
-      {city && <input type="hidden" name="id" value={city.id} />}
-      <div className="fields">
-        <div className="field"><label>Nama kota</label><input name="name" defaultValue={city?.name} required /></div>
-        {!city && <div className="field"><label>Slug URL</label><input name="slug" placeholder="mis. bitung" /></div>}
-        <div className="field">
-          <label>Zona waktu</label>
-          <select name="timezone" defaultValue={city?.timezone ?? "Asia/Makassar"}>
-            <option value="Asia/Jakarta">WIB (Asia/Jakarta)</option>
-            <option value="Asia/Makassar">WITA (Asia/Makassar)</option>
-            <option value="Asia/Jayapura">WIT (Asia/Jayapura)</option>
-          </select>
-        </div>
-        <div className="field"><label>WhatsApp admin</label><input name="whatsapp" defaultValue={city?.whatsapp ?? ""} placeholder="08xx / 628xx" /></div>
-        <div className="field"><label>DP (%)</label><input name="depositPercent" type="number" min={0} max={100} defaultValue={city?.depositPercent ?? 50} /></div>
-        <div className="field"><label>Jeda antar sesi (menit)</label><input name="bufferMinutes" type="number" min={0} defaultValue={city?.bufferMinutes ?? 60} /></div>
       </div>
-      <div className="field">
-        <label>Instruksi pembayaran (tampil ke klien)</label>
-        <textarea name="paymentInstructions" rows={3} defaultValue={city?.paymentInstructions ?? ""} placeholder="Nomor rekening / QRIS dan cara konfirmasi" />
-      </div>
-      <label className="check field"><input type="checkbox" name="active" defaultChecked={city?.active ?? true} /> Aktif (tampil di situs)</label>
-    </ActionForm>
+    </AdminPage>
   );
 }

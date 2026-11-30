@@ -1,7 +1,13 @@
+import { X } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { ActionForm } from "@/components/action-form";
+import { AdminPage, Panel } from "@/components/admin/page";
+import { Check, F } from "@/components/admin/form-bits";
 import { db } from "@/lib/db";
 import { requirePagePerm } from "@/lib/auth";
 import { PERMISSIONS } from "@/lib/permissions";
-import { ActionForm } from "@/components/ActionForm";
 import { addUserRole, createUser, removeUserRole, saveRole, toggleUser } from "../../actions";
 
 export default async function TeamPage() {
@@ -11,100 +17,110 @@ export default async function TeamPage() {
     db.role.findMany({ orderBy: { name: "asc" } }),
     db.city.findMany({ orderBy: { name: "asc" } }),
   ]);
-
-  const RoleSelect = () => (
-    <select name="roleId" required>
-      {roles.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
-    </select>
+  const RoleSelect = ({ id }: { id?: string }) => (
+    <NativeSelect id={id} name="roleId" required className="w-full">
+      {roles.map((r) => <NativeSelectOption key={r.id} value={r.id}>{r.name}</NativeSelectOption>)}
+    </NativeSelect>
   );
-  const CitySelect = () => (
-    <select name="cityId">
-      <option value="">Semua kota</option>
-      {cities.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-    </select>
+  const CitySelect = ({ id }: { id?: string }) => (
+    <NativeSelect id={id} name="cityId" className="w-full">
+      <NativeSelectOption value="">Semua kota</NativeSelectOption>
+      {cities.map((c) => <NativeSelectOption key={c.id} value={c.id}>{c.name}</NativeSelectOption>)}
+    </NativeSelect>
   );
 
   return (
-    <div className="stack">
-      <h1>Tim &amp; Role</h1>
-      <div className="table-wrap">
-        <table>
-          <thead><tr><th>Nama</th><th>Role (cakupan)</th><th>Tambah role</th><th></th></tr></thead>
-          <tbody>
+    <AdminPage title="Tim & Role" description="Tambah anggota tim, beri role per kota, atau buat role baru tanpa ubah program.">
+      <div className="overflow-hidden rounded-2xl border">
+        <Table>
+          <TableHeader>
+            <TableRow className="bg-muted/40">
+              <TableHead>Nama</TableHead>
+              <TableHead>Role (cakupan)</TableHead>
+              <TableHead className="min-w-72">Tambah role</TableHead>
+              <TableHead />
+            </TableRow>
+          </TableHeader>
+          <TableBody>
             {users.map((u) => (
-              <tr key={u.id} style={{ opacity: u.active ? 1 : 0.5 }}>
-                <td>{u.name}<br /><small>{u.email}</small></td>
-                <td>
-                  {u.roles.map((r) => (
-                    <form key={r.id} action={removeUserRole} className="row" style={{ gap: 4, marginBottom: 4 }}>
-                      <input type="hidden" name="id" value={r.id} />
-                      <span className="badge blue">{r.role.name} · {r.city?.name ?? "semua kota"}</span>
-                      <button className="btn ghost small" title="Cabut role" aria-label={`Cabut ${r.role.name}`} style={{ minHeight: 24, padding: "0 8px" }}>×</button>
-                    </form>
-                  ))}
-                </td>
-                <td>
-                  <ActionForm action={addUserRole} submitLabel="Tambah" submitClass="btn small" className="row">
+              <TableRow key={u.id} className={u.active ? "" : "opacity-50"}>
+                <TableCell>
+                  <p className="font-medium">{u.name}</p>
+                  <p className="text-xs text-muted-foreground">{u.email}</p>
+                </TableCell>
+                <TableCell>
+                  <div className="flex flex-wrap gap-1">
+                    {u.roles.map((r) => (
+                      <form key={r.id} action={removeUserRole}>
+                        <input type="hidden" name="id" value={r.id} />
+                        <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 py-0.5 pr-1 pl-2.5 text-xs font-medium text-primary">
+                          {r.role.name} · {r.city?.name ?? "semua kota"}
+                          <button className="rounded-full p-0.5 hover:bg-primary/20" aria-label={`Cabut ${r.role.name}`}><X className="size-3" /></button>
+                        </span>
+                      </form>
+                    ))}
+                  </div>
+                </TableCell>
+                <TableCell>
+                  <ActionForm action={addUserRole} submitLabel="Tambah" submitVariant="outline" submitSize="sm" className="flex-row flex-wrap items-center gap-2">
                     <input type="hidden" name="userId" value={u.id} />
-                    <RoleSelect />
-                    <CitySelect />
+                    <div className="w-36"><RoleSelect /></div>
+                    <div className="w-32"><CitySelect /></div>
                   </ActionForm>
-                </td>
-                <td>
+                </TableCell>
+                <TableCell>
                   {u.id !== me.id && (
                     <form action={toggleUser}>
                       <input type="hidden" name="id" value={u.id} />
-                      <button className="btn ghost small">{u.active ? "Nonaktifkan" : "Aktifkan"}</button>
+                      <Button size="sm" variant="ghost">{u.active ? "Nonaktifkan" : "Aktifkan"}</Button>
                     </form>
                   )}
-                </td>
-              </tr>
+                </TableCell>
+              </TableRow>
             ))}
-          </tbody>
-        </table>
+          </TableBody>
+        </Table>
       </div>
 
-      <details className="card">
-        <summary className="btn ghost small">+ Tambah anggota tim</summary>
-        <div style={{ marginTop: 12 }}>
-          <ActionForm action={createUser} submitLabel="Buat akun">
-            <div className="fields">
-              <div className="field"><label>Nama</label><input name="name" required /></div>
-              <div className="field"><label>Email</label><input name="email" type="email" required /></div>
-              <div className="field"><label>No. HP</label><input name="phone" /></div>
-              <div className="field"><label>Password awal (min. 10)</label><input name="password" type="text" minLength={10} required /></div>
-              <div className="field"><label>Role</label><RoleSelect /></div>
-              <div className="field"><label>Cakupan kota</label><CitySelect /></div>
-            </div>
-          </ActionForm>
-        </div>
-      </details>
-
-      <h2>Role</h2>
-      <p className="muted">Role = kumpulan izin. Tambah role baru kapan saja (mis. Admin Kota, Marketing) tanpa ubah program.</p>
-      <div className="grid">
-        {roles.map((r) => (
-          <ActionForm key={r.id} action={saveRole} className="card" submitClass="btn small">
-            <input type="hidden" name="id" value={r.id} />
-            <div className="field"><label>Nama role</label><input name="name" defaultValue={r.name} /></div>
-            {Object.entries(PERMISSIONS).map(([k, label]) => (
-              <label key={k} className="check" style={{ fontSize: 13 }}>
-                <input type="checkbox" name="permissions" value={k} defaultChecked={r.permissions.includes(k)} disabled={r.key === "owner"} />
-                {label}
-              </label>
-            ))}
-          </ActionForm>
-        ))}
-        <ActionForm action={saveRole} className="card" submitLabel="Buat role" submitClass="btn small">
-          <div className="field"><label>Nama role baru</label><input name="name" placeholder="mis. Admin Kota" required /></div>
-          {Object.entries(PERMISSIONS).map(([k, label]) => (
-            <label key={k} className="check" style={{ fontSize: 13 }}>
-              <input type="checkbox" name="permissions" value={k} />
-              {label}
-            </label>
-          ))}
+      <Panel title="Tambah anggota tim">
+        <ActionForm action={createUser} submitLabel="Buat akun">
+          <div className="grid gap-3 sm:grid-cols-3">
+            <F label="Nama" name="name" required />
+            <F label="Email" name="email" type="email" required />
+            <F label="No. HP" name="phone" />
+            <F label="Password awal (min. 8)" name="password" type="text" minLength={8} required />
+            <div className="space-y-1.5"><label className="text-sm font-medium" htmlFor="new-role">Role</label><RoleSelect id="new-role" /></div>
+            <div className="space-y-1.5"><label className="text-sm font-medium" htmlFor="new-city">Cakupan kota</label><CitySelect id="new-city" /></div>
+          </div>
         </ActionForm>
+      </Panel>
+
+      <div className="space-y-3">
+        <h2 className="text-2xl">Role</h2>
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+          {roles.map((r) => (
+            <Panel key={r.id}>
+              <ActionForm action={saveRole} submitLabel="Simpan role" submitVariant="outline" submitSize="default">
+                <input type="hidden" name="id" value={r.id} />
+                <F label="Nama role" name="name" defaultValue={r.name} />
+                <div className="space-y-1.5">
+                  {Object.entries(PERMISSIONS).map(([k, label]) => (
+                    <Check key={k} label={label} name="permissions" value={k} defaultChecked={r.permissions.includes(k)} disabled={r.key === "owner"} />
+                  ))}
+                </div>
+              </ActionForm>
+            </Panel>
+          ))}
+          <Panel className="border-dashed">
+            <ActionForm action={saveRole} submitLabel="Buat role" submitSize="default">
+              <F label="Nama role baru" name="name" placeholder="mis. Admin Kota" required />
+              <div className="space-y-1.5">
+                {Object.entries(PERMISSIONS).map(([k, label]) => <Check key={k} label={label} name="permissions" value={k} />)}
+              </div>
+            </ActionForm>
+          </Panel>
+        </div>
       </div>
-    </div>
+    </AdminPage>
   );
 }

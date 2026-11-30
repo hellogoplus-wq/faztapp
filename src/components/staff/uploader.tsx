@@ -2,6 +2,9 @@
 
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { ImagePlus, RotateCcw, UploadCloud } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Progress } from "@/components/ui/progress";
 
 type Item = { name: string; status: "antri" | "upload" | "ok" | "gagal"; error?: string };
 
@@ -47,40 +50,47 @@ export function Uploader({ galleryId, startSort }: { galleryId: string; startSor
   const bad = items.filter((i) => i.status === "gagal");
 
   return (
-    <div className="drop">
-      <p style={{ marginBottom: 8 }}>
-        <strong>Upload foto hasil edit (JPG export Lightroom)</strong>
-      </p>
-      <input
-        type="file"
-        accept="image/jpeg,image/png,image/webp"
-        multiple
-        disabled={busy}
-        onChange={(e) => {
-          run(Array.from(e.target.files ?? []));
-          e.target.value = "";
-        }}
-      />
+    <div className="rounded-2xl border-2 border-dashed p-6 text-center">
+      <UploadCloud className="mx-auto size-8 text-muted-foreground" />
+      <p className="mt-2 font-semibold">Upload foto hasil edit</p>
+      <p className="text-sm text-muted-foreground">JPG export Lightroom (Fazt style). Bisa pilih banyak sekaligus.</p>
+      <label className="mt-4 inline-flex cursor-pointer items-center gap-2 rounded-full bg-primary px-5 py-2.5 text-sm font-medium text-primary-foreground hover:bg-primary/85 has-[:disabled]:opacity-50">
+        <ImagePlus className="size-4" /> Pilih foto
+        <input
+          type="file"
+          accept="image/jpeg,image/png,image/webp"
+          multiple
+          disabled={busy}
+          className="sr-only"
+          onChange={(e) => {
+            run(Array.from(e.target.files ?? []));
+            e.target.value = "";
+          }}
+        />
+      </label>
       {items.length > 0 && (
-        <p style={{ marginTop: 12 }}>
-          {done}/{items.length} terupload{busy ? "…" : "."}
-          {bad.length > 0 && !busy && (
-            <>
-              {" "}
-              <span style={{ color: "var(--bad)" }}>{bad.length} gagal.</span>{" "}
-              <button className="btn small" type="button" onClick={() => run(failed.current)}>
-                Ulangi yang gagal
-              </button>
-            </>
+        <div className="mx-auto mt-5 max-w-sm space-y-2 text-left">
+          <Progress value={(done / items.length) * 100} />
+          <p className="text-sm">
+            {done}/{items.length} terupload{busy ? "…" : "."}
+            {bad.length > 0 && !busy && (
+              <>
+                {" "}
+                <span className="text-destructive">{bad.length} gagal.</span>{" "}
+                <Button size="sm" variant="outline" type="button" onClick={() => run(failed.current)}>
+                  <RotateCcw /> Ulangi yang gagal
+                </Button>
+              </>
+            )}
+          </p>
+          {bad.length > 0 && (
+            <ul className="text-xs text-destructive">
+              {bad.map((b) => (
+                <li key={b.name}>{b.name}: {b.error}</li>
+              ))}
+            </ul>
           )}
-        </p>
-      )}
-      {bad.length > 0 && (
-        <ul style={{ textAlign: "left", fontSize: 13, color: "var(--bad)" }}>
-          {bad.map((b) => (
-            <li key={b.name}>{b.name}: {b.error}</li>
-          ))}
-        </ul>
+        </div>
       )}
     </div>
   );

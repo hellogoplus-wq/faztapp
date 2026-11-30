@@ -1,0 +1,101 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { CalendarDays, ChevronLeft, ExternalLink, MapPin, MessageCircle, Phone, ScanLine } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { StaffSession } from "@/components/session/StaffSession";
+import { Uploader } from "@/components/staff/uploader";
+import { SlaBadge } from "@/components/SlaBadge";
+import { db } from "@/lib/db";
+import { requirePagePerm } from "@/lib/auth";
+import { liveState } from "@/lib/session";
+import { STATUS_LABEL } from "@/lib/status";
+import { fmtDateTime, waLink } from "@/lib/util";
+import { finishSessionAction } from "@/app/admin/actions";
+
+export default async function SessionPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const b = await db.booking.findUnique({
+    where: { id },
+    include: {
+      client: true,
+      city: true,
+      package: { include: { service: true } },
+      checkedInBy: true,
+      gallery: { include: { photos: { orderBy: [{ sort: "asc" }, { createdAt: "asc" }], select: { id: true, filename: true, sort: true } } } },
+    },
+  });
+  if (!b) notFound();
+  await requirePagePerm("gallery.manage", b.cityId);
+  const live = await liveState(b.code);
+  if (!live) notFound();
+  const photos = b.gallery?.photos ?? [];
+  const canUpload = b.status === "SHOT" || (b.status === "CONFIRMED" && !!b.checkedOutAt);
+
+  return (
+    <div className="space-y-6">
+      <Link href="/fotografer" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+        <ChevronLeft className="size-4" /> Jadwal
+      </Link>
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <h1 className="text-4xl">{b.client.name}</h1>
+          <p className="text-sm text-muted-foreground">{b.package.service.name} · {b.package.name}</p>
+        </div>
+        <Badge variant="secondary">{STATUS_LABEL[b.status]}</Badge>
+      </div>
+      <div className="space-y-1.5 rounded-2xl border bg-background p-4 text-sm">
+        <p className="flex items-center gap-2"><CalendarDays className="size-4 text-muted-foreground" /> {fmtDateTime(b.startAt, b.city.timezone)}</p>
+        <p className="flex items-center gap-2"><MapPin className="size-4 text-muted-foreground" /> {b.location}</p>
+        <p className="flex items-center gap-2"><Phone className="size-4 text-muted-foreground" /> {b.client.phone}</p>
+        {b.notes && <p className="pt-2 whitespace-pre-line text-muted-foreground">{b.notes}</p>}
+        <div className="flex flex-wrap gap-2 pt-3">
+          <Button asChild size="sm" variant="outline" className="rounded-full">
+            <a href={waLink(b.client.phone, `Halo ${b.client.name}, saya fotografer Fazt untuk sesi kamu.`)} target="_blank" rel="noreferrer">
+              <MessageCircle /> WhatsApp klien
+            </a>
+          </Button>
+          {b.checkedInBy && <span className="self-center text-xs text-muted-foreground">check-in oleh {b.checkedInBy.name}</span>}
+        </div>
+      </div>
+
+      {b.checkedInAt ? (
+        <StaffSession initial={live} clientName={b.client.name} finishAction={finishSessionAction.bind(null, b.id)} />
+      ) : b.status === "CONFIRMED" ? (
+        <div className="space-y-3 rounded-3xl border bg-background p-6 text-center">
+          <p className="font-semibold">Belum check-in</p>
+          <p className="text-sm text-muted-foreground">Saat bertemu klien, scan QR di halaman booking klien.</p>
+          <Button asChild size="lg" className="h-12 rounded-full px-6 text-base">
+            <Link href="/fotografer/scan"><ScanLine /> Scan QR</Link>
+          </Button>
+        </div>
+      ) : b.status === "PENDING_DP" ? (
+        <p className="rounded-2xl border border-dashed p-6 text-center text-sm text-muted-foreground">Menunggu DP klien. QR check-in aktif setelah DP terkonfirmasi.</p>
+      ) : null}
+
+      {(canUpload || photos.length > 0) && b.gallery && (
+        <section className="space-y-3">
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="text-2xl">Foto ({photos.length})</h2>
+            <div className="flex items-center gap-2">
+              <SlaBadge shotAt={b.shotAt} publishedAt={b.publishedAt} />
+              <Button asChild size="sm" variant="ghost">
+                <Link href={`/g/${b.gallery.token}`} target="_blank"><ExternalLink /> Pratinjau</Link>
+              </Button>
+            </div>
+          </div>
+          {canUpload && (
+            <Uploader galleryId={b.gallery.id} startSort={photos.length ? Math.max(...photos.map((p) => p.sort)) + 1 : 0} />
+          )}
+          {photos.length > 0 && (
+            <div className="grid grid-cols-4 gap-2 sm:grid-cols-6">
+              {photos.map((p) => (
+                <img key={p.id} src={`/api/g/${b.gallery!.token}/p/${p.id}/thumb`} alt={p.filename} className="aspect-square w-full rounded-lg object-cover" loading="lazy" />
+              ))}
+            </div>
+          )}
+        </section>
+      )}
+    </div>
+  );
+}

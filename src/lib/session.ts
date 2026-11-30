@@ -85,7 +85,8 @@ export async function checkIn(token: string, user: SessionUser) {
   // updateMany dengan syarat checkedInAt null: aman dari dua scan bersamaan.
   await db.booking.updateMany({
     where: { id: b.id, checkedInAt: null },
-    data: { checkedInAt: new Date(), checkedInById: user.id },
+    // Fotografer yang scan otomatis jadi fotografer sesi ini jika belum ditugaskan.
+    data: { checkedInAt: new Date(), checkedInById: user.id, photographerId: b.photographerId ?? user.id },
   });
   await audit(user.id, "session.checkin", "Booking", b.id);
   return db.booking.findUniqueOrThrow({ where: { id: b.id } });

@@ -6,8 +6,10 @@ import { db } from "@/lib/db";
 import { quote } from "@/lib/pricing";
 import { findConflict } from "@/lib/schedule";
 import { bookingCode, galleryToken, localToUtc } from "@/lib/util";
+import { currentClient, hashClientPassword, normEmail, startClientSession } from "@/lib/client-auth";
+import { PASSWORD_MIN } from "@/lib/permissions";
 
-export type BookingFormState = { error?: string };
+export type BookingFormState = { error?: string; needLogin?: boolean };
 
 const schema = z.object({
   citySlug: z.string().min(1),
@@ -18,7 +20,6 @@ const schema = z.object({
   people: z.coerce.number().int().min(1).max(500).optional(),
   name: z.string().trim().min(2, "Isi nama").max(120),
   phone: z.string().trim().regex(/^[0-9+ \-]{8,20}$/, "Nomor WhatsApp tidak valid"),
-  email: z.union([z.literal(""), z.string().trim().email("Email tidak valid")]).optional(),
   notes: z.string().trim().max(2000).optional(),
   addOnIds: z.array(z.string()).default([]),
 });
@@ -33,12 +34,25 @@ export async function createBooking(_prev: BookingFormState, form: FormData): Pr
     people: form.get("people") || undefined,
     name: form.get("name"),
     phone: form.get("phone"),
-    email: form.get("email") ?? "",
     notes: form.get("notes") || undefined,
     addOnIds: form.getAll("addOnIds").map(String),
   });
   if (!parsed.success) return { error: parsed.error.issues[0].message };
   const v = parsed.data;
+
+  // Akun klien: pakai yang sedang login, atau buat baru dari email + password.
+  const me = await currentClient();
+  let newAccount: { email: string; passwordHash: string } | null = null;
+  if (!me) {
+    const email = normEmail(String(form.get("email") ?? ""));
+    const password = String(form.get("password") ?? "");
+    if (!z.string().email().safeParse(email).success) return { error: "Email tidak valid" };
+    if (password.length < PASSWORD_MIN) return { error: `Password minimal ${PASSWORD_MIN} karakter` };
+    if (await db.client.findUnique({ where: { email } })) {
+      return { error: "Email sudah terdaftar. Masuk dulu dengan akun itu, lalu booking lagi.", needLogin: true };
+    }
+    newAccount = { email, passwordHash: await hashClientPassword(password) };
+  }
 
   const city = await db.city.findUnique({ where: { slug: v.citySlug } });
   if (!city || !city.active) return { error: "Kota tidak tersedia" };
@@ -75,7 +89,8 @@ export async function createBooking(_prev: BookingFormState, form: FormData): Pr
     city.depositPercent,
   );
 
-  const result = await db.$transaction(async (tx) => {
+  const result = await db
+    .$transaction(async (tx) => {
     // Kunci per kota agar dua booking bersamaan tidak lolos cek bentrok.
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${city.id}))`;
     const windowMs = (city.bufferMinutes + 24 * 60) * 60_000;
@@ -89,9 +104,9 @@ export async function createBooking(_prev: BookingFormState, form: FormData): Pr
     });
     if (findConflict({ startAt, endAt }, nearby, city.bufferMinutes)) return null;
 
-    const client = await tx.client.create({
-      data: { name: v.name, phone: v.phone, email: v.email || null },
-    });
+    const client = me
+      ? await tx.client.update({ where: { id: me.id }, data: { name: v.name, phone: v.phone } })
+      : await tx.client.create({ data: { name: v.name, phone: v.phone, ...newAccount! } });
     return tx.booking.create({
       data: {
         code: bookingCode(),
@@ -103,6 +118,7 @@ export async function createBooking(_prev: BookingFormState, form: FormData): Pr
         location: v.location,
         people: v.people,
         notes: v.notes,
+        portfolioConsent: form.get("portfolioConsent") === "on",
         subtotal: q.subtotal,
         taxName: q.taxName,
         taxRateBp: q.taxRateBp,
@@ -114,8 +130,14 @@ export async function createBooking(_prev: BookingFormState, form: FormData): Pr
         gallery: { create: { token: galleryToken() } },
       },
     });
-  });
+  })
+    .catch((e: { code?: string }) => {
+      if (e?.code === "P2002") return "EMAIL_TAKEN" as const; // email didaftarkan bersamaan
+      throw e;
+    });
 
+  if (result === "EMAIL_TAKEN") return { error: "Email sudah terdaftar. Masuk dulu dengan akun itu.", needLogin: true };
   if (!result) return { error: "Jadwal itu sudah terisi. Coba jam lain atau hubungi kami via WhatsApp." };
+  if (!me) await startClientSession(result.clientId);
   redirect(`/b/${result.code}`);
 }

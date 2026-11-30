@@ -32,10 +32,11 @@ export async function login(email: string, password: string): Promise<boolean> {
   if (!user || !user.active || !ok) return false;
   const token = await new SignJWT({ sub: user.id })
     .setProtectedHeader({ alg: "HS256" })
+    .setAudience("staff")
     .setIssuedAt()
     .setExpirationTime(`${MAX_AGE}s`)
     .sign(secret());
-  cookies().set(COOKIE, token, {
+  (await cookies()).set(COOKIE, token, {
     httpOnly: true,
     sameSite: "lax",
     secure: process.env.NODE_ENV === "production",
@@ -45,8 +46,8 @@ export async function login(email: string, password: string): Promise<boolean> {
   return true;
 }
 
-export function logout() {
-  cookies().delete(COOKIE);
+export async function logout() {
+  (await cookies()).delete(COOKIE);
 }
 
 export type SessionUser = {
@@ -58,10 +59,10 @@ export type SessionUser = {
 };
 
 export async function currentUser(): Promise<SessionUser | null> {
-  const token = cookies().get(COOKIE)?.value;
+  const token = (await cookies()).get(COOKIE)?.value;
   if (!token) return null;
   try {
-    const { payload } = await jwtVerify(token, secret());
+    const { payload } = await jwtVerify(token, secret(), { audience: "staff" });
     const user = await db.user.findUnique({
       where: { id: String(payload.sub) },
       include: { roles: { include: { role: true } } },
@@ -97,6 +98,14 @@ export async function requirePagePerm(perm: Permission, cityId?: string | null):
   const u = await requireUser();
   if (!can(u.grants, perm, cityId)) redirect(`/admin/tanpa-akses?izin=${encodeURIComponent(perm)}`);
   return u;
+}
+
+/** Halaman awal setelah login: fotografer murni ke portal fotografer, tim lain ke panel admin. */
+export function homeFor(u: SessionUser): string {
+  const adminish = (["reports.view", "bookings.manage", "payments.manage", "catalog.manage", "users.manage"] as Permission[]).some(
+    (p) => can(u.grants, p),
+  );
+  return adminish ? "/admin" : "/fotografer";
 }
 
 export function userCan(u: SessionUser, perm: Permission, cityId?: string | null) {

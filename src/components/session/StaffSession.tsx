@@ -1,14 +1,18 @@
 "use client";
 
 import { useFormStatus } from "react-dom";
+import { AlarmClock, CheckCircle2, Loader2, Square } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import { fmtClock, fmtTime, NotifyButton, useEndAlert, useLive, type Live } from "./useLive";
 
 function FinishBtn({ label }: { label: string }) {
   const { pending } = useFormStatus();
   return (
-    <button className="btn" style={{ width: "100%" }} disabled={pending}>
+    <Button size="lg" variant="outline" className="h-12 w-full rounded-full text-base" disabled={pending}>
+      {pending ? <Loader2 className="animate-spin" /> : <Square />}
       {pending ? "Menyimpan…" : label}
-    </button>
+    </Button>
   );
 }
 
@@ -27,39 +31,57 @@ export function StaffSession({
 
   if (phase === "done" || live.status !== "CONFIRMED") {
     return (
-      <div className="card" data-phase="done">
-        <h3>Sesi selesai ✓</h3>
-        <p style={{ margin: 0 }}>
-          {live.checkedInAt && <>Mulai {fmtTime(live.checkedInAt, live.timezone)} · </>}
-          {live.checkedOutAt && <>selesai {fmtTime(live.checkedOutAt, live.timezone)} ({live.checkoutBy === "CLIENT" ? "dikonfirmasi klien" : "diakhiri fotografer"})</>}
-          <br />
-          Jam SLA 24 jam berjalan. Upload foto di halaman booking.
-        </p>
+      <div className="flex items-start gap-4 rounded-3xl border p-6" data-phase="done">
+        <CheckCircle2 className="mt-0.5 size-6 shrink-0 text-emerald-600" />
+        <div className="text-sm">
+          <p className="text-base font-semibold">Sesi selesai</p>
+          <p className="mt-1 text-muted-foreground">
+            {live.checkedInAt && <>Mulai {fmtTime(live.checkedInAt, live.timezone)} · </>}
+            {live.checkedOutAt && (
+              <>
+                selesai {fmtTime(live.checkedOutAt, live.timezone)} ({live.checkoutBy === "CLIENT" ? "dikonfirmasi klien" : "diakhiri fotografer"})
+              </>
+            )}
+          </p>
+          <p className="mt-1">Jam SLA 24 jam berjalan. Upload foto di bawah.</p>
+        </div>
       </div>
     );
   }
 
+  const ended = phase === "ended";
   return (
-    <div className={`card session-card ${phase === "ended" ? "ended" : ""}`} data-phase={phase} role={phase === "ended" ? "alert" : undefined}>
-      <div className="row spread">
-        <h3 style={{ margin: 0 }}>{phase === "ended" ? "⏰ Waktu habis" : "Sesi berjalan"}</h3>
+    <div
+      className={cn("rounded-3xl border p-6", ended && "border-2 border-amber-500 bg-amber-50 dark:bg-amber-950/30")}
+      data-phase={phase}
+      role={ended ? "alert" : undefined}
+    >
+      <div className="flex items-center justify-between gap-3">
+        <p className={cn("flex items-center gap-2 font-semibold", ended && "text-amber-700 dark:text-amber-400")}>
+          {ended && <AlarmClock className="size-5" />} {ended ? "Waktu habis" : "Sesi berjalan"}
+        </p>
         <NotifyButton />
       </div>
-      <div className="timer">{remainingMs === null ? "--:--" : (remainingMs < 0 ? "+" : "") + fmtClock(remainingMs)}</div>
-      <p className="muted">
+      <p className={cn("timer my-3 font-display text-7xl tabular-nums md:text-8xl", ended ? "text-amber-600" : "text-primary")}>
+        {remainingMs === null ? "--:--" : (remainingMs < 0 ? "+" : "") + fmtClock(remainingMs)}
+      </p>
+      <p className="text-sm text-muted-foreground">
         Check-in {fmtTime(live.checkedInAt!, live.timezone)} · jadwal selesai {fmtTime(live.endsAt!, live.timezone)}
         {live.extraMinutes > 0 && ` · tambahan ${live.extraMinutes} menit`}
       </p>
-      {phase === "ended" && (
-        <div className="alert info">Menunggu klien memilih <strong>tambah waktu</strong> atau <strong>selesai</strong> di HP-nya.</div>
+      {ended && (
+        <p className="mt-4 rounded-lg bg-amber-500/10 px-3 py-2 text-sm">
+          Menunggu klien memilih <strong>tambah waktu</strong> atau <strong>selesai</strong> di HP-nya.
+        </p>
       )}
       <form
         action={finishAction}
+        className="mt-5"
         onSubmit={(e) => {
           if (!window.confirm("Akhiri sesi sekarang? Jam SLA 24 jam mulai berjalan.")) e.preventDefault();
         }}
       >
-        <FinishBtn label={phase === "ended" ? "Akhiri sesi (klien setuju selesai)" : "Akhiri sesi lebih awal"} />
+        <FinishBtn label={ended ? "Akhiri sesi (klien setuju selesai)" : "Akhiri sesi lebih awal"} />
       </form>
     </div>
   );

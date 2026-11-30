@@ -1,33 +1,32 @@
 import { redirect } from "next/navigation";
-import { currentUser } from "@/lib/auth";
-import { ActionForm } from "@/components/ActionForm";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { ActionForm } from "@/components/action-form";
+import { AuthCard } from "@/components/site/auth-card";
+import { currentUser, homeFor } from "@/lib/auth";
 import { loginAction } from "../actions";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Masuk", robots: { index: false } };
+export const metadata = { title: "Masuk tim", robots: { index: false } };
 
-export default async function LoginPage({ searchParams }: { searchParams: { next?: string } }) {
-  const next = searchParams.next?.startsWith("/") && !searchParams.next.startsWith("//") ? searchParams.next : "";
-  if (await currentUser()) redirect(next || "/admin");
+export default async function LoginPage({ searchParams }: { searchParams: Promise<{ next?: string }> }) {
+  const { next: raw } = await searchParams;
+  const next = raw?.startsWith("/") && !raw.startsWith("//") ? raw : "";
+  const me = await currentUser();
+  if (me) redirect(next || homeFor(me));
   return (
-    <main style={{ minHeight: "100vh", display: "grid", placeItems: "center", background: "var(--blue)", padding: 16 }}>
-      <div className="card" style={{ width: "100%", maxWidth: 380 }}>
-        <div className="brand" style={{ color: "var(--blue)", marginBottom: 16 }}>
-          <img src="/logo.webp" alt="" />
-          FAZT · Tim
+    <AuthCard title="Masuk tim" subtitle="Owner, admin, editor, dan fotografer Fazt.">
+      <ActionForm action={loginAction} submitLabel="Masuk" submitClassName="h-11 w-full rounded-full text-base">
+        <input type="hidden" name="next" value={next} />
+        <div className="space-y-1.5">
+          <Label htmlFor="email">Email</Label>
+          <Input id="email" name="email" type="email" autoComplete="username" required className="h-11" />
         </div>
-        <ActionForm action={loginAction} submitLabel="Masuk" submitClass="btn" className="stack">
-          <input type="hidden" name="next" value={next} />
-          <div>
-            <label htmlFor="email">Email</label>
-            <input id="email" name="email" type="email" autoComplete="username" required />
-          </div>
-          <div>
-            <label htmlFor="password">Password</label>
-            <input id="password" name="password" type="password" autoComplete="current-password" required />
-          </div>
-        </ActionForm>
-      </div>
-    </main>
+        <div className="space-y-1.5">
+          <Label htmlFor="password">Password</Label>
+          <Input id="password" name="password" type="password" autoComplete="current-password" required className="h-11" />
+        </div>
+      </ActionForm>
+    </AuthCard>
   );
 }

@@ -1,8 +1,34 @@
+import { Plus } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { ActionForm } from "@/components/action-form";
+import { AdminPage, Panel } from "@/components/admin/page";
+import { Check, F } from "@/components/admin/form-bits";
 import { db } from "@/lib/db";
 import { requirePagePerm } from "@/lib/auth";
 import { durationLabel } from "@/lib/catalog";
-import { ActionForm } from "@/components/ActionForm";
 import { saveAddOn, savePackage, saveService } from "../../actions";
+
+type Pkg = { id: string; name: string; durationMin: number; maxPeople: number | null; selectionQuota: number | null; description: string | null; active: boolean; sort: number };
+
+function PackageForm({ serviceId, pkg }: { serviceId: string; pkg?: Pkg }) {
+  return (
+    <ActionForm action={savePackage} submitLabel={pkg ? "Simpan paket" : "Tambah paket"} submitVariant={pkg ? "outline" : "default"} submitSize="default">
+      <input type="hidden" name="serviceId" value={serviceId} />
+      {pkg && <input type="hidden" name="id" value={pkg.id} />}
+      <div className="grid gap-3 sm:grid-cols-5">
+        <F label="Nama paket" name="name" defaultValue={pkg?.name} placeholder="mis. 1 jam" required className="sm:col-span-2" />
+        <F label="Durasi (menit)" name="durationMin" type="number" min={5} defaultValue={pkg?.durationMin} required />
+        <F label="Maks. orang" name="maxPeople" type="number" min={1} defaultValue={pkg?.maxPeople ?? ""} />
+        <F label="Kuota pilih" name="selectionQuota" type="number" min={1} defaultValue={pkg?.selectionQuota ?? ""} />
+      </div>
+      <div className="grid gap-3 sm:grid-cols-5">
+        <F label="Deskripsi" name="description" defaultValue={pkg?.description ?? ""} className="sm:col-span-4" />
+        <F label="Urutan" name="sort" type="number" defaultValue={pkg?.sort ?? 0} />
+      </div>
+      <Check label="Aktif" name="active" defaultChecked={pkg?.active ?? true} />
+    </ActionForm>
+  );
+}
 
 export default async function CatalogPage() {
   await requirePagePerm("catalog.manage");
@@ -12,115 +38,76 @@ export default async function CatalogPage() {
   ]);
 
   return (
-    <div className="stack">
-      <h1>Layanan &amp; Paket</h1>
-      <p className="muted">Add-on dengan "tambah waktu sesi" muncul sebagai pilihan klien saat sesi berakhir (harganya diisi per kota). Katalog berlaku untuk semua kota. Harga diatur per kota di menu Harga &amp; Pajak. Paket tanpa harga tidak tampil ke klien.</p>
-
+    <AdminPage title="Layanan & Paket" description="Katalog berlaku untuk semua kota. Harga diatur per kota di menu Harga & Pajak. Paket tanpa harga tidak tampil ke klien.">
       {services.map((s) => (
-        <details key={s.id} className="card" open>
-          <summary style={{ cursor: "pointer" }}>
-            <strong style={{ fontSize: 18 }}>{s.name}</strong> {!s.active && <span className="badge">nonaktif</span>}
-          </summary>
-          <div className="stack" style={{ marginTop: 12 }}>
-            <ActionForm action={saveService} submitClass="btn small">
-              <input type="hidden" name="id" value={s.id} />
-              <div className="fields">
-                <div className="field"><label>Nama layanan</label><input name="name" defaultValue={s.name} /></div>
-                <div className="field"><label>Urutan</label><input name="sort" type="number" defaultValue={s.sort} /></div>
-              </div>
-              <div className="field"><label>Deskripsi</label><input name="description" defaultValue={s.description ?? ""} /></div>
-              <label className="check field"><input type="checkbox" name="active" defaultChecked={s.active} /> Aktif</label>
-            </ActionForm>
-
-            <div className="table-wrap">
-              <table>
-                <thead><tr><th>Paket</th><th>Durasi</th><th>Maks. orang</th><th>Kuota pilih</th><th>Status</th><th></th></tr></thead>
-                <tbody>
-                  {s.packages.map((p) => (
-                    <tr key={p.id}>
-                      <td colSpan={6} style={{ padding: 0 }}>
-                        <details>
-                          <summary style={{ padding: "10px 12px", cursor: "pointer", display: "grid", gridTemplateColumns: "2fr 1fr 1fr 1fr 1fr", gap: 8 }}>
-                            <span>{p.name}</span>
-                            <span>{durationLabel(p.durationMin)}</span>
-                            <span>{p.maxPeople ?? "–"}</span>
-                            <span>{p.selectionQuota ?? "–"}</span>
-                            <span>{p.active ? "aktif" : "nonaktif"}</span>
-                          </summary>
-                          <div style={{ padding: "0 12px 12px" }}>
-                            <PackageForm pkg={p} serviceId={s.id} />
-                          </div>
-                        </details>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+        <Panel key={s.id} title={s.name} actions={!s.active ? <Badge variant="outline">nonaktif</Badge> : undefined}>
+          <ActionForm action={saveService} submitLabel="Simpan layanan" submitVariant="outline" submitSize="default">
+            <input type="hidden" name="id" value={s.id} />
+            <div className="grid gap-3 sm:grid-cols-5">
+              <F label="Nama layanan" name="name" defaultValue={s.name} className="sm:col-span-2" />
+              <F label="Deskripsi" name="description" defaultValue={s.description ?? ""} className="sm:col-span-2" />
+              <F label="Urutan" name="sort" type="number" defaultValue={s.sort} />
             </div>
-            <details>
-              <summary className="btn ghost small">+ Tambah paket</summary>
-              <div className="card" style={{ marginTop: 8 }}><PackageForm serviceId={s.id} /></div>
+            <Check label="Aktif" name="active" defaultChecked={s.active} />
+          </ActionForm>
+          <div className="mt-5 space-y-2">
+            {s.packages.map((p) => (
+              <details key={p.id} className="group rounded-xl border">
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-sm">
+                  <span className="font-medium">{p.name}</span>
+                  <span className="flex items-center gap-3 text-muted-foreground">
+                    {durationLabel(p.durationMin)}
+                    {p.maxPeople && ` · maks. ${p.maxPeople}`}
+                    {!p.active && <Badge variant="outline">nonaktif</Badge>}
+                  </span>
+                </summary>
+                <div className="border-t p-4"><PackageForm serviceId={s.id} pkg={p} /></div>
+              </details>
+            ))}
+            <details className="rounded-xl border border-dashed">
+              <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-3 text-sm font-medium text-primary"><Plus className="size-4" /> Tambah paket</summary>
+              <div className="border-t p-4"><PackageForm serviceId={s.id} /></div>
             </details>
           </div>
-        </details>
+        </Panel>
       ))}
 
-      <details className="card">
-        <summary className="btn ghost small">+ Tambah layanan</summary>
-        <div style={{ marginTop: 12 }}>
-          <ActionForm action={saveService}>
-            <div className="fields">
-              <div className="field"><label>Nama layanan</label><input name="name" placeholder="mis. Maternity" required /></div>
-              <div className="field"><label>Urutan</label><input name="sort" type="number" defaultValue={services.length} /></div>
-            </div>
-            <div className="field"><label>Deskripsi</label><input name="description" /></div>
-            <label className="check field"><input type="checkbox" name="active" defaultChecked /> Aktif</label>
-          </ActionForm>
-        </div>
-      </details>
-
-      <h2>Add-on</h2>
-      <div className="grid">
-        {addOns.map((a) => (
-          <ActionForm key={a.id} action={saveAddOn} className="card" submitClass="btn small">
-            <input type="hidden" name="id" value={a.id} />
-            <div className="field"><label>Nama</label><input name="name" defaultValue={a.name} /></div>
-            <div className="field"><label>Deskripsi</label><input name="description" defaultValue={a.description ?? ""} /></div>
-            <div className="field"><label>Tambah waktu sesi (menit)</label><input name="extraMinutes" type="number" min={0} defaultValue={a.extraMinutes ?? ""} placeholder="kosong = bukan tambah waktu" /></div>
-            <label className="check field"><input type="checkbox" name="active" defaultChecked={a.active} /> Aktif</label>
-          </ActionForm>
-        ))}
-        <ActionForm action={saveAddOn} className="card" submitLabel="Tambah add-on" submitClass="btn small">
-          <div className="field"><label>Nama add-on baru</label><input name="name" placeholder="mis. Tambahan 1 orang" required /></div>
-          <div className="field"><label>Deskripsi</label><input name="description" /></div>
-          <div className="field"><label>Tambah waktu sesi (menit)</label><input name="extraMinutes" type="number" min={0} placeholder="kosong = bukan tambah waktu" /></div>
-          <label className="check field"><input type="checkbox" name="active" defaultChecked /> Aktif</label>
+      <Panel title="Tambah layanan">
+        <ActionForm action={saveService} submitLabel="Tambah layanan" submitSize="default">
+          <div className="grid gap-3 sm:grid-cols-5">
+            <F label="Nama layanan" name="name" placeholder="mis. Maternity" required className="sm:col-span-2" />
+            <F label="Deskripsi" name="description" className="sm:col-span-2" />
+            <F label="Urutan" name="sort" type="number" defaultValue={services.length} />
+          </div>
+          <Check label="Aktif" name="active" defaultChecked />
         </ActionForm>
-      </div>
-    </div>
-  );
-}
+      </Panel>
 
-function PackageForm({
-  serviceId,
-  pkg,
-}: {
-  serviceId: string;
-  pkg?: { id: string; name: string; durationMin: number; maxPeople: number | null; selectionQuota: number | null; description: string | null; active: boolean; sort: number };
-}) {
-  return (
-    <ActionForm action={savePackage} submitClass="btn small">
-      <input type="hidden" name="serviceId" value={serviceId} />
-      {pkg && <input type="hidden" name="id" value={pkg.id} />}
-      <div className="fields">
-        <div className="field"><label>Nama paket</label><input name="name" defaultValue={pkg?.name} placeholder="mis. 1 jam" required /></div>
-        <div className="field"><label>Durasi (menit)</label><input name="durationMin" type="number" min={5} defaultValue={pkg?.durationMin} required /></div>
-        <div className="field"><label>Maks. orang</label><input name="maxPeople" type="number" min={1} defaultValue={pkg?.maxPeople ?? ""} /></div>
-        <div className="field"><label>Kuota pilih foto</label><input name="selectionQuota" type="number" min={1} defaultValue={pkg?.selectionQuota ?? ""} /></div>
-        <div className="field"><label>Urutan</label><input name="sort" type="number" defaultValue={pkg?.sort ?? 0} /></div>
+      <div className="space-y-3">
+        <h2 className="text-2xl">Add-on</h2>
+        <p className="text-sm text-muted-foreground">Add-on dengan &ldquo;tambah waktu sesi&rdquo; muncul sebagai pilihan klien saat sesi berakhir (harganya diisi per kota).</p>
+        <div className="grid gap-4 md:grid-cols-2">
+          {addOns.map((a) => (
+            <Panel key={a.id}>
+              <ActionForm action={saveAddOn} submitLabel="Simpan" submitVariant="outline" submitSize="default">
+                <input type="hidden" name="id" value={a.id} />
+                <F label="Nama" name="name" defaultValue={a.name} />
+                <F label="Deskripsi" name="description" defaultValue={a.description ?? ""} />
+                <F label="Tambah waktu sesi (menit)" name="extraMinutes" type="number" min={0} defaultValue={a.extraMinutes ?? ""} placeholder="kosong = bukan tambah waktu" />
+                <Check label="Aktif" name="active" defaultChecked={a.active} />
+              </ActionForm>
+            </Panel>
+          ))}
+          <Panel className="border-dashed">
+            <ActionForm action={saveAddOn} submitLabel="Tambah add-on" submitSize="default">
+              <F label="Nama add-on baru" name="name" placeholder="mis. Tambahan 1 orang" required />
+              <F label="Deskripsi" name="description" />
+              <F label="Tambah waktu sesi (menit)" name="extraMinutes" type="number" min={0} placeholder="kosong = bukan tambah waktu" />
+              <Check label="Aktif" name="active" defaultChecked />
+            </ActionForm>
+          </Panel>
+        </div>
       </div>
-      <div className="field"><label>Deskripsi</label><input name="description" defaultValue={pkg?.description ?? ""} /></div>
-      <label className="check field"><input type="checkbox" name="active" defaultChecked={pkg?.active ?? true} /> Aktif</label>
-    </ActionForm>
+    </AdminPage>
   );
 }

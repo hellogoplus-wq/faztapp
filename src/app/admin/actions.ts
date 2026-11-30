@@ -4,12 +4,14 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db } from "@/lib/db";
-import { hashPassword, login, logout, requirePerm } from "@/lib/auth";
-import { ALL_PERMISSIONS } from "@/lib/permissions";
+import { currentUser, homeFor, hashPassword, login, logout, requirePerm, requireUser } from "@/lib/auth";
+import { ALL_PERMISSIONS, PASSWORD_MIN } from "@/lib/permissions";
+import { checkIn, finishSession } from "@/lib/session";
 import { storage } from "@/lib/storage";
 import { audit } from "@/lib/util";
 
-export type FormState = { error?: string; ok?: string };
+import type { FormState } from "@/lib/form";
+export type { FormState };
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 const num = (f: FormData, k: string) => {
@@ -24,11 +26,13 @@ export async function loginAction(_: FormState, f: FormData): Promise<FormState>
   const ok = await login(str(f, "email"), String(f.get("password") ?? ""));
   if (!ok) return { error: "Email atau password salah" };
   const next = str(f, "next");
-  redirect(next.startsWith("/") && !next.startsWith("//") ? next : "/admin");
+  if (next.startsWith("/") && !next.startsWith("//")) redirect(next);
+  const me = await currentUser();
+  redirect(me ? homeFor(me) : "/admin");
 }
 
 export async function logoutAction() {
-  logout();
+  await logout();
   redirect("/admin/login");
 }
 
@@ -302,7 +306,7 @@ export async function createUser(_: FormState, f: FormData): Promise<FormState> 
     const password = String(f.get("password") ?? "");
     if (!z.string().email().safeParse(email).success) return { error: "Email tidak valid" };
     if (!name) return { error: "Isi nama" };
-    if (password.length < 10) return { error: "Password minimal 10 karakter" };
+    if (password.length < PASSWORD_MIN) return { error: `Password minimal ${PASSWORD_MIN} karakter` };
     if (await db.user.findUnique({ where: { email } })) return { error: "Email sudah terdaftar" };
     const roleId = str(f, "roleId");
     const user = await db.user.create({
@@ -391,22 +395,50 @@ export async function saveRole(_: FormState, f: FormData): Promise<FormState> {
 export async function checkInAction(_: FormState, f: FormData): Promise<FormState> {
   let bookingId: string;
   try {
-    const { checkIn } = await import("@/lib/session");
-    const { requireUser } = await import("@/lib/auth");
     const b = await checkIn(str(f, "token"), await requireUser());
     bookingId = b.id;
   } catch (e) {
     return fail(e);
   }
-  redirect(`/admin/sesi/${bookingId}`);
+  redirect(`/fotografer/sesi/${bookingId}`);
 }
 
 export async function finishSessionAction(bookingId: string) {
-  const { finishSession } = await import("@/lib/session");
-  const { requireUser } = await import("@/lib/auth");
   await finishSession(bookingId, "STAFF", await requireUser());
-  revalidatePath(`/admin/sesi/${bookingId}`);
+  revalidatePath(`/fotografer/sesi/${bookingId}`);
   revalidatePath(`/admin/bookings/${bookingId}`);
+}
+
+// ───────── Fotografer & portfolio ─────────
+
+export async function assignPhotographer(_: FormState, f: FormData): Promise<FormState> {
+  try {
+    const b = await bookingOr404(str(f, "bookingId"));
+    const u = await requirePerm("bookings.manage", b.cityId);
+    const photographerId = str(f, "photographerId") || null;
+    if (photographerId) {
+      const p = await db.user.findFirst({
+        where: { id: photographerId, active: true, roles: { some: { role: { permissions: { has: "gallery.manage" } } } } },
+      });
+      if (!p) return { error: "Fotografer tidak valid" };
+    }
+    await db.booking.update({ where: { id: b.id }, data: { photographerId } });
+    await audit(u.id, "booking.assign", "Booking", b.id, { photographerId });
+    revalidatePath(`/admin/bookings/${b.id}`);
+    return { ok: photographerId ? "Fotografer ditugaskan" : "Penugasan dilepas" };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+export async function togglePortfolioPhoto(photoId: string) {
+  const photo = await db.photo.findUnique({ where: { id: photoId }, include: { gallery: { include: { booking: true } } } });
+  if (!photo) return;
+  const u = await requirePerm("gallery.publish", photo.gallery.booking.cityId);
+  await db.photo.update({ where: { id: photo.id }, data: { portfolio: !photo.portfolio } });
+  await audit(u.id, photo.portfolio ? "portfolio.remove" : "portfolio.add", "Photo", photo.id);
+  revalidatePath(`/admin/bookings/${photo.gallery.bookingId}`);
+  revalidatePath("/");
 }
 
 // ───────── Akun saya ─────────
@@ -414,11 +446,10 @@ export async function finishSessionAction(bookingId: string) {
 export async function changePassword(_: FormState, f: FormData): Promise<FormState> {
   try {
     const bcrypt = (await import("bcryptjs")).default;
-    const { requireUser } = await import("@/lib/auth");
     const me = await requireUser();
     const current = String(f.get("current") ?? "");
     const next = String(f.get("next") ?? "");
-    if (next.length < 10) return { error: "Password baru minimal 10 karakter" };
+    if (next.length < PASSWORD_MIN) return { error: `Password baru minimal ${PASSWORD_MIN} karakter` };
     if (next !== String(f.get("confirm") ?? "")) return { error: "Konfirmasi password tidak sama" };
     const user = await db.user.findUniqueOrThrow({ where: { id: me.id } });
     if (!(await bcrypt.compare(current, user.passwordHash))) return { error: "Password lama salah" };

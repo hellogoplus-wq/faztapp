@@ -7,7 +7,8 @@ export const dynamic = "force-dynamic";
 const body = z.object({ loved: z.boolean().optional(), selected: z.boolean().optional() });
 
 // Love / pilih foto.
-export async function PATCH(req: Request, { params }: { params: { token: string; id: string } }) {
+export async function PATCH(req: Request, ctx: { params: Promise<{ token: string; id: string }> }) {
+  const params = await ctx.params;
   const access = await galleryAccess(params.token);
   if (!access) return Response.json({ error: "Galeri tidak ditemukan" }, { status: 404 });
   const parsed = body.safeParse(await req.json().catch(() => null));

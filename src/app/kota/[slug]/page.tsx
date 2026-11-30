@@ -1,75 +1,86 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { ArrowRight, Clock, Users } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { SiteHeader } from "@/components/site/site-header";
+import { SiteFooter } from "@/components/site/site-footer";
 import { db } from "@/lib/db";
 import { cityAddOns, cityCatalog, durationLabel } from "@/lib/catalog";
 import { percentFromBp, rupiah } from "@/lib/pricing";
-import { SiteFooter, SiteHeader } from "@/components/SiteChrome";
 
 export const dynamic = "force-dynamic";
 
-export default async function CityPage({ params }: { params: { slug: string } }) {
-  const city = await db.city.findUnique({ where: { slug: params.slug } });
+export default async function CityPage({ params }: { params: Promise<{ slug: string }> }) {
+  const { slug } = await params;
+  const city = await db.city.findUnique({ where: { slug } });
   if (!city || !city.active) notFound();
   const [services, addOns] = await Promise.all([cityCatalog(city.id), cityAddOns(city.id)]);
   const taxNote =
     city.taxEnabled && city.taxRateBp > 0
-      ? city.pricesIncludeTax
-        ? `Harga sudah termasuk ${city.taxName} ${percentFromBp(city.taxRateBp)}.`
-        : `Harga belum termasuk ${city.taxName} ${percentFromBp(city.taxRateBp)}.`
+      ? `Harga ${city.pricesIncludeTax ? "sudah" : "belum"} termasuk ${city.taxName} ${percentFromBp(city.taxRateBp)}.`
       : null;
 
   return (
-    <>
+    <div className="bg-background">
       <SiteHeader />
-      <section className="hero" style={{ paddingBottom: 40 }}>
-        <div className="wrap">
-          <h1>Fazt {city.name}</h1>
-          <p>Satu lokasi per sesi. DP {city.depositPercent}% untuk mengunci jadwal. Galeri siap dalam 24 jam setelah sesi.</p>
+      <section className="border-b bg-paper">
+        <div className="mx-auto max-w-6xl px-4 py-14">
+          <p className="text-sm font-semibold tracking-widest text-primary uppercase">Pricelist</p>
+          <h1 className="mt-2 text-5xl md:text-6xl">Fazt {city.name}</h1>
+          <p className="mt-3 max-w-xl text-muted-foreground">
+            Satu lokasi per sesi. DP {city.depositPercent}% untuk mengunci jadwal. Galeri siap dalam 24 jam setelah sesi.
+          </p>
         </div>
       </section>
-      <section className="section">
-        <div className="wrap stack">
-          {services.length === 0 && <p>Belum ada paket di kota ini.</p>}
-          <div className="grid">
-            {services.map((s) => (
-              <div key={s.id} className="card">
-                <h3>{s.name}</h3>
-                <p className="muted">{s.description}</p>
-                {s.packages.map((p) => (
-                  <div key={p.id} className="pkg">
-                    <div>
-                      <strong>{p.name}</strong>
-                      <div className="muted" style={{ fontSize: 13 }}>
-                        {durationLabel(p.durationMin)}
-                        {p.maxPeople ? ` · maks. ${p.maxPeople} orang` : ""}
-                      </div>
-                    </div>
-                    <div className="right">
-                      <div className="price">{rupiah(p.price)}</div>
-                      <Link className="btn small" href={`/kota/${city.slug}/booking?paket=${p.id}`}>
-                        Booking
-                      </Link>
+
+      <section className="mx-auto max-w-6xl space-y-10 px-4 py-12">
+        {services.length === 0 && <p className="text-muted-foreground">Belum ada paket di kota ini.</p>}
+        {services.map((s) => (
+          <div key={s.id} className="grid gap-6 md:grid-cols-[280px_1fr]">
+            <div>
+              <h2 className="text-3xl">{s.name}</h2>
+              <p className="mt-2 text-sm text-muted-foreground">{s.description}</p>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              {s.packages.map((p) => (
+                <div key={p.id} data-testid="package" className="group flex flex-col justify-between gap-6 rounded-2xl border p-5 transition-colors hover:border-primary/40 hover:bg-primary/[0.03]">
+                  <div>
+                    <p className="font-semibold">{p.name}</p>
+                    <div className="mt-2 flex flex-wrap gap-3 text-xs text-muted-foreground">
+                      <span className="flex items-center gap-1"><Clock className="size-3.5" /> {durationLabel(p.durationMin)}</span>
+                      {p.maxPeople && <span className="flex items-center gap-1"><Users className="size-3.5" /> maks. {p.maxPeople} orang</span>}
                     </div>
                   </div>
-                ))}
-              </div>
-            ))}
-          </div>
-          {addOns.length > 0 && (
-            <div className="card">
-              <h3>Tambahan</h3>
-              {addOns.map((a) => (
-                <div key={a.id} className="pkg">
-                  <span>{a.name}</span>
-                  <strong>{rupiah(a.price)}</strong>
+                  <div className="flex items-end justify-between gap-3">
+                    <p className="font-display text-2xl">{rupiah(p.price)}</p>
+                    <Button asChild size="lg" className="rounded-full">
+                      <Link href={`/kota/${city.slug}/booking?paket=${p.id}`}>
+                        Booking <ArrowRight />
+                      </Link>
+                    </Button>
+                  </div>
                 </div>
               ))}
             </div>
-          )}
-          {taxNote && <p className="muted">{taxNote}</p>}
-        </div>
+          </div>
+        ))}
+
+        {addOns.length > 0 && (
+          <div className="grid gap-6 md:grid-cols-[280px_1fr]">
+            <h2 className="text-3xl">Tambahan</h2>
+            <div className="divide-y rounded-2xl border">
+              {addOns.map((a) => (
+                <div key={a.id} className="flex items-center justify-between gap-4 p-4 text-sm">
+                  <span>{a.name}</span>
+                  <span className="font-semibold">{rupiah(a.price)}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+        {taxNote && <p className="text-sm text-muted-foreground">{taxNote}</p>}
       </section>
       <SiteFooter />
-    </>
+    </div>
   );
 }

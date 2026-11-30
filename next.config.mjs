@@ -1,7 +1,7 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  serverExternalPackages: ["sharp", "archiver", "@prisma/client"],
   experimental: {
-    serverComponentsExternalPackages: ["sharp", "archiver", "@prisma/client"],
     serverActions: { bodySizeLimit: "2mb" },
   },
 };

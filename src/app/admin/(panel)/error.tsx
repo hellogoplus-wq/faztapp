@@ -1,20 +1,13 @@
 "use client";
 
-export default function PanelError({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
-  const forbidden = error.message?.startsWith("Tidak punya izin");
+import { Button } from "@/components/ui/button";
+
+export default function PanelError({ reset }: { error: Error & { digest?: string }; reset: () => void }) {
   return (
-    <div className="stack">
-      <h1>{forbidden ? "Tidak punya akses" : "Terjadi kesalahan"}</h1>
-      <p className="muted">
-        {forbidden
-          ? "Role kamu belum punya izin untuk halaman ini. Minta Owner menambahkan izinnya di menu Tim & Role."
-          : "Coba muat ulang. Jika masih terjadi, kabari Owner."}
-      </p>
-      {!forbidden && (
-        <button className="btn" onClick={reset}>
-          Coba lagi
-        </button>
-      )}
+    <div className="mx-auto max-w-xl space-y-4 px-4 py-16 text-center">
+      <h1 className="text-4xl">Terjadi kesalahan</h1>
+      <p className="text-sm text-muted-foreground">Coba muat ulang. Jika masih terjadi, kabari Owner.</p>
+      <Button onClick={reset}>Coba lagi</Button>
     </div>
   );
 }

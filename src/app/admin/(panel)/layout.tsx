@@ -1,50 +1,51 @@
-import Link from "next/link";
-import { requireUser, userCan } from "@/lib/auth";
+import { AdminShell, type Alert, type NavItem } from "@/components/admin/admin-shell";
+import { cityScope, requireUser, userCan } from "@/lib/auth";
+import { db } from "@/lib/db";
 import type { Permission } from "@/lib/permissions";
+import { slaState } from "@/lib/schedule";
 import { logoutAction } from "../actions";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Panel", robots: { index: false } };
 
-const NAV: { href: string; label: string; perm: Permission }[] = [
-  { href: "/admin", label: "Dashboard", perm: "bookings.view" },
-  { href: "/admin/bookings", label: "Booking & Galeri", perm: "bookings.view" },
-  { href: "/admin/katalog", label: "Layanan & Paket", perm: "catalog.manage" },
-  { href: "/admin/harga", label: "Harga & Pajak", perm: "pricing.manage" },
-  { href: "/admin/kota", label: "Kota", perm: "cities.manage" },
-  { href: "/admin/tim", label: "Tim & Role", perm: "users.manage" },
+const NAV: (NavItem & { perm: Permission })[] = [
+  { href: "/admin", label: "Dashboard", icon: "home", group: "Operasional", perm: "bookings.view" },
+  { href: "/admin/bookings", label: "Booking & Galeri", icon: "bookings", group: "Operasional", perm: "bookings.view" },
+  { href: "/fotografer", label: "Portal fotografer", icon: "camera", group: "Operasional", perm: "gallery.manage" },
+  { href: "/admin/katalog", label: "Layanan & Paket", icon: "catalog", group: "Pengaturan", perm: "catalog.manage" },
+  { href: "/admin/harga", label: "Harga & Pajak", icon: "pricing", group: "Pengaturan", perm: "pricing.manage" },
+  { href: "/admin/kota", label: "Kota", icon: "cities", group: "Pengaturan", perm: "cities.manage" },
+  { href: "/admin/tim", label: "Tim & Role", icon: "team", group: "Pengaturan", perm: "users.manage" },
+  { href: "/admin/akun", label: "Akun saya", icon: "account", group: "Pengaturan", perm: "bookings.view" },
 ];
 
 export default async function PanelLayout({ children }: { children: React.ReactNode }) {
   const user = await requireUser();
+  const nav = NAV.filter((n) => userCan(user, n.perm)).map(({ perm: _perm, ...n }) => n);
+  const running = userCan(user, "bookings.view")
+    ? await db.booking.findMany({
+        where: { ...cityScope(user, "bookings.view"), status: "SHOT" },
+        orderBy: { shotAt: "asc" },
+        include: { client: true },
+        take: 20,
+      })
+    : [];
+  const alerts: Alert[] = running
+    .map((b) => ({ b, s: slaState(b.shotAt, b.publishedAt) }))
+    .filter(({ s }) => s.kind === "running" && s.level !== "ok")
+    .map(({ b, s }) => ({
+      id: b.id,
+      title: `Galeri ${b.client.name}`,
+      description:
+        s.kind === "running" && s.hoursLeft < 0
+          ? `Telat ${Math.abs(s.hoursLeft).toFixed(1)} jam dari janji 24 jam`
+          : `Sisa ${s.kind === "running" ? s.hoursLeft.toFixed(1) : 0} jam sebelum batas 24 jam`,
+      href: `/admin/bookings/${b.id}`,
+    }));
+
   return (
-    <div className="admin">
-      <nav className="admin-nav">
-        <Link href="/admin" className="brand">
-          <img src="/logo.webp" alt="" />
-          FAZT
-        </Link>
-        {NAV.filter((n) => userCan(user, n.perm)).map((n) => (
-          <Link key={n.href} href={n.href}>
-            {n.label}
-          </Link>
-        ))}
-        <Link href="/admin/akun">Akun saya</Link>
-        <Link href="/" target="_blank">
-          Lihat situs ↗
-        </Link>
-        <div className="who">
-          {user.name}
-          <br />
-          {user.roleNames.join(", ")}
-          <form action={logoutAction}>
-            <button className="btn ghost small" style={{ marginTop: 8, color: "#fff", borderColor: "#555" }}>
-              Keluar
-            </button>
-          </form>
-        </div>
-      </nav>
-      <main className="admin-main">{children}</main>
-    </div>
+    <AdminShell nav={nav} user={{ name: user.name, email: user.email, roles: user.roleNames.join(", ") }} alerts={alerts} logout={logoutAction}>
+      {children}
+    </AdminShell>
   );
 }
