@@ -157,12 +157,13 @@ async function staffLogin(page, email, password) {
 
   // ── Ulang tahun & avatar ──
   const bday = new Date(Date.now() - 25 * 365.25 * 86400000).toISOString().slice(0, 10).slice(0, 5) + new Date().toISOString().slice(5, 10);
-  await client.goto(`${BASE}/akun`);
+  await client.goto(`${BASE}/akun?tab=profil`);
   await client.fill("#p-birth", bday);
   await client.getByRole("button", { name: "Simpan profil" }).click();
   ok(await toast(client, "Profil disimpan"), "klien menyimpan tanggal lahir");
-  await client.reload();
+  await client.goto(`${BASE}/akun?tab=kupon`);
   ok(await seen(client.locator("[data-testid=my-coupons]", { hasText: "Ulang tahun" })), "kupon ulang tahun 10% otomatis muncul di akun");
+  await client.goto(`${BASE}/akun?tab=profil`);
   ok(await client.locator("#p-birth").isDisabled(), "tanggal lahir terkunci setelah diisi");
   const avatarFile = path.join(OUT, "photos", "IMG_10.jpg");
   if (fs.existsSync(avatarFile)) {

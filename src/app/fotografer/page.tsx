@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { CalendarDays, ChevronRight, MapPin, UploadCloud } from "lucide-react";
+import { CalendarDays, CalendarRange, ChevronRight, MapPin, UploadCloud } from "lucide-react";
 import type { Prisma } from "@prisma/client";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -60,7 +60,12 @@ export default async function PhotographerHome() {
     <div className="space-y-10">
       <div>
         <p className="text-sm text-muted-foreground">Halo, {me.name.split(" ")[0]}</p>
-        <h1 className="text-4xl">Jadwal kamu</h1>
+        <div className="flex items-end justify-between gap-3">
+          <h1 className="text-4xl">Jadwal kamu</h1>
+          <Link href="/fotografer/kalender" className="inline-flex items-center gap-1.5 rounded-full border bg-background px-3 py-1.5 text-sm font-medium hover:bg-muted">
+            <CalendarRange className="size-4" /> Kalender & blok jam
+          </Link>
+        </div>
         {rating._count._all > 0 && (
           <p className="mt-1 text-sm text-muted-foreground" data-testid="my-rating">
             Rating dari klien: <span className="font-semibold text-amber-600">★ {rating._avg.rating?.toFixed(1)}</span> ({rating._count._all} review)

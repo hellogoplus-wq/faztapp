@@ -1,8 +1,9 @@
 import Link from "next/link";
-import { CalendarDays, CalendarRange, Images, LayoutDashboard, LogOut, ScanLine, UserRound } from "lucide-react";
+import { CalendarDays, Images, LayoutDashboard, LogOut, ScanLine, UserRound, Wallet } from "lucide-react";
 import { Logo } from "@/components/site/logo";
 import { homeFor, requirePagePerm } from "@/lib/auth";
 import { logoutAction } from "@/app/admin/actions";
+import { InstallPrompt } from "@/components/site/pwa";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Fotografer", robots: { index: false } };
@@ -31,7 +32,8 @@ export default async function PhotographerLayout({ children }: { children: React
         </div>
       </header>
       <main className="mx-auto max-w-5xl px-4 py-6">{children}</main>
-      <nav className="fixed inset-x-0 bottom-0 z-30 border-t bg-background/90 backdrop-blur-xl">
+      <InstallPrompt label="Pasang portal fotografer" hint="Scan QR & upload lebih cepat dari layar utama." />
+      <nav className="fixed inset-x-0 bottom-0 z-30 border-t bg-background/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl">
         <div className="mx-auto grid max-w-3xl grid-cols-5 gap-1 p-2">
           <Link href="/fotografer" className="flex flex-col items-center gap-0.5 rounded-xl py-2 text-[11px] font-medium hover:bg-muted">
             <CalendarDays className="size-5" /> Jadwal
@@ -42,8 +44,8 @@ export default async function PhotographerLayout({ children }: { children: React
           <Link href="/fotografer/scan" className="flex flex-col items-center gap-0.5 rounded-xl bg-primary py-2 text-[11px] font-medium text-primary-foreground">
             <ScanLine className="size-5" /> Scan QR
           </Link>
-          <Link href="/fotografer/kalender" className="flex flex-col items-center gap-0.5 rounded-xl py-2 text-[11px] font-medium hover:bg-muted">
-            <CalendarRange className="size-5" /> Kalender
+          <Link href="/fotografer/pendapatan" className="flex flex-col items-center gap-0.5 rounded-xl py-2 text-[11px] font-medium hover:bg-muted">
+            <Wallet className="size-5" /> Pendapatan
           </Link>
           <Link href="/fotografer/profil" className="flex flex-col items-center gap-0.5 rounded-xl py-2 text-[11px] font-medium hover:bg-muted">
             <UserRound className="size-5" /> Profil

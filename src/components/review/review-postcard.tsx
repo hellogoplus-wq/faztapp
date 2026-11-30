@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { animate, AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { Check, Loader2, MapPin, PencilLine, Star } from "lucide-react";
+import { Check, Copy, Gift, Loader2, MapPin, PencilLine, Star } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import type { FormState } from "@/lib/form";
@@ -61,8 +62,23 @@ const RATING_WORD = ["", "Kurang", "Cukup", "Bagus", "Bagus banget", "Luar biasa
  * Review sebagai kartu pos: setelah dikirim, kartu dilipat jadi pesawat kertas dan terbang
  * ke globe, mendarat tepat di kota Fazt tempat sesi dilakukan.
  */
-export function ReviewPostcard({ code, recipient, initial, submit, clientName }: { code: string; recipient: Recipient; initial: Initial; submit: Submit; clientName: string }) {
+export function ReviewPostcard({
+  code,
+  recipient,
+  initial,
+  submit,
+  clientName,
+  reward,
+}: {
+  code: string;
+  recipient: Recipient;
+  initial: Initial;
+  submit: Submit;
+  clientName: string;
+  reward?: { code: string; label: string; until: string } | null;
+}) {
   const reduce = useReducedMotion();
+  const router = useRouter();
   const fieldId = useId();
   const [phase, setPhase] = useState<Phase>(initial ? "done" : "idle");
   const [rating, setRating] = useState(initial?.rating ?? 0);
@@ -248,6 +264,7 @@ export function ReviewPostcard({ code, recipient, initial, submit, clientName }:
     setSentAt(new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }));
     setPhase("done");
     setCard(null);
+    router.refresh(); // ambil kupon terima kasih yang baru dibuat
   }
 
   function edit() {
@@ -347,6 +364,22 @@ export function ReviewPostcard({ code, recipient, initial, submit, clientName }:
                 Terima kasih, {clientName.split(" ")[0]}! Review kamu langsung dibaca tim kami.
                 {isPublic ? " Jika dipilih tim, review tampil di website Fazt." : ""}
               </p>
+              {reward && (
+                <div className="mt-3 flex items-center gap-3 rounded-xl border border-dashed border-[#0200A9]/40 bg-[#0200A9]/[0.04] p-3" data-testid="review-reward">
+                  <Gift className="size-5 shrink-0 text-[#0200A9]" />
+                  <div className="min-w-0 flex-1 text-xs">
+                    <p className="font-semibold text-foreground">{reward.label}</p>
+                    <p className="text-muted-foreground">Untuk sesi berikutnya · berlaku s/d {reward.until}</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => navigator.clipboard?.writeText(reward.code).then(() => toast.success("Kode disalin"))}
+                    className="inline-flex items-center gap-1 rounded-md bg-white px-2 py-1 font-mono text-xs font-bold text-[#0200A9] ring-1 ring-[#0200A9]/20"
+                  >
+                    {reward.code} <Copy className="size-3" />
+                  </button>
+                </div>
+              )}
               <button type="button" onClick={edit} className="mt-3 inline-flex h-9 items-center gap-1.5 rounded-lg bg-neutral-100 px-3 text-sm font-medium hover:bg-neutral-200">
                 <PencilLine className="size-4" /> Edit & kirim ulang
               </button>

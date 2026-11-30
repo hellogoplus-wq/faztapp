@@ -244,11 +244,11 @@ async function staffLogin(page, email, password) {
   await shot(owner, "05-detail-booking");
 
   // ── 8. Akun klien: folder galeri, izin portfolio, galeri ──
-  await cp.goto(`${BASE}/akun`);
-  ok((await cp.locator("[data-testid=gallery-folder]").count()) === 1, "akun klien menampilkan galeri sebagai folder");
+  await cp.goto(`${BASE}/akun?tab=galeri`);
+  ok(await seen(cp.locator("[data-testid=gallery-folder]")) && (await cp.locator("[data-testid=gallery-folder]").count()) === 1, "akun klien menampilkan galeri sebagai folder");
   await cp.goto(BASE);
   ok((await cp.locator(`img[src*="/api/portfolio/${id10}/"]`).count()) === 0, "foto belum tampil di portfolio sebelum klien mengizinkan");
-  await cp.goto(`${BASE}/akun`);
+  await cp.goto(`${BASE}/akun?tab=galeri`);
   await cp.getByRole("switch", { name: "Izinkan sebagai portfolio Fazt" }).click();
   await cp.waitForTimeout(800);
   await cp.goto(BASE);
@@ -261,7 +261,7 @@ async function staffLogin(page, email, password) {
   ok((await cp.locator(`img[src*="/api/portfolio/${id10}/"]`).count()) === 0, "setelah ada ★, hanya foto ber-★ yang tampil");
   ok((await cp.request.get(`${BASE}/api/portfolio/${id10}/web`)).status() === 404, "foto yang tidak dipilih tidak bisa diakses publik");
 
-  await cp.goto(`${BASE}/akun`);
+  await cp.goto(`${BASE}/akun?tab=galeri`);
   await cp.locator(".gf-hit").first().click();
   await cp.waitForTimeout(1200); // tunggu animasi folder terbuka
   await cp.locator(".gf-sheet").last().click();

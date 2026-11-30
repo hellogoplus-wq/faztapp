@@ -1,0 +1,31 @@
+import "server-only";
+import { db } from "./db";
+
+// Pengaturan yang bisa diubah Owner dari panel (menu Loyalti & Keuangan). Nilai di sini = default.
+export const DEFAULTS = {
+  loyalty: {
+    reviewCouponEnabled: true,
+    reviewCouponPercent: 10,
+    reviewCouponDays: 180,
+    referralEnabled: true,
+    referralFriendPercent: 10, // diskon teman di booking pertama
+    referralRewardAmount: 50_000, // kredit (kupon Rp) untuk pemilik kode
+    referralRewardDays: 365,
+  },
+  finance: {
+    commissionType: "PERCENT" as "PERCENT" | "FLAT",
+    commissionValue: 40, // 40% dari nilai sesi tanpa pajak (asumsi awal, ubah di panel)
+  },
+};
+
+export type Loyalty = typeof DEFAULTS.loyalty;
+export type Finance = typeof DEFAULTS.finance;
+
+export async function getSetting<K extends keyof typeof DEFAULTS>(key: K): Promise<(typeof DEFAULTS)[K]> {
+  const row = await db.appSetting.findUnique({ where: { key } });
+  return { ...DEFAULTS[key], ...((row?.value as object) ?? {}) };
+}
+
+export async function saveSetting<K extends keyof typeof DEFAULTS>(key: K, value: (typeof DEFAULTS)[K]) {
+  await db.appSetting.upsert({ where: { key }, update: { value }, create: { key, value } });
+}

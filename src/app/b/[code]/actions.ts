@@ -35,6 +35,8 @@ export async function cancelMyBooking(_: FormState, f: FormData): Promise<FormSt
       db.rescheduleRequest.updateMany({ where: { bookingId: b.id, status: "PENDING" }, data: { status: "REJECTED", decisionNote: "Booking dibatalkan klien", decidedAt: new Date() } }),
       db.auditLog.create({ data: { action: "booking.cancel_client", entity: "Booking", entityId: b.id, data: { reason, paid: b.paidAmount } } }),
     ]);
+    const { voidReferral } = await import("@/lib/loyalty");
+    await voidReferral(b.id);
     revalidatePath(`/b/${b.code}`);
     revalidatePath("/akun");
     return { ok: "Booking dibatalkan." };
@@ -148,6 +150,8 @@ export async function submitReview(input: { code: string; rating: number; messag
       await db.review.create({
         data: { bookingId: b.id, clientId: b.clientId, cityId: b.cityId, photographerId: b.photographerId, rating, message, isPublic },
       });
+      const { grantReviewCoupon } = await import("@/lib/loyalty");
+      await grantReviewCoupon(b);
     }
     await db.auditLog.create({ data: { action: old ? "review.update" : "review.create", entity: "Booking", entityId: b.id, data: { rating } } });
     revalidatePath(`/b/${b.code}`);

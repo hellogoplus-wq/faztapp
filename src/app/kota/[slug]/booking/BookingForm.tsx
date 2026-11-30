@@ -89,6 +89,13 @@ export function BookingForm({ citySlug, me, services, addOns, defaultPackageId, 
   // Diisi setelah halaman siap: tanggal dari jam browser bisa beda dengan server saat lewat tengah malam.
   const [today, setToday] = useState<string | undefined>(undefined);
   useEffect(() => setToday(new Date().toISOString().slice(0, 10)), []);
+  // Datang dari link ajak teman (?ref=KODE): kode langsung terisi di kolom kupon.
+  useEffect(() => {
+    try {
+      const ref = localStorage.getItem("fazt-ref");
+      if (ref) setCodeInput((v) => v || ref);
+    } catch {}
+  }, []);
   const back = `${pathname}${search.toString() ? `?${search}` : ""}`;
   // Jadwal penuh, libur, kupon ditolak, dll. tampil sebagai popup.
   useEffect(() => {

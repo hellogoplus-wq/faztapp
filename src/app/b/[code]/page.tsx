@@ -52,6 +52,7 @@ export default async function BookingStatus({ params }: { params: Promise<{ code
   const lastRs = b.reschedules[0];
   const pendingProof = b.proofs.filter((p) => p.status === "PENDING").reduce((s, p) => s + p.amount, 0);
   const minDate = new Date().toLocaleDateString("en-CA", { timeZone: tz });
+  const rewardCoupon = mine && b.review ? await db.coupon.findUnique({ where: { code: `TQ${b.code.replace(/^FZ-/, "")}` } }) : null;
   const live = b.status === "CONFIRMED" || b.checkedOutAt ? await liveState(b.code) : null;
   const due = b.total - b.paidAmount;
   const depositDue = Math.max(0, b.depositAmount - b.paidAmount);
@@ -139,6 +140,11 @@ export default async function BookingStatus({ params }: { params: Promise<{ code
                     : null
                 }
                 submit={submitReview}
+                reward={
+                  rewardCoupon
+                    ? { code: rewardCoupon.code, label: rewardCoupon.name, until: rewardCoupon.validUntil?.toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric", timeZone: tz }) ?? "-" }
+                    : null
+                }
               />
             ) : (
               <div className="rounded-3xl border bg-background p-6"><LoginHint code={b.code} text="Masuk ke akun kamu untuk mengirim review." /></div>
@@ -164,7 +170,7 @@ export default async function BookingStatus({ params }: { params: Promise<{ code
             ))}
             {b.discountAmount > 0 && (
               <div className="flex justify-between gap-4 py-2.5 text-emerald-700 dark:text-emerald-400">
-                <dt>Diskon{b.coupon ? ` (${b.coupon.code})` : ""}</dt>
+                <dt>Diskon{b.coupon ? ` (${b.coupon.code})` : b.referralCode ? ` (kode teman ${b.referralCode})` : ""}</dt>
                 <dd className="tabular-nums">−{rupiah(b.discountAmount)}</dd>
               </div>
             )}

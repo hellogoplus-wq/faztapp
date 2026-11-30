@@ -11,6 +11,7 @@ import { checkIn, finishSession } from "@/lib/session";
 import { storage } from "@/lib/storage";
 import { audit } from "@/lib/util";
 import { SLOT_MESSAGE, photographerFree, slotProblem } from "@/lib/slots";
+import { grantReferralReward, voidReferral } from "@/lib/loyalty";
 
 import type { FormState } from "@/lib/form";
 export type { FormState };
@@ -73,6 +74,7 @@ export async function addPayment(_: FormState, f: FormData): Promise<FormState> 
       });
     });
     await audit(u.id, "payment.add", "Booking", b.id, { kind, amount, method });
+    await grantReferralReward(b.id);
     revalidatePath(`/admin/bookings/${b.id}`);
     return { ok: "Pembayaran tercatat" };
   } catch (e) {
@@ -91,6 +93,7 @@ export async function setBookingStatus(_: FormState, f: FormData): Promise<FormS
       const u = await requirePerm("bookings.manage", b.cityId);
       await db.booking.update({ where: { id: b.id }, data: { status: "CONFIRMED", confirmedAt: now } });
       await audit(u.id, "booking.confirm_manual", "Booking", b.id);
+      await grantReferralReward(b.id);
     } else if (to === "SHOT" && b.status === "CONFIRMED") {
       // Jalur manual (tanpa scan QR), mis. HP klien mati.
       const u = await requirePerm("gallery.manage", b.cityId);
@@ -117,6 +120,7 @@ export async function setBookingStatus(_: FormState, f: FormData): Promise<FormS
         db.rescheduleRequest.updateMany({ where: { bookingId: b.id, status: "PENDING" }, data: { status: "REJECTED", decisionNote: "Booking dibatalkan", decidedAt: now, decidedById: u.id } }),
       ]);
       await audit(u.id, "booking.cancel", "Booking", b.id);
+      await voidReferral(b.id);
     } else {
       return { error: "Perubahan status tidak valid" };
     }
@@ -879,6 +883,7 @@ export async function reviewProof(_: FormState, f: FormData): Promise<FormState>
       await tx.booking.update({ where: { id: b.id }, data: { paidAmount: paid, ...(confirm ? { status: "CONFIRMED", confirmedAt: new Date() } : {}) } });
     });
     await audit(u.id, "proof.approve", "Booking", b.id, { proofId: proof.id, amount, kind });
+    await grantReferralReward(b.id);
     revalidatePath(`/admin/bookings/${b.id}`);
     revalidatePath("/admin");
     return { ok: `Pembayaran ${kind} Rp${amount.toLocaleString("id-ID")} dikonfirmasi` };
@@ -988,6 +993,116 @@ export async function replyReview(_: FormState, f: FormData): Promise<FormState>
     await audit(u.id, "review.reply", "Review", r.id);
     revalidatePath("/admin/review");
     return { ok: reply ? "Balasan disimpan" : "Balasan dihapus" };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+// ───────── Loyalti & keuangan ─────────
+
+export async function saveLoyalty(_: FormState, f: FormData): Promise<FormState> {
+  try {
+    const u = await requirePerm("coupons.manage");
+    const { saveSetting, DEFAULTS } = await import("@/lib/settings");
+    const n = (k: string, min: number, max: number) => {
+      const v = num(f, k);
+      if (v === null || v < min || v > max) throw new Error(`Nilai "${k}" harus ${min}–${max}`);
+      return v;
+    };
+    const value: typeof DEFAULTS.loyalty = {
+      reviewCouponEnabled: f.get("reviewCouponEnabled") === "on",
+      reviewCouponPercent: n("reviewCouponPercent", 1, 100),
+      reviewCouponDays: n("reviewCouponDays", 1, 3650),
+      referralEnabled: f.get("referralEnabled") === "on",
+      referralFriendPercent: n("referralFriendPercent", 1, 100),
+      referralRewardAmount: n("referralRewardAmount", 1000, 10_000_000),
+      referralRewardDays: n("referralRewardDays", 1, 3650),
+    };
+    await saveSetting("loyalty", value);
+    await audit(u.id, "settings.loyalty", "AppSetting", "loyalty", value);
+    revalidatePath("/admin/kupon");
+    return { ok: "Program loyalti disimpan" };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+function parseRule(f: FormData): { type: "PERCENT" | "FLAT"; value: number } | null {
+  const type = str(f, "commissionType");
+  if (!type) return null;
+  const value = num(f, "commissionValue");
+  if (type !== "PERCENT" && type !== "FLAT") throw new Error("Jenis komisi tidak valid");
+  if (value === null || value < 0 || (type === "PERCENT" && value > 100)) throw new Error(type === "PERCENT" ? "Komisi persen harus 0–100" : "Isi nominal komisi per sesi");
+  return { type, value };
+}
+
+export async function saveFinanceDefaults(_: FormState, f: FormData): Promise<FormState> {
+  try {
+    const u = await requirePerm("payments.manage");
+    const rule = parseRule(f);
+    if (!rule) return { error: "Pilih jenis komisi" };
+    const { saveSetting } = await import("@/lib/settings");
+    await saveSetting("finance", { commissionType: rule.type, commissionValue: rule.value });
+    await audit(u.id, "settings.finance", "AppSetting", "finance", rule);
+    revalidatePath("/admin/keuangan");
+    return { ok: "Komisi default disimpan. Sesi yang sudah dicairkan tidak berubah." };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+export async function saveUserCommission(_: FormState, f: FormData): Promise<FormState> {
+  try {
+    const u = await requirePerm("payments.manage");
+    const userId = str(f, "userId");
+    const rule = parseRule(f);
+    await db.user.update({ where: { id: userId }, data: { commissionType: rule?.type ?? null, commissionValue: rule?.value ?? null } });
+    await audit(u.id, "user.commission", "User", userId, rule);
+    revalidatePath("/admin/keuangan");
+    return { ok: rule ? "Komisi fotografer disimpan" : "Komisi kembali ke default" };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+export async function decidePayout(_: FormState, f: FormData): Promise<FormState> {
+  try {
+    const u = await requirePerm("payments.manage");
+    const p = await db.payout.findUnique({ where: { id: str(f, "payoutId") } });
+    if (!p || p.status !== "REQUESTED") return { error: "Pengajuan tidak ditemukan atau sudah diproses" };
+    if (str(f, "decision") === "reject") {
+      const note = str(f, "note");
+      if (!note) return { error: "Tulis alasan penolakan" };
+      // Item dihapus supaya sesi bisa diajukan lagi.
+      await db.$transaction([
+        db.payoutItem.deleteMany({ where: { payoutId: p.id } }),
+        db.payout.update({ where: { id: p.id }, data: { status: "REJECTED", note, decidedAt: new Date(), decidedById: u.id } }),
+      ]);
+      await audit(u.id, "payout.reject", "Payout", p.id, { note });
+    } else {
+      const reference = str(f, "reference");
+      if (!reference) return { error: "Isi no. referensi / bukti transfer" };
+      const done = await db.payout.updateMany({ where: { id: p.id, status: "REQUESTED" }, data: { status: "PAID", reference, decidedAt: new Date(), decidedById: u.id } });
+      if (!done.count) return { error: "Pengajuan sudah diproses" };
+      await audit(u.id, "payout.paid", "Payout", p.id, { amount: p.amount, reference });
+    }
+    revalidatePath("/admin/keuangan");
+    return { ok: str(f, "decision") === "reject" ? "Pengajuan ditolak" : `Pencairan Rp${p.amount.toLocaleString("id-ID")} ditandai sudah ditransfer` };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+export async function payNow(_: FormState, f: FormData): Promise<FormState> {
+  try {
+    const u = await requirePerm("payments.manage");
+    const reference = str(f, "reference");
+    if (!reference) return { error: "Isi no. referensi transfer" };
+    const { createPayout } = await import("@/lib/earnings");
+    const p = await createPayout(str(f, "userId"), { paidBy: u.id, reference });
+    await audit(u.id, "payout.pay_now", "Payout", p.id, { amount: p.amount, reference });
+    revalidatePath("/admin/keuangan");
+    return { ok: `Komisi Rp${p.amount.toLocaleString("id-ID")} dicatat sudah dibayar` };
   } catch (e) {
     return fail(e);
   }

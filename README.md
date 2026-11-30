@@ -30,6 +30,10 @@ Aplikasi booking dan galeri klien Fazt Photo. Ini **Tahap 1 (MVP)** dari bluepri
 | Portal fotografer+ | Menu **Booking** (tab mendatang/perlu upload/terbit, filter kota, cari), **file mentah** (upload RAW/ZIP s/d 2 GB tanpa membebani memori, atau link Google Drive + catatan untuk editor), **Profil** (data pribadi, alat, style, karakter, rekening, foto) yang terlihat Owner di menu Tim |
 | Booking & Galeri | Tab per kota dengan jumlah booking, badge "Bukti bayar baru" / "Minta reschedule" |
 | Review klien | Setelah sesi, klien kirim review sebagai **kartu pos** (bintang + pesan) yang dilipat jadi pesawat kertas dan terbang ke globe, mendarat di GPS kota Fazt-nya. Bisa diedit. Muncul di halaman booking & tombol di galeri. Menu **Review klien**: rata-rata, distribusi bintang, rating per fotografer, pilih yang tampil di website (hanya jika klien izinkan), balas. Review ≤3★ yang belum dibalas masuk notifikasi. Testimoni tampil di landing & halaman kota (nama disingkat) |
+| Akun klien (tab) | Sesi · Galeri · Kupon · Ajak teman · Profil (tab tersimpan di URL, mis. `/akun?tab=kupon`) |
+| Loyalti | Kupon terima kasih setelah review (default 10%, 180 hari). **Ajak teman**: kode unik per klien + link `/?ref=KODE` (otomatis terisi di form booking); teman diskon di booking pertama, pengajak dapat kupon kredit setelah DP teman masuk. Semua angka diatur di menu **Kupon → Program loyalti** |
+| Keuangan | Menu **Keuangan**: uang masuk, refund, komisi, estimasi laba kotor, sisa tagihan, diskon, per kota & metode, ekspor CSV. Komisi fotografer (default % atau Rp/sesi, bisa per orang) dari nilai sesi tanpa pajak, dihitung saat galeri terbit. Fotografer: menu **Pendapatan** → ajukan pencairan ke rekening di profil; admin tandai sudah ditransfer (no. referensi) atau bayar langsung |
+| PWA | Bisa dipasang di layar utama (Android/iPhone): manifest, ikon, service worker, halaman offline, ajakan "Pasang" di akun klien & portal fotografer. Data pribadi tidak disimpan di cache |
 | Keamanan | Password min. 8 untuk semua akun, bcrypt, sesi JWT httpOnly terpisah untuk tim dan klien, izin per aksi & per kota, RLS di semua tabel, audit log |
 
 **Belum (tahap berikutnya):** penugasan otomatis yang adil (rotasi), auto-tone di server, payment gateway, notifikasi WA otomatis, toko cetak.
@@ -126,4 +130,5 @@ BASE_URL=http://localhost:3000 node e2e/flow.js      # alur utama di browser (Pl
 BASE_URL=http://localhost:3000 node e2e/features.js  # kupon, kalender, portfolio, hapus data, dll.
 BASE_URL=http://localhost:3000 node e2e/v3.js        # GPS kota, kalender, bukti bayar, reschedule, cancel, portal fotografer
 BASE_URL=http://localhost:3000 node e2e/review.js    # review kartu pos → globe, moderasi, testimoni
+BASE_URL=http://localhost:3000 node e2e/loyalty.js   # tab akun, kupon review, referral, keuangan & pencairan
 ```

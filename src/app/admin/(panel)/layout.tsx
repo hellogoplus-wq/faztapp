@@ -13,6 +13,7 @@ const NAV: (NavItem & { perm: Permission })[] = [
   { href: "/admin/bookings", label: "Booking & Galeri", icon: "bookings", group: "Operasional", perm: "bookings.view" },
   { href: "/fotografer", label: "Portal fotografer", icon: "camera", group: "Operasional", perm: "gallery.manage" },
   { href: "/admin/kalender", label: "Kalender", icon: "calendar", group: "Operasional", perm: "bookings.view" },
+  { href: "/admin/keuangan", label: "Keuangan", icon: "finance", group: "Operasional", perm: "reports.view" },
   { href: "/admin/review", label: "Review klien", icon: "review", group: "Operasional", perm: "bookings.view" },
   { href: "/admin/portfolio", label: "Portfolio", icon: "portfolio", group: "Operasional", perm: "portfolio.manage" },
   { href: "/admin/katalog", label: "Layanan & Paket", icon: "catalog", group: "Pengaturan", perm: "catalog.manage" },
@@ -50,6 +51,7 @@ export default async function PanelLayout({ children }: { children: React.ReactN
     }));
 
   const scope = cityScope(user, "bookings.view");
+  const payoutRequests = userCan(user, "payments.manage") ? await db.payout.findMany({ where: { status: "REQUESTED" }, include: { user: true } }) : [];
   const [proofs, reschedules, lowReviews] = userCan(user, "bookings.view")
     ? await Promise.all([
         db.paymentProof.findMany({ where: { status: "PENDING", booking: scope }, include: { booking: { include: { client: true } } }, orderBy: { createdAt: "asc" }, take: 20 }),
@@ -64,6 +66,12 @@ export default async function PanelLayout({ children }: { children: React.ReactN
       title: `Bukti bayar ${p.booking.client.name}`,
       description: `Rp${p.amount.toLocaleString("id-ID")} dari ${p.bankName}: cek mutasi lalu konfirmasi`,
       href: `/admin/bookings/${p.bookingId}`,
+    })),
+    ...payoutRequests.map((p) => ({
+      id: `po-${p.id}`,
+      title: `Pencairan ${p.user.name}`,
+      description: `Rp${p.amount.toLocaleString("id-ID")} menunggu ditransfer`,
+      href: "/admin/keuangan",
     })),
     ...lowReviews.map((r) => ({
       id: `rv-${r.id}`,

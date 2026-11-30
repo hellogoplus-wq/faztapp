@@ -16,11 +16,17 @@ import { AvatarUpload } from "./avatar";
 import { clientCoupons, ensureBirthdayCoupon } from "@/lib/coupons";
 import { rupiah } from "@/lib/pricing";
 import { GalleryFolders, type FolderData } from "./folders";
+import { AkunTabs, TabPanel } from "./tabs";
+import { InstallPrompt } from "@/components/site/pwa";
+import { CopyButton } from "./copy-button";
+import { getSetting } from "@/lib/settings";
+import { ensureReferralCode } from "@/lib/loyalty";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Akun saya", robots: { index: false } };
 
-export default async function ClientHome() {
+export default async function ClientHome({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
+  const { tab } = await searchParams;
   const me = await requireClient();
   await ensureBirthdayCoupon(me.id);
   const [profile, coupons] = await Promise.all([db.client.findUniqueOrThrow({ where: { id: me.id } }), clientCoupons(me.id)]);
@@ -35,6 +41,13 @@ export default async function ClientHome() {
       gallery: { include: { photos: { orderBy: [{ sort: "asc" }, { createdAt: "asc" }], take: 4 }, _count: { select: { photos: true } } } },
     },
   });
+  const loyalty = await getSetting("loyalty");
+  const refCode = loyalty.referralEnabled ? await ensureReferralCode(me.id) : null;
+  const referrals = refCode
+    ? await db.referral.findMany({ where: { referrerId: me.id }, orderBy: { createdAt: "desc" }, include: { referred: { select: { name: true } } } })
+    : [];
+  const appUrl = process.env.APP_URL ?? "";
+  const shareText = `Aku foto di Fazt Photo, hasilnya cepat & bagus! Pakai kode ${refCode} buat diskon ${loyalty.referralFriendPercent}% di booking pertama kamu: ${appUrl}/?ref=${refCode}`;
   const published = bookings.filter((b) => (b.status === "PUBLISHED" || b.status === "COMPLETED") && b.gallery);
   const upcoming = bookings.filter((b) => !published.includes(b)).reverse();
 
@@ -53,10 +66,12 @@ export default async function ClientHome() {
     };
   });
 
+  const valid = ["sesi", "galeri", "kupon", "teman", "profil"];
+  const initialTab = tab && valid.includes(tab) ? tab : upcoming.length ? "sesi" : folders.length ? "galeri" : "sesi";
   return (
     <div className="bg-background">
       <SiteHeader />
-      <main className="mx-auto max-w-6xl space-y-16 px-4 py-12">
+      <main className="mx-auto max-w-6xl space-y-8 px-4 py-12">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div className="flex items-center gap-4">
             {profile.avatarKey && <img src="/api/akun/avatar" alt="" className="size-16 rounded-full object-cover" />}
@@ -72,9 +87,23 @@ export default async function ClientHome() {
           </form>
         </div>
 
-        {upcoming.length > 0 && (
+        <AkunTabs
+          initial={initialTab}
+          tabs={[
+            { value: "sesi", label: "Sesi", count: upcoming.length },
+            { value: "galeri", label: "Galeri", count: folders.length },
+            { value: "kupon", label: "Kupon", count: coupons.filter((c) => !c.used).length },
+            ...(refCode ? [{ value: "teman", label: "Ajak teman" }] : []),
+            { value: "profil", label: "Profil" },
+          ]}
+        >
+        <TabPanel value="sesi">
+        {upcoming.length === 0 ? (
+          <div className="rounded-2xl border border-dashed p-10 text-center text-sm text-muted-foreground">
+            Belum ada sesi mendatang. <Link href="/#kota" className="font-medium text-primary hover:underline">Booking sesi baru</Link>
+          </div>
+        ) : (
           <section className="space-y-4">
-            <h2 className="text-3xl">Sesi kamu</h2>
             <div className="grid gap-3 md:grid-cols-2">
               {upcoming.map((b) => (
                 <Link
@@ -104,11 +133,12 @@ export default async function ClientHome() {
             </div>
           </section>
         )}
+        </TabPanel>
 
+        <TabPanel value="galeri">
         <section className="space-y-6">
           <div>
-            <h2 className="text-3xl">Galeri kamu</h2>
-            <p className="mt-1 text-sm text-muted-foreground">Setiap sesi tersimpan di folder sendiri. Klik folder untuk mengintip, buka galeri untuk download.</p>
+            <p className="text-sm text-muted-foreground">Setiap sesi tersimpan di folder sendiri. Klik folder untuk mengintip, buka galeri untuk download.</p>
           </div>
           {folders.length ? (
             <GalleryFolders folders={folders} />
@@ -118,12 +148,13 @@ export default async function ClientHome() {
             </div>
           )}
         </section>
+        </TabPanel>
 
+        <TabPanel value="kupon">
         <section className="space-y-4">
-          <h2 className="text-3xl">Kupon kamu</h2>
           {coupons.length === 0 ? (
             <p className="rounded-2xl border border-dashed p-6 text-sm text-muted-foreground">
-              Belum ada kupon. Isi tanggal lahir di profil, nanti kamu otomatis dapat kupon ulang tahun 🎂
+              Belum ada kupon. Isi tanggal lahir di profil untuk kupon ulang tahun 🎂, kirim review setelah sesi, atau ajak teman untuk dapat kredit.
             </p>
           ) : (
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3" data-testid="my-coupons">
@@ -140,7 +171,52 @@ export default async function ClientHome() {
             </div>
           )}
         </section>
+        </TabPanel>
 
+        {refCode && (
+          <TabPanel value="teman">
+            <section className="grid gap-6 lg:grid-cols-[1.2fr_1fr]" data-testid="referral">
+              <div className="rounded-3xl bg-brand p-6 text-white md:p-8">
+                <p className="text-sm font-semibold tracking-widest text-white/60 uppercase">Ajak teman</p>
+                <h2 className="mt-2 text-3xl md:text-4xl">Teman hemat {loyalty.referralFriendPercent}%, kamu dapat {rupiah(loyalty.referralRewardAmount)}</h2>
+                <p className="mt-2 text-sm text-white/75">
+                  Teman pakai kode kamu di booking pertamanya. Begitu DP teman masuk, kamu otomatis dapat kupon kredit {rupiah(loyalty.referralRewardAmount)} untuk sesi berikutnya.
+                </p>
+                <div className="mt-6 flex flex-wrap items-center gap-3">
+                  <span className="rounded-xl bg-white px-4 py-2.5 font-mono text-2xl font-bold tracking-widest text-brand" data-testid="referral-code">{refCode}</span>
+                  <CopyButton text={refCode} />
+                  <a
+                    href={`https://wa.me/?text=${encodeURIComponent(shareText)}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex h-11 items-center gap-2 rounded-full bg-white/15 px-5 text-sm font-semibold hover:bg-white/25"
+                  >
+                    Bagikan ke WhatsApp
+                  </a>
+                </div>
+              </div>
+              <div className="rounded-3xl border p-6">
+                <p className="font-semibold">Teman yang sudah booking</p>
+                {referrals.length === 0 ? (
+                  <p className="mt-2 text-sm text-muted-foreground">Belum ada. Bagikan kode kamu ke teman wisuda, keluarga, atau pasangan 💙</p>
+                ) : (
+                  <ul className="mt-3 divide-y text-sm">
+                    {referrals.map((r) => (
+                      <li key={r.id} className="flex items-center justify-between gap-3 py-2">
+                        <span>{r.referred.name.split(" ")[0]}</span>
+                        <span className={r.status === "REWARDED" ? "font-medium text-emerald-600" : "text-muted-foreground"}>
+                          {r.status === "REWARDED" ? `+${rupiah(loyalty.referralRewardAmount)} kredit` : r.status === "VOID" ? "Batal" : "Menunggu DP"}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            </section>
+          </TabPanel>
+        )}
+
+        <TabPanel value="profil">
         <section className="grid gap-8 lg:grid-cols-2">
           <div className="space-y-4">
             <h2 className="text-3xl">Profil</h2>
@@ -178,8 +254,11 @@ export default async function ClientHome() {
             </ActionForm>
           </div>
         </section>
+        </TabPanel>
+        </AkunTabs>
       </main>
       <SiteFooter />
+      <InstallPrompt label="Pasang Fazt di HP kamu" hint="Galeri, QR check-in, dan kupon langsung dari layar utama." />
     </div>
   );
 }

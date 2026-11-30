@@ -130,6 +130,11 @@ model User {
   rawFiles            RawFile[]
   proofReviews        PaymentProof[]
   rescheduleDecisions RescheduleRequest[]
+  // Komisi fotografer: kosong = pakai default di Pengaturan keuangan.
+  commissionType      String? // PERCENT | FLAT
+  commissionValue     Int? // persen (0–100) atau Rupiah per sesi
+  payouts             Payout[]            @relation("PayoutUser")
+  payoutsDecided      Payout[]            @relation("PayoutDecider")
 }
 
 // Role = kumpulan izin. Bisa ditambah dari panel tanpa ubah kode.
@@ -158,18 +163,21 @@ model UserRole {
 // ───────────── Booking ─────────────
 
 model Client {
-  id           String             @id @default(cuid())
-  name         String
-  phone        String
-  email        String?            @unique // akun klien: login dengan email + password
-  passwordHash String?
-  lastLoginAt  DateTime?
-  birthDate    DateTime?          @db.Date
-  avatarKey    String?
-  coupons      Coupon[]
-  redemptions  CouponRedemption[]
-  createdAt    DateTime           @default(now())
-  bookings     Booking[]
+  id            String             @id @default(cuid())
+  name          String
+  phone         String
+  email         String?            @unique // akun klien: login dengan email + password
+  passwordHash  String?
+  lastLoginAt   DateTime?
+  birthDate     DateTime?          @db.Date
+  avatarKey     String?
+  referralCode  String?            @unique // kode "ajak teman" milik klien
+  referralsMade Referral[]         @relation("Referrer")
+  referredBy    Referral[]         @relation("Referred")
+  coupons       Coupon[]
+  redemptions   CouponRedemption[]
+  createdAt     DateTime           @default(now())
+  bookings      Booking[]
 }
 
 enum BookingStatus {
@@ -219,6 +227,7 @@ model Booking {
   cancelledBy     String? // CLIENT | STAFF
   rescheduleCount Int           @default(0) // jatah reschedule klien: 1x
   // File mentah dari fotografer: link (Google Drive, dll.) dan/atau file yang diupload.
+  referralCode    String? // kode teman yang dipakai saat booking
   rawLink         String?
   rawNote         String?       @db.Text
   createdAt       DateTime      @default(now())
@@ -241,6 +250,8 @@ model Booking {
   reschedules      RescheduleRequest[]
   rawFiles         RawFile[]
   review           Review?
+  referral         Referral?
+  payoutItem       PayoutItem?
 
   @@index([cityId, startAt])
   @@index([photographerId, startAt])
@@ -533,4 +544,62 @@ model Review {
   @@index([published, createdAt])
   @@index([cityId])
   @@index([photographerId])
+}
+
+// Pengaturan aplikasi yang bisa diubah Owner (program loyalti, komisi default, dll.).
+model AppSetting {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @updatedAt
+}
+
+// Referral "ajak teman": teman dapat diskon di booking pertama, pemilik kode dapat kupon kredit
+// setelah booking teman terkonfirmasi (DP masuk).
+model Referral {
+  id             String    @id @default(cuid())
+  referrerId     String
+  referredId     String
+  bookingId      String    @unique
+  discount       Int
+  status         String    @default("PENDING") // PENDING | REWARDED | VOID
+  rewardCouponId String?
+  createdAt      DateTime  @default(now())
+  rewardedAt     DateTime?
+  referrer       Client    @relation("Referrer", fields: [referrerId], references: [id], onDelete: Cascade)
+  referred       Client    @relation("Referred", fields: [referredId], references: [id], onDelete: Cascade)
+  booking        Booking   @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+
+  @@index([referrerId])
+}
+
+// Pencairan komisi fotografer. Item dibekukan per booking (1 booking hanya bisa dibayar sekali).
+model Payout {
+  id          String       @id @default(cuid())
+  userId      String
+  amount      Int
+  status      String       @default("REQUESTED") // REQUESTED | PAID | REJECTED
+  bankName    String?
+  bankAccount String?
+  bankHolder  String?
+  reference   String? // no. referensi transfer
+  note        String?
+  requestedAt DateTime     @default(now())
+  decidedAt   DateTime?
+  decidedById String?
+  user        User         @relation("PayoutUser", fields: [userId], references: [id], onDelete: Cascade)
+  decidedBy   User?        @relation("PayoutDecider", fields: [decidedById], references: [id])
+  items       PayoutItem[]
+
+  @@index([userId, status])
+}
+
+model PayoutItem {
+  id        String  @id @default(cuid())
+  payoutId  String
+  bookingId String  @unique
+  base      Int // nilai sesi tanpa pajak
+  amount    Int // komisi
+  rule      String // mis. "40%" atau "Rp150.000/sesi"
+  payout    Payout  @relation(fields: [payoutId], references: [id], onDelete: Cascade)
+  booking   Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
 }

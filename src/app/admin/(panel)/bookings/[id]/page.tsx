@@ -266,7 +266,7 @@ export default async function BookingDetail({ params }: { params: Promise<{ id: 
               <div key={i.id} className="flex justify-between gap-3 py-2"><dt>{i.name}</dt><dd className="tabular-nums">{rupiah(i.amount)}</dd></div>
             ))}
             {b.discountAmount > 0 && (
-              <div className="flex justify-between gap-3 py-2 text-emerald-700 dark:text-emerald-400"><dt>Diskon{b.coupon ? ` (${b.coupon.code})` : ""}</dt><dd className="tabular-nums">−{rupiah(b.discountAmount)}</dd></div>
+              <div className="flex justify-between gap-3 py-2 text-emerald-700 dark:text-emerald-400"><dt>Diskon{b.coupon ? ` (${b.coupon.code})` : b.referralCode ? ` (kode teman ${b.referralCode})` : ""}</dt><dd className="tabular-nums">−{rupiah(b.discountAmount)}</dd></div>
             )}
             {b.taxName && (
               <div className="flex justify-between gap-3 py-2"><dt>{b.taxName} {percentFromBp(b.taxRateBp)} {b.taxInclusive ? "(termasuk)" : ""}</dt><dd className="tabular-nums">{rupiah(b.taxAmount)}</dd></div>

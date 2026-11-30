@@ -9,7 +9,8 @@ import { db } from "@/lib/db";
 import { requirePagePerm } from "@/lib/auth";
 import { BIRTHDAY_PERCENT } from "@/lib/coupon";
 import { rupiah } from "@/lib/pricing";
-import { deleteCoupon, saveCoupon } from "../../actions";
+import { deleteCoupon, saveCoupon, saveLoyalty } from "../../actions";
+import { getSetting } from "@/lib/settings";
 
 type C = Awaited<ReturnType<typeof load>>["coupons"][number];
 const ymd = (d: Date | null) => (d ? new Date(d.getTime() + 8 * 3_600_000).toISOString().slice(0, 10) : "");
@@ -31,6 +32,16 @@ async function load() {
 export default async function CouponsPage() {
   await requirePagePerm("coupons.manage");
   const { coupons, cities, birthday, usedBirthday } = await load();
+  const [loyalty, kinds, referrals] = await Promise.all([
+    getSetting("loyalty"),
+    db.coupon.groupBy({ by: ["kind"], where: { kind: { in: ["REVIEW", "REFERRAL"] } }, _count: { _all: true } }),
+    db.referral.groupBy({ by: ["status"], _count: { _all: true } }),
+  ]);
+  const used = Object.fromEntries(
+    await Promise.all(["REVIEW", "REFERRAL"].map(async (k) => [k, await db.couponRedemption.count({ where: { coupon: { kind: k } } })])),
+  );
+  const made = (k: string) => kinds.find((x) => x.kind === k)?._count._all ?? 0;
+  const refs = (s: string) => referrals.find((x) => x.status === s)?._count._all ?? 0;
 
   const Form = ({ c }: { c?: C }) => (
     <ActionForm action={saveCoupon} submitLabel={c ? "Simpan kupon" : "Buat kupon"} submitSize="default" submitVariant={c ? "outline" : "default"}>
@@ -66,6 +77,31 @@ export default async function CouponsPage() {
 
   return (
     <AdminPage title="Kupon" description="Potongan dihitung sebelum pajak. Klien memasukkan kode di form booking.">
+      <Panel title="Program loyalti (otomatis)" description="Kupon terima kasih setelah review & program ajak teman." data-testid="loyalty-settings">
+        <ActionForm action={saveLoyalty} submitLabel="Simpan program loyalti" submitSize="default" submitVariant="outline">
+          <div className="grid gap-5 lg:grid-cols-2">
+            <div className="space-y-3 rounded-xl border p-4">
+              <Check label="Kupon terima kasih setelah review" name="reviewCouponEnabled" defaultChecked={loyalty.reviewCouponEnabled} />
+              <div className="grid grid-cols-2 gap-3">
+                <F label="Diskon (%)" name="reviewCouponPercent" type="number" min={1} max={100} defaultValue={loyalty.reviewCouponPercent} />
+                <F label="Berlaku (hari)" name="reviewCouponDays" type="number" min={1} defaultValue={loyalty.reviewCouponDays} />
+              </div>
+              <p className="text-xs text-muted-foreground">Sekali per booking, untuk sesi berikutnya. Dibuat: {made("REVIEW")} · dipakai: {used.REVIEW}.</p>
+            </div>
+            <div className="space-y-3 rounded-xl border p-4">
+              <Check label="Program ajak teman (referral)" name="referralEnabled" defaultChecked={loyalty.referralEnabled} />
+              <div className="grid grid-cols-3 gap-3">
+                <F label="Diskon teman (%)" name="referralFriendPercent" type="number" min={1} max={100} defaultValue={loyalty.referralFriendPercent} />
+                <F label="Kredit pengajak (Rp)" name="referralRewardAmount" inputMode="numeric" defaultValue={loyalty.referralRewardAmount} />
+                <F label="Kredit berlaku (hari)" name="referralRewardDays" type="number" min={1} defaultValue={loyalty.referralRewardDays} />
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Teman: diskon di booking pertama. Pengajak: kupon kredit setelah DP teman masuk. Referral: {refs("PENDING")} menunggu DP · {refs("REWARDED")} berhasil · {refs("VOID")} batal · kredit dipakai {used.REFERRAL}.
+              </p>
+            </div>
+          </div>
+        </ActionForm>
+      </Panel>
       <Panel title="Kupon ulang tahun (otomatis)">
         <p className="text-sm text-muted-foreground">
           Klien yang mengisi tanggal lahir di akunnya otomatis mendapat kupon {BIRTHDAY_PERCENT}% pribadi, berlaku 7 hari sebelum

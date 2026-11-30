@@ -57,3 +57,19 @@ export async function saveMyProfile(_: import("@/lib/form").FormState, f: FormDa
     return { error: e instanceof Error ? e.message : "Terjadi kesalahan" };
   }
 }
+
+/** Fotografer mengajukan pencairan semua komisi yang belum dibayar. */
+export async function requestPayout(_: import("@/lib/form").FormState): Promise<import("@/lib/form").FormState> {
+  try {
+    const me = await requireUser();
+    const u = await db.user.findUniqueOrThrow({ where: { id: me.id } });
+    if (!u.bankName || !u.bankAccount || !u.bankHolder) return { error: "Lengkapi rekening pencairan di menu Profil dulu" };
+    const { createPayout } = await import("@/lib/earnings");
+    const p = await createPayout(me.id);
+    await audit(me.id, "payout.request", "Payout", p.id, { amount: p.amount });
+    revalidatePath("/fotografer/pendapatan");
+    return { ok: `Pengajuan Rp${p.amount.toLocaleString("id-ID")} terkirim. Tim finance akan transfer ke rekening kamu.` };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "Terjadi kesalahan" };
+  }
+}

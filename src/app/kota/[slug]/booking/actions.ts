@@ -9,6 +9,7 @@ import { bookingCode, galleryToken, localToUtc } from "@/lib/util";
 import { currentClient, hashClientPassword, normEmail, startClientSession } from "@/lib/client-auth";
 import { PASSWORD_MIN } from "@/lib/permissions";
 import { evaluateCoupon } from "@/lib/coupons";
+import { evaluateCode } from "@/lib/loyalty";
 
 /** Dilempar di dalam transaksi supaya semua perubahan (termasuk akun baru) dibatalkan. */
 class BookingAbort extends Error {}
@@ -90,10 +91,12 @@ export async function createBooking(_prev: BookingFormState, form: FormData): Pr
   const gross = items.reduce((s, i) => s + i.unitPrice, 0);
   const couponCode = String(form.get("coupon") ?? "").trim();
   let discount = 0;
+  let referral: { referrerId: string; code: string } | null = null;
   if (couponCode) {
-    const c = await evaluateCoupon(couponCode, { cityId: city.id, clientId: me?.id ?? null, subtotal: gross });
+    const c = await evaluateCode(couponCode, { cityId: city.id, clientId: me?.id ?? null, subtotal: gross });
     if (!c.ok) return { error: `Kupon: ${c.reason}` };
     discount = c.discount;
+    if (c.kind === "referral") referral = { referrerId: c.referrerId, code: c.code };
   }
   const q = quote(
     items.map((i) => i.unitPrice),
@@ -128,7 +131,11 @@ export async function createBooking(_prev: BookingFormState, form: FormData): Pr
 
     // Cek ulang kupon di dalam transaksi (kuota bisa habis oleh booking lain bersamaan).
     let couponId: string | null = null;
-    if (couponCode) {
+    if (referral) {
+      // Kode teman: hanya untuk booking pertama & bukan kode milik sendiri (dicek ulang di transaksi).
+      if (client.id === referral.referrerId) throw new BookingAbort("Tidak bisa memakai kode ajak teman milik sendiri");
+      if ((await tx.booking.count({ where: { clientId: client.id, status: { not: "CANCELLED" } } })) > 0) throw new BookingAbort("Kode teman khusus untuk booking pertama");
+    } else if (couponCode) {
       const pre = await tx.coupon.findUnique({ where: { code: couponCode.toUpperCase().replace(/\s+/g, "") } });
       if (pre) await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${pre.id}))`;
       const c = await evaluateCoupon(couponCode, { cityId: city.id, clientId: client.id, subtotal: gross }, tx);
@@ -154,12 +161,16 @@ export async function createBooking(_prev: BookingFormState, form: FormData): Pr
         taxAmount: q.taxAmount,
         discountAmount: q.discountAmount,
         couponId,
+        referralCode: referral?.code ?? null,
         total: q.total,
         depositAmount: q.depositAmount,
         items: { create: items.map((i) => ({ ...i, qty: 1, amount: i.unitPrice })) },
         gallery: { create: { token: galleryToken() } },
       },
     });
+    if (referral) {
+      await tx.referral.create({ data: { referrerId: referral.referrerId, referredId: client.id, bookingId: booking.id, discount: q.discountAmount } });
+    }
     if (couponId) {
       await tx.couponRedemption.create({
         data: { couponId, bookingId: booking.id, clientId: client.id, amount: q.discountAmount },
@@ -192,6 +203,6 @@ export async function previewCoupon(input: { citySlug: string; packageId: string
   });
   const subtotal = prices.reduce((s, p) => s + p.amount, 0);
   const me = await currentClient();
-  const r = await evaluateCoupon(input.code, { cityId: city.id, clientId: me?.id ?? null, subtotal });
-  return r.ok ? { ok: true, code: r.coupon.code, discount: r.discount, name: r.coupon.name } : r;
+  const r = await evaluateCode(input.code, { cityId: city.id, clientId: me?.id ?? null, subtotal });
+  return r.ok ? { ok: true, code: r.kind === "coupon" ? r.coupon.code : r.code, discount: r.discount, name: r.label } : r;
 }
