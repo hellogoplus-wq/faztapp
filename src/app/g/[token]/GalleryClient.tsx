@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { toast } from "sonner";
 import { ChevronLeft, ChevronRight, Download, Heart, MessageCircle, Check, Share2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -33,7 +34,6 @@ export function GalleryClient({
   const [photos, setPhotos] = useState(initial);
   const [filter, setFilter] = useState<Filter>("all");
   const [openId, setOpenId] = useState<string | null>(initial.some((p) => p.id === initialOpen) ? initialOpen : null);
-  const [msg, setMsg] = useState<string | null>(null);
   const base = `/api/g/${token}`;
 
   const shown = useMemo(
@@ -45,10 +45,7 @@ export function GalleryClient({
   const idx = shown.findIndex((p) => p.id === openId);
   const open = idx >= 0 ? shown[idx] : null;
 
-  const flash = (m: string) => {
-    setMsg(m);
-    setTimeout(() => setMsg(null), 3000);
-  };
+  const flash = (m: string) => toast(m);
 
   async function toggle(p: Photo, field: "loved" | "selected") {
     const next = !p[field];
@@ -146,7 +143,6 @@ export function GalleryClient({
       </div>
 
       <div className="mx-auto max-w-6xl px-4">
-        {msg && <p className="mt-4 rounded-lg bg-primary/10 px-3 py-2 text-sm text-primary">{msg}</p>}
         {shown.length === 0 ? (
           <p className="py-16 text-center text-muted-foreground">
             {photos.length === 0 ? "Foto sedang diproses. Cek lagi sebentar ya." : "Belum ada foto di sini."}

@@ -4,7 +4,8 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db } from "@/lib/db";
-import { currentUser, homeFor, hashPassword, login, logout, requirePerm, requireUser } from "@/lib/auth";
+import { currentUser, homeFor, hashPassword, login, logout, requirePerm, requireUser, userCan } from "@/lib/auth";
+import { localToUtc } from "@/lib/util";
 import { ALL_PERMISSIONS, PASSWORD_MIN } from "@/lib/permissions";
 import { checkIn, finishSession } from "@/lib/session";
 import { storage } from "@/lib/storage";
@@ -53,6 +54,11 @@ export async function addPayment(_: FormState, f: FormData): Promise<FormState> 
     if (!raw || raw <= 0) return { error: "Isi nominal" };
     const amount = kind === "REFUND" ? -raw : raw;
     const method = str(f, "method") || "transfer";
+    if (kind === "REFUND" && raw > b.paidAmount) return { error: `Refund melebihi uang yang sudah masuk (Rp${b.paidAmount.toLocaleString("id-ID")})` };
+    if (kind !== "REFUND" && b.paidAmount + raw > b.total) {
+      const sisa = Math.max(0, b.total - b.paidAmount);
+      return { error: sisa ? `Melebihi sisa tagihan. Sisa: Rp${sisa.toLocaleString("id-ID")}` : "Booking ini sudah lunas" };
+    }
 
     await db.$transaction(async (tx) => {
       await tx.payment.create({
@@ -421,6 +427,8 @@ export async function assignPhotographer(_: FormState, f: FormData): Promise<For
         where: { id: photographerId, active: true, roles: { some: { role: { permissions: { has: "gallery.manage" } } } } },
       });
       if (!p) return { error: "Fotografer tidak valid" };
+      const busy = await db.timeBlock.findFirst({ where: { userId: photographerId, startAt: { lt: b.endAt }, endAt: { gt: b.startAt } } });
+      if (busy) return { error: `${p.name} menandai jam itu tidak tersedia (${busy.reason ?? "blok jadwal"}).` };
     }
     await db.booking.update({ where: { id: b.id }, data: { photographerId } });
     await audit(u.id, "booking.assign", "Booking", b.id, { photographerId });
@@ -456,6 +464,258 @@ export async function changePassword(_: FormState, f: FormData): Promise<FormSta
     await db.user.update({ where: { id: me.id }, data: { passwordHash: await hashPassword(next) } });
     await audit(me.id, "user.password_change", "User", me.id);
     return { ok: "Password diganti" };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+// ───────── Kupon ─────────
+
+export async function saveCoupon(_: FormState, f: FormData): Promise<FormState> {
+  try {
+    const u = await requirePerm("coupons.manage");
+    const { normCode } = await import("@/lib/coupon");
+    const id = str(f, "id");
+    const code = normCode(str(f, "code"));
+    const name = str(f, "name");
+    const type = str(f, "type") === "AMOUNT" ? "AMOUNT" : "PERCENT";
+    const value = num(f, "value");
+    if (!/^[A-Z0-9_-]{3,30}$/.test(code)) return { error: "Kode 3–30 karakter: huruf, angka, - atau _" };
+    if (!name) return { error: "Isi nama kupon" };
+    if (!value || value <= 0 || (type === "PERCENT" && value > 100)) return { error: type === "PERCENT" ? "Persen 1–100" : "Isi nominal potongan" };
+    const date = (k: string, end = false) => {
+      const v = str(f, k);
+      return v ? new Date(`${v}T${end ? "23:59:59" : "00:00:00"}+08:00`) : null;
+    };
+    const data = {
+      code,
+      name,
+      type: type as "PERCENT" | "AMOUNT",
+      value,
+      maxDiscount: num(f, "maxDiscount"),
+      minSubtotal: num(f, "minSubtotal"),
+      validFrom: date("validFrom"),
+      validUntil: date("validUntil", true),
+      usageLimit: num(f, "usageLimit"),
+      perClientLimit: num(f, "perClientLimit") ?? 1,
+      cityId: str(f, "cityId") || null,
+      active: f.get("active") === "on",
+    };
+    const dup = await db.coupon.findUnique({ where: { code } });
+    if (dup && dup.id !== id) return { error: "Kode kupon sudah dipakai" };
+    if (id) await db.coupon.update({ where: { id }, data });
+    else await db.coupon.create({ data });
+    await audit(u.id, id ? "coupon.update" : "coupon.create", "Coupon", id || undefined, data);
+    revalidatePath("/admin/kupon");
+    return { ok: `Kupon ${code} disimpan` };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+export async function deleteCoupon(id: string) {
+  const u = await requirePerm("coupons.manage");
+  const c = await db.coupon.findUnique({ where: { id }, include: { _count: { select: { redemptions: true } } } });
+  if (!c) return;
+  // Kupon yang sudah dipakai dinonaktifkan saja, supaya riwayat booking tetap utuh.
+  if (c._count.redemptions > 0) await db.coupon.update({ where: { id }, data: { active: false } });
+  else await db.coupon.delete({ where: { id } });
+  await audit(u.id, c._count.redemptions ? "coupon.deactivate" : "coupon.delete", "Coupon", id, { code: c.code });
+  revalidatePath("/admin/kupon");
+}
+
+/** Hapus pembayaran yang salah input (khusus izin payments.delete, bawaan hanya Owner). */
+export async function deletePayment(paymentId: string) {
+  const p = await db.payment.findUnique({ where: { id: paymentId }, include: { booking: true } });
+  if (!p) return;
+  const u = await requirePerm("payments.delete", p.booking.cityId);
+  await db.$transaction(async (tx) => {
+    await tx.payment.delete({ where: { id: p.id } });
+    const sum = await tx.payment.aggregate({ where: { bookingId: p.bookingId }, _sum: { amount: true } });
+    const paid = sum._sum.amount ?? 0;
+    const b = p.booking;
+    // DP batal tercatat dan sesi belum dimulai → kembali ke Menunggu DP.
+    const revert = b.status === "CONFIRMED" && !b.checkedInAt && paid < b.depositAmount;
+    await tx.booking.update({
+      where: { id: b.id },
+      data: { paidAmount: paid, ...(revert ? { status: "PENDING_DP", confirmedAt: null } : {}) },
+    });
+  });
+  await audit(u.id, "payment.delete", "Booking", p.bookingId, { kind: p.kind, amount: p.amount, method: p.method, paidAt: p.paidAt });
+  revalidatePath(`/admin/bookings/${p.bookingId}`);
+}
+
+export async function deleteCity(_: FormState, f: FormData): Promise<FormState> {
+  try {
+    const u = await requirePerm("cities.manage");
+    const id = str(f, "id");
+    const city = await db.city.findUnique({ where: { id }, include: { _count: { select: { bookings: true } } } });
+    if (!city) return { error: "Kota tidak ditemukan" };
+    if (city._count.bookings > 0) {
+      return { error: `${city.name} sudah punya ${city._count.bookings} booking, jadi tidak bisa dihapus (riwayat & laporan akan hilang). Nonaktifkan saja.` };
+    }
+    await db.$transaction([
+      db.userRole.deleteMany({ where: { cityId: id } }),
+      db.city.delete({ where: { id } }), // harga, hari libur, kupon kota ikut terhapus
+    ]);
+    await audit(u.id, "city.delete", "City", id, { name: city.name, slug: city.slug });
+    revalidatePath("/admin/kota");
+    revalidatePath("/");
+    return { ok: `Kota ${city.name} dihapus` };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+// ───────── Portfolio manual ─────────
+
+export async function deletePortfolioItem(id: string) {
+  const u = await requirePerm("portfolio.manage");
+  const item = await db.portfolioItem.findUnique({ where: { id } });
+  if (!item) return;
+  await db.portfolioItem.delete({ where: { id } });
+  await Promise.all([item.webKey, item.thumbKey].map((k) => storage().remove(k).catch(() => {})));
+  await audit(u.id, "portfolio.delete", "PortfolioItem", id);
+  revalidatePath("/admin/portfolio");
+  revalidatePath("/");
+}
+
+// ───────── Kalender: libur kota & jam tidak tersedia ─────────
+
+function blockRange(f: FormData, tz: string): { startAt: Date; endAt: Date } | string {
+  const date = str(f, "date");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return "Isi tanggal";
+  if (str(f, "allDay") === "1") {
+    const until = str(f, "untilDate") || date;
+    if (until < date) return "Tanggal akhir sebelum tanggal mulai";
+    const [y, m, d] = until.split("-").map(Number);
+    const next = new Date(Date.UTC(y, m - 1, d + 1)).toISOString().slice(0, 10);
+    return { startAt: localToUtc(date, "00:00", tz), endAt: localToUtc(next, "00:00", tz) };
+  }
+  const start = str(f, "start");
+  const end = str(f, "end");
+  if (!/^\d{2}:\d{2}$/.test(start) || !/^\d{2}:\d{2}$/.test(end)) return "Isi jam mulai dan selesai";
+  if (end <= start) return "Jam selesai harus setelah jam mulai";
+  return { startAt: localToUtc(date, start, tz), endAt: localToUtc(date, end, tz) };
+}
+
+/** Owner/admin: hari atau jam libur untuk satu kota. Booking baru di rentang ini ditolak. */
+export async function addCityBlock(_: FormState, f: FormData): Promise<FormState> {
+  try {
+    const cityId = str(f, "cityId");
+    const u = await requirePerm("schedule.manage", cityId);
+    const city = await db.city.findUniqueOrThrow({ where: { id: cityId } });
+    const r = blockRange(f, city.timezone);
+    if (typeof r === "string") return { error: r };
+    await db.timeBlock.create({ data: { cityId, ...r, reason: str(f, "reason") || "Libur", createdById: u.id } });
+    const clash = await db.booking.count({
+      where: { cityId, status: { notIn: ["CANCELLED"] }, startAt: { lt: r.endAt }, endAt: { gt: r.startAt } },
+    });
+    await audit(u.id, "schedule.offday_add", "City", cityId, r);
+    revalidatePath("/admin/kalender");
+    return { ok: clash ? `Libur disimpan. Perhatian: sudah ada ${clash} booking di rentang ini, hubungi kliennya.` : "Libur disimpan. Booking baru di rentang ini otomatis ditolak." };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+/** Fotografer: blok jam/hari tidak tersedia miliknya sendiri. */
+export async function addMyBlock(_: FormState, f: FormData): Promise<FormState> {
+  try {
+    const me = await requirePerm("gallery.manage");
+    const tz = str(f, "tz") || "Asia/Makassar";
+    const r = blockRange(f, tz);
+    if (typeof r === "string") return { error: r };
+    await db.timeBlock.create({ data: { userId: me.id, ...r, reason: str(f, "reason") || "Tidak tersedia", createdById: me.id } });
+    const clash = await db.booking.count({
+      where: { photographerId: me.id, status: { in: ["PENDING_DP", "CONFIRMED"] }, startAt: { lt: r.endAt }, endAt: { gt: r.startAt } },
+    });
+    revalidatePath("/fotografer/kalender");
+    return { ok: clash ? `Disimpan. Perhatian: kamu masih ditugaskan di ${clash} sesi pada rentang ini, kabari admin.` : "Disimpan. Kamu tidak akan ditugaskan di jam ini." };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+export async function deleteTimeBlock(id: string) {
+  const me = await requireUser();
+  const b = await db.timeBlock.findUnique({ where: { id } });
+  if (!b) return;
+  const allowed = b.userId === me.id || (b.cityId ? userCan(me, "schedule.manage", b.cityId) : userCan(me, "bookings.manage"));
+  if (!allowed) throw new Error("Tidak punya izin");
+  await db.timeBlock.delete({ where: { id } });
+  await audit(me.id, "schedule.block_delete", "TimeBlock", id);
+  revalidatePath("/admin/kalender");
+  revalidatePath("/fotografer/kalender");
+}
+
+// ───────── Hapus data (khusus izin records.delete, bawaan hanya Owner) ─────────
+
+async function removePhotoFiles(galleryId: string) {
+  const photos = await db.photo.findMany({ where: { galleryId }, select: { originalKey: true, webKey: true, thumbKey: true } });
+  await Promise.all(photos.flatMap((p) => [p.originalKey, p.webKey, p.thumbKey]).map((k) => storage().remove(k).catch(() => {})));
+  return photos.length;
+}
+
+/** Hapus semua foto galeri. Link galeri lama ikut mati (token diganti). */
+export async function deleteGallery(bookingId: string) {
+  const b = await db.booking.findUnique({ where: { id: bookingId }, include: { gallery: true } });
+  if (!b?.gallery) return;
+  const u = await requirePerm("records.delete", b.cityId);
+  const n = await removePhotoFiles(b.gallery.id);
+  const { galleryToken } = await import("@/lib/util");
+  await db.$transaction([
+    db.photo.deleteMany({ where: { galleryId: b.gallery.id } }),
+    db.gallery.update({ where: { id: b.gallery.id }, data: { token: galleryToken() } }),
+    // Galeri yang sudah terbit kembali ke tahap "sudah dipotret" agar bisa diupload ulang.
+    ...(b.status === "PUBLISHED" ? [db.booking.update({ where: { id: b.id }, data: { status: "SHOT", publishedAt: null } })] : []),
+  ]);
+  await audit(u.id, "gallery.delete", "Booking", b.id, { photos: n });
+  revalidatePath(`/admin/bookings/${b.id}`);
+}
+
+/** Hapus booking beserta pembayaran, galeri, dan fotonya. */
+export async function deleteBooking(bookingId: string) {
+  const b = await db.booking.findUnique({ where: { id: bookingId }, include: { gallery: true, client: true, payments: true } });
+  if (!b) return;
+  const u = await requirePerm("records.delete", b.cityId);
+  if (b.gallery) await removePhotoFiles(b.gallery.id);
+  await db.booking.delete({ where: { id: b.id } });
+  await audit(u.id, "booking.delete", "Booking", b.id, {
+    code: b.code,
+    client: b.client.name,
+    startAt: b.startAt,
+    total: b.total,
+    paid: b.paidAmount,
+    payments: b.payments.map((p) => ({ kind: p.kind, amount: p.amount, method: p.method })),
+  });
+  revalidatePath("/admin/bookings");
+  redirect("/admin/bookings");
+}
+
+/** Hapus akun tim. Riwayat (pembayaran, check-in, audit) tetap ada tanpa nama pengguna. */
+export async function deleteUser(_: FormState, f: FormData): Promise<FormState> {
+  try {
+    const u = await requirePerm("records.delete");
+    const id = str(f, "id");
+    if (id === u.id) return { error: "Tidak bisa menghapus akun sendiri" };
+    const target = await db.user.findUnique({ where: { id }, include: { roles: { include: { role: true } } } });
+    if (!target) return { error: "User tidak ditemukan" };
+    if (target.roles.some((r) => r.role.key === "owner" && r.cityId === null)) {
+      const owners = await db.userRole.count({ where: { role: { key: "owner" }, cityId: null, user: { active: true } } });
+      if (owners <= 1) return { error: "Tidak bisa menghapus Owner terakhir" };
+    }
+    await db.$transaction([
+      db.booking.updateMany({ where: { photographerId: id }, data: { photographerId: null } }),
+      db.booking.updateMany({ where: { checkedInById: id }, data: { checkedInById: null } }),
+      db.payment.updateMany({ where: { recordedById: id }, data: { recordedById: null } }),
+      db.timeBlock.updateMany({ where: { createdById: id }, data: { createdById: null } }),
+      db.auditLog.updateMany({ where: { userId: id }, data: { userId: null } }),
+      db.user.delete({ where: { id } }),
+    ]);
+    await audit(u.id, "user.delete", "User", id, { email: target.email, name: target.name });
+    revalidatePath("/admin/tim");
+    return { ok: `${target.name} dihapus` };
   } catch (e) {
     return fail(e);
   }

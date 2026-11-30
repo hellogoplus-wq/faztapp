@@ -4,6 +4,7 @@ import { SiteFooter } from "@/components/site/site-footer";
 import { db } from "@/lib/db";
 import { cityAddOns, cityCatalog } from "@/lib/catalog";
 import { currentClient } from "@/lib/client-auth";
+import { clientCoupons, ensureBirthdayCoupon } from "@/lib/coupons";
 import { BookingForm } from "./BookingForm";
 
 export const dynamic = "force-dynamic";
@@ -20,6 +21,8 @@ export default async function BookingPage({
   const city = await db.city.findUnique({ where: { slug } });
   if (!city || !city.active) notFound();
   const [services, addOns, me] = await Promise.all([cityCatalog(city.id), cityAddOns(city.id), currentClient()]);
+  if (me) await ensureBirthdayCoupon(me.id);
+  const coupons = me ? (await clientCoupons(me.id)).filter((c) => !c.used && (!c.cityId || c.cityId === city.id)) : [];
 
   return (
     <div className="bg-paper">
@@ -40,6 +43,7 @@ export default async function BookingPage({
             }))}
             addOns={addOns.map((a) => ({ id: a.id, name: a.name, price: a.price }))}
             defaultPackageId={paket}
+            myCoupons={coupons.map((c) => ({ code: c.code, name: c.name }))}
           />
         </div>
       </section>

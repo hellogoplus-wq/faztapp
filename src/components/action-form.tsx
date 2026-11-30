@@ -1,6 +1,7 @@
 "use client";
 
-import { startTransition, useActionState } from "react";
+import { useEffect, useState, useTransition } from "react";
+import { toast } from "sonner";
 import { CheckCircle2, AlertCircle, Loader2 } from "lucide-react";
 import type { VariantProps } from "class-variance-authority";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -62,22 +63,30 @@ export function ActionForm({
   confirmText?: string;
   footer?: React.ReactNode;
 }) {
-  const [state, formAction, pending] = useActionState(action, {});
+  const [pending, start] = useTransition();
+  // Tombol baru aktif setelah halaman siap (hydrated), supaya form tidak terkirim ala browser lama.
+  const [ready, setReady] = useState(false);
+  useEffect(() => setReady(true), []);
   return (
     <form
+      method="post"
       className={cn("flex flex-col gap-4", className)}
       // Kirim lewat onSubmit (bukan prop action) supaya isian form TIDAK dikosongkan saat ada error.
       onSubmit={(e) => {
         e.preventDefault();
         if (confirmText && !window.confirm(confirmText)) return;
         const data = new FormData(e.currentTarget);
-        startTransition(() => formAction(data));
+        start(async () => {
+          const r = await action({}, data);
+          // Popup dipicu langsung dari hasil aksi: tetap muncul walau elemen form hilang (mis. setelah dihapus).
+          if (r?.error) toast.error(r.error);
+          else if (r?.ok) toast.success(r.ok);
+        });
       }}
     >
-      <FormMessage state={state} />
       {children}
       <div className="flex flex-wrap items-center gap-3">
-        <Submit label={submitLabel} variant={submitVariant} size={submitSize} className={submitClassName} pending={pending} />
+        <Submit label={submitLabel} variant={submitVariant} size={submitSize} className={submitClassName} pending={pending || !ready} />
         {footer}
       </div>
     </form>

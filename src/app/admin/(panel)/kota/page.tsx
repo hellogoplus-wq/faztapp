@@ -8,7 +8,7 @@ import { AdminPage } from "@/components/admin/page";
 import { Check, F } from "@/components/admin/form-bits";
 import { db } from "@/lib/db";
 import { requirePagePerm } from "@/lib/auth";
-import { saveCity } from "../../actions";
+import { deleteCity, saveCity } from "../../actions";
 
 type City = Awaited<ReturnType<typeof db.city.findMany>>[number];
 
@@ -52,7 +52,19 @@ export default async function CitiesPage() {
               <span className="font-medium">{c.name} <span className="text-sm text-muted-foreground">/kota/{c.slug}</span></span>
               {!c.active && <Badge variant="outline">nonaktif</Badge>}
             </summary>
-            <div className="border-t p-5"><CityForm city={c} /></div>
+            <div className="space-y-5 border-t p-5">
+              <CityForm city={c} />
+              <ActionForm
+                action={deleteCity}
+                submitLabel={`Hapus ${c.name}`}
+                submitVariant="destructive"
+                submitSize="default"
+                confirmText={`Hapus kota ${c.name}? Harga, hari libur, dan kupon khusus kota ini ikut terhapus.`}
+                className="border-t pt-4"
+              >
+                <input type="hidden" name="id" value={c.id} />
+              </ActionForm>
+            </div>
           </details>
         ))}
         <details className="rounded-2xl border border-dashed">

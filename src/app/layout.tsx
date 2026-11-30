@@ -3,6 +3,7 @@ import "./globals.css";
 import { Montserrat } from "next/font/google";
 import { cn } from "@/lib/utils";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { Toaster } from "@/components/ui/sonner";
 
 const montserrat = Montserrat({ subsets: ["latin"], variable: "--font-sans", display: "swap" });
 
@@ -18,6 +19,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="id" suppressHydrationWarning className={cn("font-sans", montserrat.variable)}>
       <body className="min-h-svh antialiased">
         <TooltipProvider>{children}</TooltipProvider>
+        <Toaster richColors position="top-center" closeButton />
       </body>
     </html>
   );

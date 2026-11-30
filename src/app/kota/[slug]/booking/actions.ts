@@ -8,6 +8,10 @@ import { findConflict } from "@/lib/schedule";
 import { bookingCode, galleryToken, localToUtc } from "@/lib/util";
 import { currentClient, hashClientPassword, normEmail, startClientSession } from "@/lib/client-auth";
 import { PASSWORD_MIN } from "@/lib/permissions";
+import { evaluateCoupon } from "@/lib/coupons";
+
+/** Dilempar di dalam transaksi supaya semua perubahan (termasuk akun baru) dibatalkan. */
+class BookingAbort extends Error {}
 
 export type BookingFormState = { error?: string; needLogin?: boolean };
 
@@ -83,10 +87,19 @@ export async function createBooking(_prev: BookingFormState, form: FormData): Pr
     { kind: "PACKAGE", refId: pkg.id, name: `${pkg.service.name} · ${pkg.name}`, unitPrice: pkg.prices[0].amount },
     ...validAddOns.map((a) => ({ kind: "ADDON", refId: a.id, name: a.name, unitPrice: a.prices[0].amount })),
   ];
+  const gross = items.reduce((s, i) => s + i.unitPrice, 0);
+  const couponCode = String(form.get("coupon") ?? "").trim();
+  let discount = 0;
+  if (couponCode) {
+    const c = await evaluateCoupon(couponCode, { cityId: city.id, clientId: me?.id ?? null, subtotal: gross });
+    if (!c.ok) return { error: `Kupon: ${c.reason}` };
+    discount = c.discount;
+  }
   const q = quote(
     items.map((i) => i.unitPrice),
     { enabled: city.taxEnabled, name: city.taxName, rateBp: city.taxRateBp, inclusive: city.pricesIncludeTax },
     city.depositPercent,
+    discount,
   );
 
   const result = await db
@@ -102,12 +115,27 @@ export async function createBooking(_prev: BookingFormState, form: FormData): Pr
       },
       select: { id: true, startAt: true, endAt: true },
     });
+    // Hari libur dicek lebih dulu: pesannya lebih jelas daripada "jadwal penuh".
+    const offDay = await tx.timeBlock.findFirst({
+      where: { cityId: city.id, userId: null, startAt: { lt: endAt }, endAt: { gt: startAt } },
+    });
+    if (offDay) return "OFF_DAY" as const;
     if (findConflict({ startAt, endAt }, nearby, city.bufferMinutes)) return null;
 
     const client = me
       ? await tx.client.update({ where: { id: me.id }, data: { name: v.name, phone: v.phone } })
       : await tx.client.create({ data: { name: v.name, phone: v.phone, ...newAccount! } });
-    return tx.booking.create({
+
+    // Cek ulang kupon di dalam transaksi (kuota bisa habis oleh booking lain bersamaan).
+    let couponId: string | null = null;
+    if (couponCode) {
+      const pre = await tx.coupon.findUnique({ where: { code: couponCode.toUpperCase().replace(/\s+/g, "") } });
+      if (pre) await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${pre.id}))`;
+      const c = await evaluateCoupon(couponCode, { cityId: city.id, clientId: client.id, subtotal: gross }, tx);
+      if (!c.ok || c.discount !== q.discountAmount) throw new BookingAbort(c.ok ? "Nilai kupon berubah, coba lagi" : c.reason);
+      couponId = c.coupon.id;
+    }
+    const booking = await tx.booking.create({
       data: {
         code: bookingCode(),
         cityId: city.id,
@@ -124,20 +152,46 @@ export async function createBooking(_prev: BookingFormState, form: FormData): Pr
         taxRateBp: q.taxRateBp,
         taxInclusive: q.taxInclusive,
         taxAmount: q.taxAmount,
+        discountAmount: q.discountAmount,
+        couponId,
         total: q.total,
         depositAmount: q.depositAmount,
         items: { create: items.map((i) => ({ ...i, qty: 1, amount: i.unitPrice })) },
         gallery: { create: { token: galleryToken() } },
       },
     });
+    if (couponId) {
+      await tx.couponRedemption.create({
+        data: { couponId, bookingId: booking.id, clientId: client.id, amount: q.discountAmount },
+      });
+    }
+    return booking;
   })
     .catch((e: { code?: string }) => {
+      if (e instanceof BookingAbort) return { abort: e.message };
       if (e?.code === "P2002") return "EMAIL_TAKEN" as const; // email didaftarkan bersamaan
       throw e;
     });
 
+  if (result && typeof result === "object" && "abort" in result) return { error: `Kupon: ${result.abort}` };
+  if (result === "OFF_DAY") return { error: "Tanggal/jam itu Fazt sedang libur. Pilih waktu lain ya." };
   if (result === "EMAIL_TAKEN") return { error: "Email sudah terdaftar. Masuk dulu dengan akun itu.", needLogin: true };
   if (!result) return { error: "Jadwal itu sudah terisi. Coba jam lain atau hubungi kami via WhatsApp." };
   if (!me) await startClientSession(result.clientId);
   redirect(`/b/${result.code}`);
+}
+
+export type CouponPreview = { ok: true; code: string; discount: number; name: string } | { ok: false; reason: string };
+
+/** Pratinjau kupon di form booking (nilai akhir tetap dihitung ulang saat booking dikirim). */
+export async function previewCoupon(input: { citySlug: string; packageId: string; addOnIds: string[]; code: string }): Promise<CouponPreview> {
+  const city = await db.city.findUnique({ where: { slug: input.citySlug } });
+  if (!city) return { ok: false, reason: "Kota tidak ditemukan" };
+  const prices = await db.price.findMany({
+    where: { cityId: city.id, active: true, OR: [{ packageId: input.packageId }, { addOnId: { in: input.addOnIds } }] },
+  });
+  const subtotal = prices.reduce((s, p) => s + p.amount, 0);
+  const me = await currentClient();
+  const r = await evaluateCoupon(input.code, { cityId: city.id, clientId: me?.id ?? null, subtotal });
+  return r.ok ? { ok: true, code: r.coupon.code, discount: r.discount, name: r.coupon.name } : r;
 }

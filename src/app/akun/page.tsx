@@ -11,7 +11,10 @@ import { db } from "@/lib/db";
 import { requireClient } from "@/lib/client-auth";
 import { STATUS_LABEL } from "@/lib/status";
 import { fmtDateTime } from "@/lib/util";
-import { changeClientPassword, clientLogoutAction } from "./actions";
+import { changeClientPassword, clientLogoutAction, saveClientProfile } from "./actions";
+import { AvatarUpload } from "./avatar";
+import { clientCoupons, ensureBirthdayCoupon } from "@/lib/coupons";
+import { rupiah } from "@/lib/pricing";
 import { GalleryFolders, type FolderData } from "./folders";
 
 export const dynamic = "force-dynamic";
@@ -19,6 +22,10 @@ export const metadata = { title: "Akun saya", robots: { index: false } };
 
 export default async function ClientHome() {
   const me = await requireClient();
+  await ensureBirthdayCoupon(me.id);
+  const [profile, coupons] = await Promise.all([db.client.findUniqueOrThrow({ where: { id: me.id } }), clientCoupons(me.id)]);
+  const initials = me.name.replace(/\[.*?\]/g, "").trim().split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase();
+  const bday = profile.birthDate ? profile.birthDate.toISOString().slice(0, 10) : "";
   const bookings = await db.booking.findMany({
     where: { clientId: me.id, status: { not: "CANCELLED" } },
     orderBy: { startAt: "desc" },
@@ -51,9 +58,12 @@ export default async function ClientHome() {
       <SiteHeader />
       <main className="mx-auto max-w-6xl space-y-16 px-4 py-12">
         <div className="flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <p className="text-sm text-muted-foreground">Halo,</p>
-            <h1 className="text-5xl">{me.name}</h1>
+          <div className="flex items-center gap-4">
+            {profile.avatarKey && <img src="/api/akun/avatar" alt="" className="size-16 rounded-full object-cover" />}
+            <div>
+              <p className="text-sm text-muted-foreground">Halo,</p>
+              <h1 className="text-4xl md:text-5xl">{me.name}</h1>
+            </div>
           </div>
           <form action={clientLogoutAction}>
             <Button variant="outline" size="lg" className="rounded-full">
@@ -109,18 +119,64 @@ export default async function ClientHome() {
           )}
         </section>
 
-        <section className="max-w-md space-y-4">
-          <h2 className="text-2xl">Ganti password</h2>
-          <ActionForm action={changeClientPassword} submitLabel="Ganti password" submitVariant="outline">
-            <div className="space-y-1.5">
-              <Label htmlFor="current">Password lama</Label>
-              <Input id="current" name="current" type="password" autoComplete="current-password" required />
+        <section className="space-y-4">
+          <h2 className="text-3xl">Kupon kamu</h2>
+          {coupons.length === 0 ? (
+            <p className="rounded-2xl border border-dashed p-6 text-sm text-muted-foreground">
+              Belum ada kupon. Isi tanggal lahir di profil, nanti kamu otomatis dapat kupon ulang tahun 🎂
+            </p>
+          ) : (
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3" data-testid="my-coupons">
+              {coupons.map((c) => (
+                <div key={c.id} className={`relative overflow-hidden rounded-2xl border-2 border-dashed p-5 ${c.used ? "opacity-50" : "border-primary/40 bg-primary/[0.03]"}`}>
+                  <p className="text-3xl font-extrabold text-primary">{c.type === "PERCENT" ? `${c.value}%` : rupiah(c.value)}</p>
+                  <p className="mt-1 font-semibold">{c.name}</p>
+                  <p className="mt-3 font-mono text-sm tracking-wider">{c.code}</p>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    {c.used ? "Sudah dipakai" : c.validUntil ? `Berlaku sampai ${c.validUntil.toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" })}` : "Tanpa batas waktu"}
+                  </p>
+                </div>
+              ))}
             </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="next">Password baru (min. 8)</Label>
-              <Input id="next" name="next" type="password" autoComplete="new-password" minLength={8} required />
-            </div>
-          </ActionForm>
+          )}
+        </section>
+
+        <section className="grid gap-8 lg:grid-cols-2">
+          <div className="space-y-4">
+            <h2 className="text-3xl">Profil</h2>
+            <AvatarUpload hasAvatar={!!profile.avatarKey} initials={initials || "?"} />
+            <ActionForm action={saveClientProfile} submitLabel="Simpan profil" submitVariant="outline">
+              <div className="space-y-1.5">
+                <Label htmlFor="p-name">Nama</Label>
+                <Input id="p-name" name="name" defaultValue={profile.name} required />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="p-phone">No. WhatsApp</Label>
+                <Input id="p-phone" name="phone" type="tel" defaultValue={profile.phone} required />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="p-birth">Tanggal lahir</Label>
+                <Input id="p-birth" name="birthDate" type="date" defaultValue={bday} disabled={!!bday} />
+                <p className="text-xs text-muted-foreground">
+                  {bday ? "Tanggal lahir sudah tersimpan. Hubungi admin jika ada yang salah." : "Hanya bisa diisi sekali. Kamu dapat kupon 10% setiap ulang tahun."}
+                </p>
+              </div>
+              <p className="text-xs text-muted-foreground">Email: {profile.email}</p>
+            </ActionForm>
+          </div>
+          <div className="space-y-4">
+            <h2 className="text-3xl">Ganti password</h2>
+            <ActionForm action={changeClientPassword} submitLabel="Ganti password" submitVariant="outline">
+              <div className="space-y-1.5">
+                <Label htmlFor="current">Password lama</Label>
+                <Input id="current" name="current" type="password" autoComplete="current-password" required />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="next">Password baru (min. 8)</Label>
+                <Input id="next" name="next" type="password" autoComplete="new-password" minLength={8} required />
+              </div>
+            </ActionForm>
+          </div>
         </section>
       </main>
       <SiteFooter />

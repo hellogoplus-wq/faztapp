@@ -14,6 +14,12 @@ Aplikasi booking dan galeri klien Fazt Photo. Ini **Tahap 1 (MVP)** dari bluepri
 | Portal fotografer | `/fotografer`: jadwal sendiri, sesi perlu upload (SLA), ambil sesi yang belum ada fotografernya, scan QR, layar sesi (timer, akhiri, upload) |
 | Panel tim | Kerangka dashboard dari registry *demostack-dashboard* (sidebar + topbar, mode gelap, pencarian ⌘K, notifikasi SLA). Dashboard KPI, booking, penugasan fotografer, pembayaran, upload, approve & terbit, pilih foto portfolio (★) |
 | Pengaturan | Layanan, paket, add-on (termasuk tambah waktu), harga & pajak per kota, kota, user & role custom per kota |
+| Kupon | Kupon % atau potongan Rp, bernama, batas waktu/kuota/kota/minimal transaksi, dihitung sebelum pajak. Klien dengan tanggal lahir otomatis dapat kupon ulang tahun 10% (7 hari sebelum s/d 30 hari sesudah, sekali pakai) |
+| Kalender | Owner: kalender semua sesi + atur hari/jam libur kota (booking di rentang itu ditolak). Fotografer: kalender sesi sendiri + blok jam tidak tersedia (tidak bisa ditugaskan) |
+| Portfolio | Upload manual oleh tim + foto dari galeri yang klien izinkan (★ pilihan tim, atau otomatis 3 foto pertama bila belum ada ★). Halaman `/portfolio` dengan filter layanan |
+| Akun klien+ | Tanggal lahir (sekali isi), foto profil, daftar kupon |
+| Hapus data | Khusus Owner (izin *Hapus data* / *Hapus pembayaran*): hapus pembayaran salah input, galeri, booking, user, kota tanpa booking. Semua tercatat di audit log |
+| Notifikasi | Semua error & sukses tampil sebagai popup (jadwal penuh, hari libur, kupon ditolak, dll.); isian form tidak hilang saat error |
 | Keamanan | Password min. 8 untuk semua akun, bcrypt, sesi JWT httpOnly terpisah untuk tim dan klien, izin per aksi & per kota, RLS di semua tabel, audit log |
 
 **Belum (tahap berikutnya):** penugasan otomatis yang adil (rotasi), auto-tone di server, payment gateway, notifikasi WA otomatis, toko cetak.
@@ -105,6 +111,7 @@ Wajib di produksi: `SESSION_SECRET` acak (`openssl rand -base64 48`), `APP_URL` 
 ## Tes
 
 ```bash
-npm test                          # logika harga, pajak, DP, jadwal, SLA, izin
-BASE_URL=http://localhost:3000 node e2e/flow.js   # alur lengkap di browser (Playwright), jangan ke produksi
+npm test                          # logika harga, pajak, DP, kupon, ulang tahun, kalender, jadwal, SLA, izin
+BASE_URL=http://localhost:3000 node e2e/flow.js      # alur utama di browser (Playwright), jangan ke produksi
+BASE_URL=http://localhost:3000 node e2e/features.js  # kupon, kalender, portfolio, hapus data, dll.
 ```

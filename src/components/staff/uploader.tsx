@@ -9,7 +9,22 @@ import { Progress } from "@/components/ui/progress";
 type Item = { name: string; status: "antri" | "upload" | "ok" | "gagal"; error?: string };
 
 /** Upload banyak foto, 3 sekaligus, satu request per file (aman untuk sinyal lemah: yang gagal bisa diulang). */
-export function Uploader({ galleryId, startSort }: { galleryId: string; startSort: number }) {
+export function Uploader({
+  galleryId,
+  startSort = 0,
+  endpoint,
+  fields,
+  title = "Upload foto hasil edit",
+  hint = "JPG export Lightroom (Fazt style). Bisa pilih banyak sekaligus.",
+}: {
+  galleryId?: string;
+  startSort?: number;
+  endpoint?: string;
+  fields?: () => Record<string, string>;
+  title?: string;
+  hint?: string;
+}) {
+  const url = endpoint ?? `/api/admin/galleries/${galleryId}/photos`;
   const [items, setItems] = useState<Item[]>([]);
   const [busy, setBusy] = useState(false);
   const failed = useRef<File[]>([]);
@@ -31,8 +46,9 @@ export function Uploader({ galleryId, startSort }: { galleryId: string; startSor
         const body = new FormData();
         body.append("file", sorted[i]);
         body.append("sort", String(startSort + i));
+        for (const [k, v] of Object.entries(fields?.() ?? {})) body.append(k, v);
         try {
-          const res = await fetch(`/api/admin/galleries/${galleryId}/photos`, { method: "POST", body });
+          const res = await fetch(url, { method: "POST", body });
           if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? `HTTP ${res.status}`);
           set(i, { status: "ok" });
         } catch (e) {
@@ -52,8 +68,8 @@ export function Uploader({ galleryId, startSort }: { galleryId: string; startSor
   return (
     <div className="rounded-2xl border-2 border-dashed p-6 text-center">
       <UploadCloud className="mx-auto size-8 text-muted-foreground" />
-      <p className="mt-2 font-semibold">Upload foto hasil edit</p>
-      <p className="text-sm text-muted-foreground">JPG export Lightroom (Fazt style). Bisa pilih banyak sekaligus.</p>
+      <p className="mt-2 font-semibold">{title}</p>
+      <p className="text-sm text-muted-foreground">{hint}</p>
       <label className="mt-4 inline-flex cursor-pointer items-center gap-2 rounded-full bg-primary px-5 py-2.5 text-sm font-medium text-primary-foreground hover:bg-primary/85 has-[:disabled]:opacity-50">
         <ImagePlus className="size-4" /> Pilih foto
         <input

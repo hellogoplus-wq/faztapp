@@ -1,0 +1,56 @@
+"use client";
+
+import { useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { Camera, Loader2 } from "lucide-react";
+
+export function AvatarUpload({ hasAvatar, initials }: { hasAvatar: boolean; initials: string }) {
+  const input = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const [v, setV] = useState(0);
+  const router = useRouter();
+  return (
+    <div className="flex items-center gap-4">
+      <button
+        type="button"
+        onClick={() => input.current?.click()}
+        className="group relative size-20 shrink-0 overflow-hidden rounded-full bg-primary/10 text-2xl font-bold text-primary"
+        aria-label="Ganti foto profil"
+      >
+        {hasAvatar || v ? <img src={`/api/akun/avatar?v=${v}`} alt="" className="size-full object-cover" data-testid="avatar" /> : initials}
+        <span className="absolute inset-0 grid place-items-center bg-black/40 text-white opacity-0 transition-opacity group-hover:opacity-100">
+          {busy ? <Loader2 className="size-5 animate-spin" /> : <Camera className="size-5" />}
+        </span>
+      </button>
+      <div className="text-sm">
+        <button type="button" className="font-medium text-primary hover:underline" onClick={() => input.current?.click()}>
+          {busy ? "Mengupload…" : "Ganti foto profil"}
+        </button>
+        {err && <p className="text-destructive">{err}</p>}
+      </div>
+      <input
+        ref={input}
+        type="file"
+        accept="image/*"
+        className="sr-only"
+        aria-label="File foto profil"
+        onChange={async (e) => {
+          const f = e.target.files?.[0];
+          if (!f) return;
+          setBusy(true);
+          setErr(null);
+          const body = new FormData();
+          body.append("file", f);
+          const res = await fetch("/api/akun/avatar", { method: "POST", body }).catch(() => null);
+          setBusy(false);
+          if (res?.ok) {
+            setV(Date.now());
+            router.refresh();
+          } else setErr((await res?.json().catch(() => null))?.error ?? "Gagal upload");
+          e.target.value = "";
+        }}
+      />
+    </div>
+  );
+}

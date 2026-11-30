@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { toast } from "sonner";
 import { AlarmClock, CheckCircle2, Loader2, Plus, QrCode } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -21,13 +22,11 @@ function Card({ className, children, ...rest }: React.ComponentProps<"div">) {
 export function ClientSession({ initial }: { initial: Live }) {
   const { live, setLive, phase, remainingMs } = useLive(initial.code, initial);
   const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
   const router = useRouter();
   useEndAlert(phase, "Sesi foto berakhir", "Mau tambah waktu atau selesai?");
 
   async function post(path: string, body?: object) {
     setBusy(true);
-    setErr(null);
     const res = await fetch(`/api/b/${live.code}/${path}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -37,11 +36,10 @@ export function ClientSession({ initial }: { initial: Live }) {
     if (res?.ok && data) {
       setLive(data);
       router.refresh();
-    } else setErr(data?.error ?? "Gagal. Coba lagi.");
+    } else toast.error(data?.error ?? "Gagal. Coba lagi.");
     setBusy(false);
   }
 
-  const errBox = err && <p role="alert" className="mt-4 rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">{err}</p>;
 
   if (live.status === "CONFIRMED" && phase === "waiting") {
     return live.checkinOpen ? (
@@ -76,7 +74,6 @@ export function ClientSession({ initial }: { initial: Live }) {
         {live.canExtend && live.extras.length > 0 && (
           <Extras live={live} busy={busy} onPick={(id) => post("extend", { addOnId: id })} />
         )}
-        {errBox}
       </Card>
     );
   }
@@ -97,7 +94,6 @@ export function ClientSession({ initial }: { initial: Live }) {
         <Button size="lg" className="mt-3 h-12 w-full rounded-full text-base" disabled={busy} onClick={() => post("finish")}>
           {busy ? <Loader2 className="animate-spin" /> : <CheckCircle2 />} Selesai, terima kasih!
         </Button>
-        {errBox}
       </Card>
     );
   }

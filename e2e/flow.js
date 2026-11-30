@@ -148,7 +148,7 @@ async function staffLogin(page, email, password) {
   await owner.waitForURL(/\/admin\/bookings\/.+/);
   const bookingUrl = owner.url();
   await owner.getByRole("button", { name: "Catat pembayaran" }).click();
-  await owner.waitForSelector("text=Pembayaran tercatat");
+  await owner.locator("[data-sonner-toast]", { hasText: "Pembayaran tercatat" }).waitFor();
   await owner.reload();
   ok(await seen(owner.locator("[data-testid=status]", { hasText: "Terkonfirmasi" })), "DP tercatat → Terkonfirmasi");
   await owner.locator("select[name=photographerId]").selectOption({ label: `Fotografer ${RUN}` });
@@ -238,21 +238,28 @@ async function staffLogin(page, email, password) {
   await owner.reload();
   ok(await seen(owner.locator("[data-testid=status]", { hasText: "Galeri terbit" })), "owner approve → galeri terbit");
   ok(await seen(owner.locator("[data-testid=sla]", { hasText: "jam ✓" })), "SLA tercatat tepat waktu");
-  const portfolioId = (await owner.locator("[data-testid=admin-photos] img[alt='IMG_10.jpg']").getAttribute("src")).split("/p/")[1].split("/")[0];
-  await owner.getByRole("button", { name: /Jadikan portfolio IMG_10/ }).click();
-  ok(await seen(owner.getByRole("button", { name: /Hapus dari portfolio IMG_10/ })), "owner memilih foto untuk portfolio");
+  const photoId = async (name) => (await owner.locator(`[data-testid=admin-photos] img[alt='${name}']`).getAttribute("src")).split("/p/")[1].split("/")[0];
+  const id10 = await photoId("IMG_10.jpg");
+  const id13 = await photoId("IMG_13.jpg");
   await shot(owner, "05-detail-booking");
 
   // ── 8. Akun klien: folder galeri, izin portfolio, galeri ──
   await cp.goto(`${BASE}/akun`);
   ok((await cp.locator("[data-testid=gallery-folder]").count()) === 1, "akun klien menampilkan galeri sebagai folder");
   await cp.goto(BASE);
-  ok((await cp.locator(`img[src*="/api/portfolio/${portfolioId}/"]`).count()) === 0, "foto belum tampil di portfolio sebelum klien mengizinkan");
+  ok((await cp.locator(`img[src*="/api/portfolio/${id10}/"]`).count()) === 0, "foto belum tampil di portfolio sebelum klien mengizinkan");
   await cp.goto(`${BASE}/akun`);
   await cp.getByRole("switch", { name: "Izinkan sebagai portfolio Fazt" }).click();
   await cp.waitForTimeout(800);
   await cp.goto(BASE);
-  ok(await seen(cp.locator(`#portfolio img[src*="/api/portfolio/${portfolioId}/"]`)), "setelah klien mengizinkan, foto tampil di portfolio landing page");
+  ok(await seen(cp.locator(`#portfolio img[src*="/api/portfolio/${id10}/"]`)), "klien mengizinkan tanpa ★ → 3 foto pertama otomatis tampil di portfolio");
+  ok((await cp.locator(`img[src*="/api/portfolio/${id13}/"]`).count()) === 0, "foto ke-4 tidak ikut otomatis");
+  await owner.getByRole("button", { name: /Jadikan portfolio IMG_13/ }).click();
+  ok(await seen(owner.getByRole("button", { name: /Hapus dari portfolio IMG_13/ })), "owner memilih foto ★ untuk portfolio");
+  await cp.goto(BASE);
+  ok(await seen(cp.locator(`#portfolio img[src*="/api/portfolio/${id13}/"]`)), "foto ber-★ tampil di portfolio");
+  ok((await cp.locator(`img[src*="/api/portfolio/${id10}/"]`).count()) === 0, "setelah ada ★, hanya foto ber-★ yang tampil");
+  ok((await cp.request.get(`${BASE}/api/portfolio/${id10}/web`)).status() === 404, "foto yang tidak dipilih tidak bisa diakses publik");
 
   await cp.goto(`${BASE}/akun`);
   await cp.locator(".gf-hit").first().click();

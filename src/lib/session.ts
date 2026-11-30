@@ -130,6 +130,7 @@ export async function extendSession(code: string, addOnId: string) {
       amounts,
       { enabled: !!b.taxName, name: b.taxName ?? "", rateBp: b.taxRateBp, inclusive: b.taxInclusive },
       0,
+      b.discountAmount, // potongan kupon tetap (dibekukan saat booking)
     );
     await tx.bookingItem.create({
       data: { bookingId: b.id, kind: "ADDON", refId: addOn.id, name: addOn.name, qty: 1, unitPrice: price, amount: price },

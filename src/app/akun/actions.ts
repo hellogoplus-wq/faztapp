@@ -68,3 +68,29 @@ export async function changeClientPassword(_: FormState, f: FormData): Promise<F
   await db.client.update({ where: { id: me.id }, data: { passwordHash: await hashClientPassword(next) } });
   return { ok: "Password diganti" };
 }
+
+export async function saveClientProfile(_: FormState, f: FormData): Promise<FormState> {
+  const me = await requireClient();
+  const name = String(f.get("name") ?? "").trim();
+  const phone = String(f.get("phone") ?? "").trim();
+  const birth = String(f.get("birthDate") ?? "").trim();
+  if (name.length < 2) return { error: "Isi nama" };
+  if (!/^[0-9+ \-]{8,20}$/.test(phone)) return { error: "Nomor WhatsApp tidak valid" };
+  const current = await db.client.findUniqueOrThrow({ where: { id: me.id } });
+  let birthDate: Date | undefined;
+  if (birth && !current.birthDate) {
+    // Tanggal lahir hanya bisa diisi sekali (mencegah ganti-ganti demi kupon ulang tahun).
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(birth)) return { error: "Tanggal lahir tidak valid" };
+    const d = new Date(`${birth}T00:00:00Z`);
+    const age = (Date.now() - d.getTime()) / (365.25 * 86_400_000);
+    if (Number.isNaN(d.getTime()) || age < 3 || age > 110) return { error: "Tanggal lahir tidak valid" };
+    birthDate = d;
+  }
+  await db.client.update({ where: { id: me.id }, data: { name, phone, ...(birthDate ? { birthDate } : {}) } });
+  if (birthDate) {
+    const { ensureBirthdayCoupon } = await import("@/lib/coupons");
+    await ensureBirthdayCoupon(me.id);
+  }
+  revalidatePath("/akun");
+  return { ok: birthDate ? "Profil disimpan. Kupon ulang tahun akan muncul otomatis saat ulang tahunmu dekat 🎂" : "Profil disimpan" };
+}

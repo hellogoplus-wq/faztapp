@@ -16,7 +16,8 @@ import type { Permission } from "@/lib/permissions";
 import { percentFromBp, rupiah } from "@/lib/pricing";
 import { fmtDateTime, waLink } from "@/lib/util";
 import { cn } from "@/lib/utils";
-import { addPayment, assignPhotographer, deletePhoto, setBookingStatus, togglePortfolioPhoto } from "../../../actions";
+import { addPayment, assignPhotographer, deleteBooking, deleteGallery, deletePayment, deletePhoto, setBookingStatus, togglePortfolioPhoto } from "../../../actions";
+import { ConfirmButton } from "@/components/admin/confirm-button";
 
 type Transition = { to: string; label: string; perm: Permission; variant?: "default" | "outline" | "destructive"; confirm?: string };
 
@@ -29,6 +30,7 @@ export default async function BookingDetail({ params }: { params: Promise<{ id: 
       city: true,
       package: { include: { service: true } },
       photographer: true,
+      coupon: true,
       items: true,
       payments: { orderBy: { paidAt: "asc" }, include: { recordedBy: true } },
       gallery: { include: { photos: { orderBy: [{ sort: "asc" }, { createdAt: "asc" }] } } },
@@ -172,6 +174,9 @@ export default async function BookingDetail({ params }: { params: Promise<{ id: 
             {b.items.map((i) => (
               <div key={i.id} className="flex justify-between gap-3 py-2"><dt>{i.name}</dt><dd className="tabular-nums">{rupiah(i.amount)}</dd></div>
             ))}
+            {b.discountAmount > 0 && (
+              <div className="flex justify-between gap-3 py-2 text-emerald-700 dark:text-emerald-400"><dt>Diskon{b.coupon ? ` (${b.coupon.code})` : ""}</dt><dd className="tabular-nums">−{rupiah(b.discountAmount)}</dd></div>
+            )}
             {b.taxName && (
               <div className="flex justify-between gap-3 py-2"><dt>{b.taxName} {percentFromBp(b.taxRateBp)} {b.taxInclusive ? "(termasuk)" : ""}</dt><dd className="tabular-nums">{rupiah(b.taxAmount)}</dd></div>
             )}
@@ -185,7 +190,20 @@ export default async function BookingDetail({ params }: { params: Promise<{ id: 
                     {fmtDateTime(p.paidAt, tz)}{p.recordedBy ? ` · ${p.recordedBy.name}` : ""}{p.note ? ` · ${p.note}` : ""}
                   </span>
                 </dt>
-                <dd className="tabular-nums">{rupiah(p.amount)}</dd>
+                <dd className="flex items-start gap-2 tabular-nums">
+                  {rupiah(p.amount)}
+                  {can("payments.delete") && (
+                    <form action={deletePayment.bind(null, p.id)}>
+                      <ConfirmButton
+                        message={`Hapus pembayaran ${p.kind} ${rupiah(p.amount)}? Total terbayar dihitung ulang.`}
+                        className="rounded p-0.5 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                        aria-label={`Hapus pembayaran ${p.kind} ${rupiah(p.amount)}`}
+                      >
+                        <Trash2 className="size-3.5" />
+                      </ConfirmButton>
+                    </form>
+                  )}
+                </dd>
               </div>
             ))}
             <div className="flex justify-between gap-3 py-2 font-semibold"><dt>Sisa</dt><dd className="tabular-nums" data-testid="due">{rupiah(due)}</dd></div>
@@ -277,6 +295,30 @@ export default async function BookingDetail({ params }: { params: Promise<{ id: 
               ))}
             </div>
           )}
+        </Panel>
+      )}
+      {can("records.delete") && (
+        <Panel title="Hapus data" description="Khusus Owner. Tidak bisa dibatalkan; tercatat di audit log." className="border-destructive/30">
+          <div className="flex flex-wrap gap-3">
+            {b.gallery && photos.length > 0 && (
+              <form action={deleteGallery.bind(null, b.id)}>
+                <ConfirmButton
+                  message={`Hapus semua ${photos.length} foto galeri ini? Link galeri lama tidak bisa dibuka lagi.`}
+                  className="inline-flex h-9 items-center gap-2 rounded-lg bg-destructive/10 px-3 text-sm font-medium text-destructive hover:bg-destructive/20"
+                >
+                  <Trash2 className="size-4" /> Hapus galeri ({photos.length} foto)
+                </ConfirmButton>
+              </form>
+            )}
+            <form action={deleteBooking.bind(null, b.id)}>
+              <ConfirmButton
+                message={`Hapus booking ${b.code} (${b.client.name}) beserta pembayaran dan galerinya? Tidak bisa dibatalkan.`}
+                className="inline-flex h-9 items-center gap-2 rounded-lg bg-destructive px-3 text-sm font-medium text-white hover:bg-destructive/90"
+              >
+                <Trash2 className="size-4" /> Hapus booking
+              </ConfirmButton>
+            </form>
+          </div>
         </Panel>
       )}
     </AdminPage>

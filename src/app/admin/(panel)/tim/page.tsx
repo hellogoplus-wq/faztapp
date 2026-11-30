@@ -8,7 +8,8 @@ import { Check, F } from "@/components/admin/form-bits";
 import { db } from "@/lib/db";
 import { requirePagePerm } from "@/lib/auth";
 import { PERMISSIONS } from "@/lib/permissions";
-import { addUserRole, createUser, removeUserRole, saveRole, toggleUser } from "../../actions";
+import { addUserRole, createUser, deleteUser, removeUserRole, saveRole, toggleUser } from "../../actions";
+import { userCan } from "@/lib/auth";
 
 export default async function TeamPage() {
   const me = await requirePagePerm("users.manage");
@@ -70,10 +71,23 @@ export default async function TeamPage() {
                 </TableCell>
                 <TableCell>
                   {u.id !== me.id && (
-                    <form action={toggleUser}>
-                      <input type="hidden" name="id" value={u.id} />
-                      <Button size="sm" variant="ghost">{u.active ? "Nonaktifkan" : "Aktifkan"}</Button>
-                    </form>
+                    <div className="flex items-center gap-1">
+                      <form action={toggleUser}>
+                        <input type="hidden" name="id" value={u.id} />
+                        <Button size="sm" variant="ghost">{u.active ? "Nonaktifkan" : "Aktifkan"}</Button>
+                      </form>
+                      {userCan(me, "records.delete") && (
+                        <ActionForm
+                          action={deleteUser}
+                          submitLabel="Hapus"
+                          submitVariant="destructive"
+                          submitSize="sm"
+                          confirmText={`Hapus akun ${u.name}? Riwayat tetap ada tanpa nama pengguna.`}
+                        >
+                          <input type="hidden" name="id" value={u.id} />
+                        </ActionForm>
+                      )}
+                    </div>
                   )}
                 </TableCell>
               </TableRow>

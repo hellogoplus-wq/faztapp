@@ -19,7 +19,7 @@ export default async function BookingStatus({ params }: { params: Promise<{ code
   const { code } = await params;
   const b = await db.booking.findUnique({
     where: { code },
-    include: { city: true, client: true, items: true, gallery: true, package: { include: { service: true } } },
+    include: { city: true, client: true, items: true, gallery: true, coupon: true, package: { include: { service: true } } },
   });
   if (!b) notFound();
   const live = b.status === "CONFIRMED" || b.checkedOutAt ? await liveState(b.code) : null;
@@ -80,6 +80,12 @@ export default async function BookingStatus({ params }: { params: Promise<{ code
                 <dd className="tabular-nums">{rupiah(i.amount)}</dd>
               </div>
             ))}
+            {b.discountAmount > 0 && (
+              <div className="flex justify-between gap-4 py-2.5 text-emerald-700 dark:text-emerald-400">
+                <dt>Diskon{b.coupon ? ` (${b.coupon.code})` : ""}</dt>
+                <dd className="tabular-nums">−{rupiah(b.discountAmount)}</dd>
+              </div>
+            )}
             {b.taxName && !b.taxInclusive && (
               <div className="flex justify-between gap-4 py-2.5">
                 <dt>{b.taxName} {percentFromBp(b.taxRateBp)}</dt>

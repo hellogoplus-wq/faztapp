@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { CalendarDays, LayoutDashboard, LogOut, ScanLine } from "lucide-react";
+import { CalendarDays, CalendarRange, LayoutDashboard, LogOut, ScanLine } from "lucide-react";
 import { Logo } from "@/components/site/logo";
 import { homeFor, requirePagePerm } from "@/lib/auth";
 import { logoutAction } from "@/app/admin/actions";
@@ -30,11 +30,14 @@ export default async function PhotographerLayout({ children }: { children: React
           </div>
         </div>
       </header>
-      <main className="mx-auto max-w-3xl px-4 py-6">{children}</main>
+      <main className="mx-auto max-w-5xl px-4 py-6">{children}</main>
       <nav className="fixed inset-x-0 bottom-0 z-30 border-t bg-background/90 backdrop-blur-xl">
-        <div className="mx-auto grid max-w-3xl grid-cols-2 gap-2 p-2">
+        <div className="mx-auto grid max-w-3xl grid-cols-3 gap-2 p-2">
           <Link href="/fotografer" className="flex flex-col items-center gap-0.5 rounded-xl py-2 text-xs font-medium hover:bg-muted">
             <CalendarDays className="size-5" /> Jadwal
+          </Link>
+          <Link href="/fotografer/kalender" className="flex flex-col items-center gap-0.5 rounded-xl py-2 text-xs font-medium hover:bg-muted">
+            <CalendarRange className="size-5" /> Kalender
           </Link>
           <Link href="/fotografer/scan" className="flex flex-col items-center gap-0.5 rounded-xl bg-primary py-2 text-xs font-medium text-primary-foreground">
             <ScanLine className="size-5" /> Scan QR

@@ -8,7 +8,8 @@ export type TaxConfig = {
 };
 
 export type Quote = {
-  subtotal: number; // jumlah harga item seperti yang tampil di pricelist
+  subtotal: number; // jumlah harga item seperti yang tampil di pricelist (sebelum diskon)
+  discountAmount: number; // potongan kupon, dikurangkan sebelum pajak
   dpp: number; // dasar pengenaan pajak
   taxAmount: number;
   total: number; // yang dibayar klien
@@ -18,25 +19,28 @@ export type Quote = {
   taxInclusive: boolean;
 };
 
-export function quote(itemAmounts: number[], tax: TaxConfig, depositPercent: number): Quote {
+export function quote(itemAmounts: number[], tax: TaxConfig, depositPercent: number, discount = 0): Quote {
   for (const a of itemAmounts) {
     if (!Number.isInteger(a) || a < 0) throw new Error(`Harga tidak valid: ${a}`);
   }
   if (depositPercent < 0 || depositPercent > 100) throw new Error("Persen DP harus 0–100");
+  if (!Number.isInteger(discount) || discount < 0) throw new Error(`Diskon tidak valid: ${discount}`);
   const subtotal = itemAmounts.reduce((s, a) => s + a, 0);
+  const discountAmount = Math.min(discount, subtotal);
+  const base = subtotal - discountAmount;
 
-  let dpp = subtotal;
+  let dpp = base;
   let taxAmount = 0;
-  let total = subtotal;
+  let total = base;
   const taxOn = tax.enabled && tax.rateBp > 0;
 
   if (taxOn && tax.inclusive) {
-    dpp = Math.round((subtotal * 10000) / (10000 + tax.rateBp));
-    taxAmount = subtotal - dpp;
-    total = subtotal;
+    dpp = Math.round((base * 10000) / (10000 + tax.rateBp));
+    taxAmount = base - dpp;
+    total = base;
   } else if (taxOn) {
-    taxAmount = Math.round((subtotal * tax.rateBp) / 10000);
-    total = subtotal + taxAmount;
+    taxAmount = Math.round((base * tax.rateBp) / 10000);
+    total = base + taxAmount;
   }
 
   // DP dibulatkan ke atas ke ribuan terdekat, tidak melebihi total.
@@ -45,6 +49,7 @@ export function quote(itemAmounts: number[], tax: TaxConfig, depositPercent: num
 
   return {
     subtotal,
+    discountAmount,
     dpp,
     taxAmount,
     total,

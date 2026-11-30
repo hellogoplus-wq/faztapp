@@ -5,6 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { SiteHeader } from "@/components/site/site-header";
 import { SiteFooter } from "@/components/site/site-footer";
 import { HeroFolder } from "@/components/site/hero-folder";
+import { CityPicker } from "@/components/site/city-picker";
 import { db } from "@/lib/db";
 import { portfolioPhotos } from "@/lib/portfolio";
 import { rupiah } from "@/lib/pricing";
@@ -33,8 +34,6 @@ export default async function Home() {
     const all = s.packages.flatMap((p) => p.prices.map((x) => x.amount));
     return all.length ? Math.min(...all) : null;
   };
-  const photoLabel = (p: (typeof photos)[number]) =>
-    `${p.gallery.booking.package.service.name} · ${p.gallery.booking.city.name}`;
 
   return (
     <div className="bg-background">
@@ -63,7 +62,7 @@ export default async function Home() {
             <div className="flex flex-wrap gap-3">
               {firstCity && (
                 <Button asChild size="lg" className="h-12 rounded-full bg-white px-6 text-base text-brand hover:bg-white/90">
-                  <Link href={`/kota/${firstCity.slug}`}>
+                  <Link href={cities.length === 1 ? `/kota/${firstCity.slug}` : "#kota"}>
                     Booking sekarang <ArrowRight />
                   </Link>
                 </Button>
@@ -74,7 +73,7 @@ export default async function Home() {
             </div>
           </div>
           <div className="flex justify-center md:justify-end">
-            <HeroFolder photos={photos.map((p) => ({ id: p.id, label: photoLabel(p) }))} />
+            <HeroFolder photos={photos.map((p) => ({ src: `${p.src}/thumb`, label: p.label }))} />
           </div>
         </div>
       </section>
@@ -108,21 +107,26 @@ export default async function Home() {
                 <p className="text-sm font-semibold tracking-widest text-primary uppercase">Portfolio</p>
                 <h2 className="mt-2 text-4xl md:text-5xl">Momen klien Fazt.</h2>
               </div>
-              <p className="max-w-sm text-sm text-muted-foreground">Ditampilkan dengan izin klien. Semua di-tone Fazt style.</p>
+              <div className="flex flex-col items-start gap-2 md:items-end">
+                <p className="max-w-sm text-sm text-muted-foreground">Ditampilkan dengan izin klien. Semua di-tone Fazt style.</p>
+                <Link href="/portfolio" className="inline-flex items-center gap-1 text-sm font-semibold text-primary hover:underline">
+                  Lihat semua <ArrowRight className="size-4" />
+                </Link>
+              </div>
             </div>
             <div className="mt-10 columns-2 gap-3 md:columns-3">
               {photos.map((p) => (
-                <figure key={p.id} className="group relative mb-3 break-inside-avoid overflow-hidden rounded-xl bg-muted">
+                <figure key={p.key} className="group relative mb-3 break-inside-avoid overflow-hidden rounded-xl bg-muted">
                   <img
-                    src={`/api/portfolio/${p.id}/web`}
-                    alt={photoLabel(p)}
+                    src={`${p.src}/web`}
+                    alt={p.label}
                     width={p.width}
                     height={p.height}
                     loading="lazy"
                     className="w-full transition-transform duration-500 group-hover:scale-[1.03]"
                   />
                   <figcaption className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/60 to-transparent p-3 text-xs font-medium text-white opacity-0 transition-opacity group-hover:opacity-100">
-                    {photoLabel(p)}
+                    {p.label}
                   </figcaption>
                 </figure>
               ))}
@@ -155,19 +159,11 @@ export default async function Home() {
       </section>
 
       {/* Kota */}
-      <section className="mx-auto max-w-6xl px-4 pb-20">
+      <section id="kota" className="mx-auto max-w-6xl scroll-mt-20 px-4 pb-20">
         <div className="rounded-3xl bg-brand p-8 text-white md:p-12">
           <h2 className="text-4xl md:text-5xl">Booking di kota kamu</h2>
           <p className="mt-2 text-white/75">Harga dan jadwal menyesuaikan kota.</p>
-          <div className="mt-8 flex flex-wrap gap-3">
-            {cities.map((c) => (
-              <Button key={c.id} asChild size="lg" className="h-12 rounded-full bg-white px-6 text-base text-brand hover:bg-white/90">
-                <Link href={`/kota/${c.slug}`}>
-                  {c.name} <ArrowRight />
-                </Link>
-              </Button>
-            ))}
-          </div>
+          <CityPicker cities={cities.map((c) => ({ slug: c.slug, name: c.name }))} />
         </div>
       </section>
 

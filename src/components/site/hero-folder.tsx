@@ -3,9 +3,9 @@
 import GlassFolder, { type FolderFile } from "@/components/ui/glass-folder-cards";
 
 /** Folder kaca di hero: isinya foto portfolio asli bila ada, kalau belum ada pakai artwork. */
-export function HeroFolder({ photos }: { photos: { id: string; label: string }[] }) {
+export function HeroFolder({ photos }: { photos: { src: string; label: string }[] }) {
   const files: FolderFile[] = photos.length
-    ? photos.slice(0, 4).map((p) => ({ name: p.label, image: `/api/portfolio/${p.id}/thumb`, href: "#portfolio" }))
+    ? photos.slice(0, 4).map((p) => ({ name: p.label, image: p.src, href: "/portfolio" }))
     : [
         { name: "Family", meta: "24 foto", art: "dusk" },
         { name: "Couple", meta: "38 foto", art: "ember" },

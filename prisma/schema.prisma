@@ -33,6 +33,8 @@ model City {
   updatedAt           DateTime @updatedAt
 
   prices    Price[]
+  blocks    TimeBlock[]
+  coupons   Coupon[]
   bookings  Booking[]
   userRoles UserRole[]
 }
@@ -40,13 +42,14 @@ model City {
 // ───────────── Katalog ─────────────
 
 model Service {
-  id          String    @id @default(cuid())
-  slug        String    @unique
+  id          String          @id @default(cuid())
+  slug        String          @unique
   name        String
-  description String?   @db.Text
-  active      Boolean   @default(true)
-  sort        Int       @default(0)
+  description String?         @db.Text
+  active      Boolean         @default(true)
+  sort        Int             @default(0)
   packages    Package[]
+  portfolio   PortfolioItem[]
 }
 
 model Package {
@@ -94,18 +97,20 @@ model Price {
 // ───────────── Akses ─────────────
 
 model User {
-  id           String     @id @default(cuid())
-  email        String     @unique
+  id           String      @id @default(cuid())
+  email        String      @unique
   name         String
   phone        String?
   passwordHash String
-  active       Boolean    @default(true)
-  createdAt    DateTime   @default(now())
+  active       Boolean     @default(true)
+  createdAt    DateTime    @default(now())
   roles        UserRole[]
   payments     Payment[]
   auditLogs    AuditLog[]
-  checkIns     Booking[]  @relation("CheckIns")
-  assignments  Booking[]  @relation("Assignments")
+  checkIns     Booking[]   @relation("CheckIns")
+  assignments  Booking[]   @relation("Assignments")
+  blocks       TimeBlock[] @relation("UserBlocks")
+  blocksMade   TimeBlock[] @relation("BlocksCreated")
 }
 
 // Role = kumpulan izin. Bisa ditambah dari panel tanpa ubah kode.
@@ -134,13 +139,17 @@ model UserRole {
 // ───────────── Booking ─────────────
 
 model Client {
-  id           String    @id @default(cuid())
+  id           String             @id @default(cuid())
   name         String
   phone        String
-  email        String?   @unique // akun klien: login dengan email + password
+  email        String?            @unique // akun klien: login dengan email + password
   passwordHash String?
   lastLoginAt  DateTime?
-  createdAt    DateTime  @default(now())
+  birthDate    DateTime?          @db.Date
+  avatarKey    String?
+  coupons      Coupon[]
+  redemptions  CouponRedemption[]
+  createdAt    DateTime           @default(now())
   bookings     Booking[]
 }
 
@@ -154,48 +163,52 @@ enum BookingStatus {
 }
 
 model Booking {
-  id            String        @id @default(cuid())
-  code          String        @unique // kode pendek untuk klien, mis. FZ-7K3Q9
-  cityId        String
-  clientId      String
-  packageId     String
-  startAt       DateTime
-  endAt         DateTime
-  location      String
-  people        Int?
-  notes         String?       @db.Text
-  status        BookingStatus @default(PENDING_DP)
+  id             String        @id @default(cuid())
+  code           String        @unique // kode pendek untuk klien, mis. FZ-7K3Q9
+  cityId         String
+  clientId       String
+  packageId      String
+  startAt        DateTime
+  endAt          DateTime
+  location       String
+  people         Int?
+  notes          String?       @db.Text
+  status         BookingStatus @default(PENDING_DP)
   // Harga dibekukan saat booking dibuat.
-  subtotal      Int
-  taxName       String?
-  taxRateBp     Int           @default(0)
-  taxInclusive  Boolean       @default(true)
-  taxAmount     Int           @default(0)
-  total         Int
-  depositAmount Int
-  paidAmount    Int           @default(0)
+  subtotal       Int
+  taxName        String?
+  taxRateBp      Int           @default(0)
+  taxInclusive   Boolean       @default(true)
+  taxAmount      Int           @default(0)
+  couponId       String?
+  discountAmount Int           @default(0) // potongan kupon (sebelum pajak), dibekukan saat booking
+  total          Int
+  depositAmount  Int
+  paidAmount     Int           @default(0)
   // Jejak SLA
-  confirmedAt   DateTime?
+  confirmedAt    DateTime?
   // Check-in QR: sesi resmi dimulai saat fotografer scan QR di HP klien.
-  checkedInAt   DateTime?
-  checkedInById String?
-  extraMinutes  Int           @default(0)
-  checkedOutAt  DateTime?
-  checkoutBy    String? // CLIENT | STAFF
-  shotAt        DateTime?
-  publishedAt   DateTime?
-  cancelledAt   DateTime?
-  createdAt     DateTime      @default(now())
-  updatedAt     DateTime      @updatedAt
+  checkedInAt    DateTime?
+  checkedInById  String?
+  extraMinutes   Int           @default(0)
+  checkedOutAt   DateTime?
+  checkoutBy     String? // CLIENT | STAFF
+  shotAt         DateTime?
+  publishedAt    DateTime?
+  cancelledAt    DateTime?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
 
-  city             City          @relation(fields: [cityId], references: [id])
-  client           Client        @relation(fields: [clientId], references: [id])
-  package          Package       @relation(fields: [packageId], references: [id])
-  checkedInBy      User?         @relation("CheckIns", fields: [checkedInById], references: [id])
+  city             City              @relation(fields: [cityId], references: [id])
+  client           Client            @relation(fields: [clientId], references: [id])
+  package          Package           @relation(fields: [packageId], references: [id])
+  checkedInBy      User?             @relation("CheckIns", fields: [checkedInById], references: [id])
   photographerId   String?
-  photographer     User?         @relation("Assignments", fields: [photographerId], references: [id])
+  photographer     User?             @relation("Assignments", fields: [photographerId], references: [id])
+  coupon           Coupon?           @relation(fields: [couponId], references: [id])
+  redemption       CouponRedemption?
   // Klien mengizinkan foto sesi ini dipakai sebagai portfolio Fazt.
-  portfolioConsent Boolean       @default(false)
+  portfolioConsent Boolean           @default(false)
   items            BookingItem[]
   payments         Payment[]
   gallery          Gallery?
@@ -285,4 +298,87 @@ model AuditLog {
   user      User?    @relation(fields: [userId], references: [id])
 
   @@index([entity, entityId])
+}
+
+// ───────── Jadwal: blok waktu ─────────
+
+// cityId terisi & userId kosong = hari/jam libur kota (booking ditolak).
+// userId terisi = jam tidak tersedia milik satu fotografer (tidak bisa ditugaskan).
+model TimeBlock {
+  id          String   @id @default(cuid())
+  cityId      String?
+  userId      String?
+  startAt     DateTime
+  endAt       DateTime
+  reason      String?
+  createdById String?
+  createdAt   DateTime @default(now())
+  city        City?    @relation(fields: [cityId], references: [id], onDelete: Cascade)
+  user        User?    @relation("UserBlocks", fields: [userId], references: [id], onDelete: Cascade)
+  createdBy   User?    @relation("BlocksCreated", fields: [createdById], references: [id])
+
+  @@index([cityId, startAt])
+  @@index([userId, startAt])
+}
+
+// ───────── Kupon ─────────
+
+enum CouponType {
+  PERCENT
+  AMOUNT
+}
+
+model Coupon {
+  id             String             @id @default(cuid())
+  code           String             @unique // huruf besar, mis. WISUDA25
+  name           String
+  type           CouponType
+  value          Int // PERCENT: 1–100 · AMOUNT: Rupiah
+  maxDiscount    Int? // batas potongan untuk kupon persen
+  minSubtotal    Int?
+  validFrom      DateTime?
+  validUntil     DateTime?
+  usageLimit     Int? // total pemakaian (semua klien)
+  perClientLimit Int                @default(1)
+  cityId         String? // kosong = semua kota
+  clientId       String? // terisi = kupon pribadi (mis. ulang tahun)
+  kind           String             @default("MANUAL") // MANUAL | BIRTHDAY
+  active         Boolean            @default(true)
+  createdAt      DateTime           @default(now())
+  city           City?              @relation(fields: [cityId], references: [id], onDelete: Cascade)
+  client         Client?            @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  bookings       Booking[]
+  redemptions    CouponRedemption[]
+
+  @@index([clientId])
+}
+
+model CouponRedemption {
+  id        String   @id @default(cuid())
+  couponId  String
+  bookingId String   @unique
+  clientId  String
+  amount    Int
+  createdAt DateTime @default(now())
+  coupon    Coupon   @relation(fields: [couponId], references: [id], onDelete: Cascade)
+  booking   Booking  @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  client    Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  @@index([couponId, clientId])
+}
+
+// ───────── Portfolio manual ─────────
+
+model PortfolioItem {
+  id        String   @id @default(cuid())
+  title     String?
+  serviceId String?
+  webKey    String
+  thumbKey  String
+  width     Int
+  height    Int
+  sort      Int      @default(0)
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+  service   Service? @relation(fields: [serviceId], references: [id], onDelete: SetNull)
 }
