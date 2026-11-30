@@ -9,6 +9,7 @@ import { Check, F } from "@/components/admin/form-bits";
 import { db } from "@/lib/db";
 import { requirePagePerm } from "@/lib/auth";
 import { deleteCity, saveCity } from "../../actions";
+import { CityLocationField } from "@/components/admin/city-location";
 
 type City = Awaited<ReturnType<typeof db.city.findMany>>[number];
 
@@ -31,6 +32,11 @@ function CityForm({ city }: { city?: City }) {
         <F label="DP (%)" name="depositPercent" type="number" min={0} max={100} defaultValue={city?.depositPercent ?? 50} />
         <F label="Jeda antar sesi (menit)" name="bufferMinutes" type="number" min={0} defaultValue={city?.bufferMinutes ?? 60} />
       </div>
+      <CityLocationField lat={city?.latitude} lng={city?.longitude} />
+      <div className="space-y-1.5">
+        <Label>Tentang kota ini (tampil di halaman kota)</Label>
+        <Textarea name="about" rows={2} defaultValue={city?.about ?? ""} placeholder="mis. Spot favorit: Pantai Malalayang, Bukit Kasih, Kawasan Megamas." />
+      </div>
       <div className="space-y-1.5">
         <Label>Instruksi pembayaran (tampil ke klien)</Label>
         <Textarea name="paymentInstructions" rows={3} defaultValue={city?.paymentInstructions ?? ""} placeholder="Nomor rekening / QRIS dan cara konfirmasi" />
@@ -50,7 +56,10 @@ export default async function CitiesPage() {
           <details key={c.id} className="rounded-2xl border">
             <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-5 py-4">
               <span className="font-medium">{c.name} <span className="text-sm text-muted-foreground">/kota/{c.slug}</span></span>
-              {!c.active && <Badge variant="outline">nonaktif</Badge>}
+              <span className="flex gap-2">
+                {c.latitude == null && <Badge variant="outline" className="text-amber-700">belum ada GPS</Badge>}
+                {!c.active && <Badge variant="outline">nonaktif</Badge>}
+              </span>
             </summary>
             <div className="space-y-5 border-t p-5">
               <CityForm city={c} />

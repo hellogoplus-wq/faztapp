@@ -11,9 +11,10 @@ import { PortfolioUploader } from "./uploader";
 
 export default async function PortfolioAdmin() {
   await requirePagePerm("portfolio.manage");
-  const [items, services, consented] = await Promise.all([
-    db.portfolioItem.findMany({ orderBy: [{ sort: "asc" }, { createdAt: "desc" }], include: { service: true } }),
+  const [items, services, cities, consented] = await Promise.all([
+    db.portfolioItem.findMany({ orderBy: [{ sort: "asc" }, { createdAt: "desc" }], include: { service: true, city: true } }),
     db.service.findMany({ where: { active: true }, orderBy: { sort: "asc" } }),
+    db.city.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } }),
     db.booking.findMany({
       where: { portfolioConsent: true, status: { in: ["PUBLISHED", "COMPLETED"] } },
       orderBy: { publishedAt: "desc" },
@@ -25,11 +26,11 @@ export default async function PortfolioAdmin() {
   return (
     <AdminPage
       title="Portfolio"
-      description="Tampil di landing page dan halaman /portfolio: foto upload manual + foto dari galeri klien yang mengizinkan."
+      description="Tampil di landing page, halaman /portfolio, dan halaman kota: foto upload manual + foto dari galeri klien yang mengizinkan (otomatis masuk portfolio kota sesinya)."
       actions={<Button asChild variant="outline" size="sm"><Link href="/portfolio" target="_blank"><ExternalLink /> Lihat halaman</Link></Button>}
     >
       <Panel title="Upload manual">
-        <PortfolioUploader services={services.map((s) => ({ id: s.id, name: s.name }))} />
+        <PortfolioUploader services={services.map((s) => ({ id: s.id, name: s.name }))} cities={cities} />
       </Panel>
 
       {items.length > 0 && (
@@ -38,7 +39,7 @@ export default async function PortfolioAdmin() {
             {items.map((i) => (
               <figure key={i.id} className="group relative">
                 <img src={`/api/portfolio/m/${i.id}/thumb`} alt={i.title ?? ""} className="aspect-square w-full rounded-lg object-cover" loading="lazy" />
-                <figcaption className="mt-1 truncate text-[11px] text-muted-foreground">{i.title ?? i.service?.name ?? "–"}</figcaption>
+                <figcaption className="mt-1 truncate text-[11px] text-muted-foreground">{i.title ?? i.service?.name ?? "–"}{i.city ? ` · ${i.city.name}` : ""}</figcaption>
                 <form action={deletePortfolioItem.bind(null, i.id)} className="absolute top-1 right-1">
                   <ConfirmButton message="Hapus foto ini dari portfolio?" className="rounded-full bg-black/60 p-1.5 text-white" aria-label="Hapus foto portfolio">
                     <Trash2 className="size-3.5" />

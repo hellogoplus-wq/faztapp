@@ -46,8 +46,27 @@ export default async function TeamPage() {
             {users.map((u) => (
               <TableRow key={u.id} className={u.active ? "" : "opacity-50"}>
                 <TableCell>
-                  <p className="font-medium">{u.name}</p>
-                  <p className="text-xs text-muted-foreground">{u.email}</p>
+                  <div className="flex items-center gap-2">
+                    {u.avatarKey && <img src={`/api/staff/avatar/${u.id}`} alt="" className="size-8 rounded-full object-cover" />}
+                    <div>
+                      <p className="font-medium">{u.name}</p>
+                      <p className="text-xs text-muted-foreground">{u.email}{u.phone ? ` · ${u.phone}` : ""}</p>
+                    </div>
+                  </div>
+                  {(u.gear || u.style || u.bio || u.instagram || u.bankAccount || u.address) && (
+                    <details className="mt-1 max-w-sm text-xs" data-testid="staff-profile">
+                      <summary className="cursor-pointer font-medium text-primary">Profil</summary>
+                      <dl className="mt-1 space-y-1 whitespace-pre-line text-muted-foreground">
+                        {u.instagram && <div><dt className="inline font-semibold text-foreground">IG: </dt><dd className="inline">@{u.instagram}</dd></div>}
+                        {u.gear && <div><dt className="font-semibold text-foreground">Alat</dt><dd>{u.gear}</dd></div>}
+                        {u.style && <div><dt className="font-semibold text-foreground">Style</dt><dd>{u.style}</dd></div>}
+                        {u.bio && <div><dt className="font-semibold text-foreground">Karakter</dt><dd>{u.bio}</dd></div>}
+                        {u.address && <div><dt className="font-semibold text-foreground">Alamat</dt><dd>{u.address}</dd></div>}
+                        {u.birthDate && <div><dt className="inline font-semibold text-foreground">Lahir: </dt><dd className="inline">{u.birthDate.toISOString().slice(0, 10)}</dd></div>}
+                        {u.bankAccount && <div><dt className="inline font-semibold text-foreground">Rekening: </dt><dd className="inline">{u.bankName} {u.bankAccount} a.n. {u.bankHolder}</dd></div>}
+                      </dl>
+                    </details>
+                  )}
                 </TableCell>
                 <TableCell>
                   <div className="flex flex-wrap gap-1">

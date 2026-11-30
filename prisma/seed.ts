@@ -60,6 +60,11 @@ async function main() {
     },
   });
 
+  // Titik pusat Kota Manado untuk fitur "kota terdekat" (hanya diisi bila masih kosong).
+  if (manado.latitude == null) {
+    await db.city.update({ where: { id: manado.id }, data: { latitude: 1.4748, longitude: 124.8421 } });
+  }
+
   for (const [i, s] of CATALOG.entries()) {
     const service = await db.service.upsert({
       where: { slug: s.slug },

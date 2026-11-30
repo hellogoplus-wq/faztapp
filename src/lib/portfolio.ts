@@ -1,5 +1,24 @@
 import "server-only";
 import { db } from "./db";
+import { storage } from "./storage";
+
+// Cache hasil cek file di storage supaya halaman portfolio tidak HEAD/stat setiap request.
+const seen = new Map<string, { ok: boolean; at: number }>();
+async function fileExists(key: string): Promise<boolean> {
+  const hit = seen.get(key);
+  const ttl = hit?.ok ? 10 * 60_000 : 60_000;
+  if (hit && Date.now() - hit.at < ttl) return hit.ok;
+  const ok = await storage().exists(key).catch(() => false);
+  if (seen.size > 5000) seen.clear();
+  seen.set(key, { ok, at: Date.now() });
+  return ok;
+}
+
+/** Buang foto yang filenya sudah tidak ada di storage (mis. hilang karena redeploy tanpa volume). */
+async function onlyExisting<T extends { checkKey: string }>(rows: T[]): Promise<T[]> {
+  const ok = await Promise.all(rows.map((r) => fileExists(r.checkKey)));
+  return rows.filter((_, i) => ok[i]);
+}
 
 /** Berapa foto yang otomatis tampil dari galeri yang diizinkan klien tapi belum dipilih (★) tim. */
 export const AUTO_PICK = 3;
@@ -20,16 +39,22 @@ const consented = { portfolioConsent: true, status: { in: ["PUBLISHED", "COMPLET
  * Foto klien untuk portfolio publik. Syarat mutlak: klien mengizinkan & galeri terbit.
  * Jika tim sudah memberi ★ di galeri itu → hanya foto ber-★. Jika belum → 3 foto pertama (favorit klien didahulukan).
  */
-async function clientPortfolio(serviceSlug?: string) {
+async function clientPortfolio(serviceSlug?: string, citySlug?: string) {
   const galleries = await db.gallery.findMany({
-    where: { booking: { ...consented, ...(serviceSlug ? { package: { service: { slug: serviceSlug } } } : {}) } },
+    where: {
+      booking: {
+        ...consented,
+        ...(serviceSlug ? { package: { service: { slug: serviceSlug } } } : {}),
+        ...(citySlug ? { city: { slug: citySlug } } : {}),
+      },
+    },
     orderBy: { booking: { publishedAt: "desc" } },
     take: 60,
     select: {
       booking: { select: { city: { select: { name: true } }, package: { select: { service: { select: { name: true, slug: true } } } } } },
       photos: {
         orderBy: [{ portfolio: "desc" }, { loved: "desc" }, { sort: "asc" }],
-        select: { id: true, width: true, height: true, portfolio: true, createdAt: true },
+        select: { id: true, width: true, height: true, portfolio: true, createdAt: true, thumbKey: true, webKey: true },
       },
     },
   });
@@ -46,6 +71,7 @@ async function clientPortfolio(serviceSlug?: string) {
       service: svc.name,
       serviceSlug: svc.slug,
       at: p.createdAt,
+      checkKey: p.webKey,
     }));
   });
 }
@@ -67,21 +93,29 @@ export async function isPublicClientPhoto(photoId: string): Promise<boolean> {
 }
 
 /** Gabungan portfolio manual (upload tim) + foto klien, terbaru dulu. */
-export async function portfolioPhotos(take = 18, serviceSlug?: string): Promise<PortfolioPhoto[]> {
-  const [manual, client] = await Promise.all([
+export async function portfolioPhotos(take = 18, serviceSlug?: string, citySlug?: string): Promise<PortfolioPhoto[]> {
+  const [manualRaw, clientRaw] = await Promise.all([
     db.portfolioItem.findMany({
-      where: { active: true, ...(serviceSlug ? { service: { slug: serviceSlug } } : {}) },
+      where: {
+        active: true,
+        ...(serviceSlug ? { service: { slug: serviceSlug } } : {}),
+        ...(citySlug ? { city: { slug: citySlug } } : {}),
+      },
       orderBy: [{ sort: "asc" }, { createdAt: "desc" }],
-      include: { service: true },
+      include: { service: true, city: true },
     }),
-    clientPortfolio(serviceSlug),
+    clientPortfolio(serviceSlug, citySlug),
+  ]);
+  const [manual, client] = await Promise.all([
+    onlyExisting(manualRaw.map((i) => ({ ...i, checkKey: i.webKey }))),
+    onlyExisting(clientRaw),
   ]);
   const m = manual.map((i) => ({
     key: `m-${i.id}`,
     src: `/api/portfolio/m/${i.id}`,
     width: i.width,
     height: i.height,
-    label: i.title ?? i.service?.name ?? "Fazt Photo",
+    label: i.title || [i.service?.name, i.city?.name].filter(Boolean).join(" · ") || "Fazt Photo",
     service: i.service?.name ?? null,
     serviceSlug: i.service?.slug ?? null,
     at: i.createdAt,
@@ -92,5 +126,13 @@ export async function portfolioPhotos(take = 18, serviceSlug?: string): Promise<
     if (m[i]) out.push(m[i]);
     if (client[i] && out.length < take) out.push(client[i]);
   }
-  return out.slice(0, take).map(({ at: _at, ...p }) => p);
+  return out.slice(0, take).map((p) => ({
+    key: p.key,
+    src: p.src,
+    width: p.width,
+    height: p.height,
+    label: p.label,
+    service: p.service,
+    serviceSlug: p.serviceSlug,
+  }));
 }

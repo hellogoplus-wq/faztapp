@@ -310,7 +310,7 @@ function AdminTopbar({ nav, alerts }: { nav: NavItem[]; alerts: Alert[] }) {
               <DropdownMenuContent align="end" className="w-80">
                 <DropdownMenuLabel>Perlu perhatian</DropdownMenuLabel>
                 <DropdownMenuSeparator />
-                {alerts.length === 0 && <p className="px-2 py-3 text-sm text-muted-foreground">Semua aman. Tidak ada galeri yang mendekati batas 24 jam.</p>}
+                {alerts.length === 0 && <p className="px-2 py-3 text-sm text-muted-foreground">Semua aman. Tidak ada yang perlu dicek.</p>}
                 {alerts.map((a) => (
                   <DropdownMenuItem key={a.id} asChild className="items-start py-2">
                     <Link href={a.href}>

@@ -48,6 +48,28 @@ export default async function PanelLayout({ children }: { children: React.ReactN
       href: `/admin/bookings/${b.id}`,
     }));
 
+  const scope = cityScope(user, "bookings.view");
+  const [proofs, reschedules] = userCan(user, "bookings.view")
+    ? await Promise.all([
+        db.paymentProof.findMany({ where: { status: "PENDING", booking: scope }, include: { booking: { include: { client: true } } }, orderBy: { createdAt: "asc" }, take: 20 }),
+        db.rescheduleRequest.findMany({ where: { status: "PENDING", booking: scope }, include: { booking: { include: { client: true } } }, orderBy: { createdAt: "asc" }, take: 20 }),
+      ])
+    : [[], []];
+  alerts.unshift(
+    ...proofs.map((p) => ({
+      id: `proof-${p.id}`,
+      title: `Bukti bayar ${p.booking.client.name}`,
+      description: `Rp${p.amount.toLocaleString("id-ID")} dari ${p.bankName}: cek mutasi lalu konfirmasi`,
+      href: `/admin/bookings/${p.bookingId}`,
+    })),
+    ...reschedules.map((r) => ({
+      id: `rs-${r.id}`,
+      title: `Reschedule ${r.booking.client.name}`,
+      description: "Klien minta pindah jadwal: perlu konfirmasi",
+      href: `/admin/bookings/${r.bookingId}`,
+    })),
+  );
+
   return (
     <AdminShell nav={nav} user={{ name: user.name, email: user.email, roles: user.roleNames.join(", ") }} alerts={alerts} logout={logoutAction}>
       {children}

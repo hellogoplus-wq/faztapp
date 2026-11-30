@@ -19,3 +19,41 @@ export async function claimSession(bookingId: string) {
   if (res.count) await audit(me.id, "booking.claim", "Booking", b.id);
   revalidatePath("/fotografer");
 }
+
+const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
+
+/** Fotografer mengisi profil sendiri: data pribadi, alat, gaya & karakter, rekening untuk pencairan. */
+export async function saveMyProfile(_: import("@/lib/form").FormState, f: FormData): Promise<import("@/lib/form").FormState> {
+  try {
+    const me = await requireUser();
+    const name = str(f, "name");
+    if (name.length < 2) return { error: "Isi nama" };
+    const phone = str(f, "phone");
+    if (phone && !/^[0-9+ \-]{8,20}$/.test(phone)) return { error: "Nomor WhatsApp tidak valid" };
+    const bd = str(f, "birthDate");
+    if (bd && !/^\d{4}-\d{2}-\d{2}$/.test(bd)) return { error: "Tanggal lahir tidak valid" };
+    const ig = str(f, "instagram").replace(/^@/, "").replace(/^https?:\/\/(www\.)?instagram\.com\//i, "").replace(/\/.*$/, "");
+    const clip = (k: string, n: number) => str(f, k).slice(0, n) || null;
+    await db.user.update({
+      where: { id: me.id },
+      data: {
+        name: name.slice(0, 120),
+        phone: phone || null,
+        instagram: ig ? ig.slice(0, 60) : null,
+        birthDate: bd ? new Date(`${bd}T00:00:00Z`) : null,
+        address: clip("address", 500),
+        bio: clip("bio", 2000),
+        gear: clip("gear", 2000),
+        style: clip("style", 2000),
+        bankName: clip("bankName", 60),
+        bankAccount: clip("bankAccount", 40),
+        bankHolder: clip("bankHolder", 120),
+      },
+    });
+    await audit(me.id, "profile.update", "User", me.id);
+    revalidatePath("/fotografer/profil");
+    return { ok: "Profil disimpan" };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "Terjadi kesalahan" };
+  }
+}

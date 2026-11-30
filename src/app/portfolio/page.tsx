@@ -9,12 +9,18 @@ import { SafeFigure } from "@/components/site/safe-img";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Portfolio" };
 
-export default async function PortfolioPage({ searchParams }: { searchParams: Promise<{ layanan?: string }> }) {
-  const { layanan } = await searchParams;
-  const [services, photos] = await Promise.all([
+export default async function PortfolioPage({ searchParams }: { searchParams: Promise<{ layanan?: string; kota?: string }> }) {
+  const { layanan, kota } = await searchParams;
+  const [services, cities, photos] = await Promise.all([
     db.service.findMany({ where: { active: true }, orderBy: { sort: "asc" } }),
-    portfolioPhotos(120, layanan),
+    db.city.findMany({ where: { active: true }, orderBy: { name: "asc" }, select: { slug: true, name: true } }),
+    portfolioPhotos(120, layanan, kota),
   ]);
+  const city = cities.find((c) => c.slug === kota);
+  const href = (p: { layanan?: string; kota?: string }) => {
+    const q = new URLSearchParams(Object.entries(p).filter(([, v]) => v) as [string, string][]).toString();
+    return `/portfolio${q ? `?${q}` : ""}`;
+  };
   const chip = (href: string, label: string, on: boolean) => (
     <Link
       key={href}
@@ -29,11 +35,16 @@ export default async function PortfolioPage({ searchParams }: { searchParams: Pr
       <SiteHeader />
       <main className="mx-auto max-w-6xl px-4 py-12">
         <p className="text-sm font-semibold tracking-widest text-primary uppercase">Portfolio</p>
-        <h1 className="mt-2 text-4xl md:text-5xl">Momen klien Fazt.</h1>
-        <p className="mt-2 text-muted-foreground">Semua foto di-tone Fazt style. Foto klien ditampilkan dengan izin mereka.</p>
-        <div className="mt-8 flex flex-wrap gap-2">
-          {chip("/portfolio", "Semua", !layanan)}
-          {services.map((s) => chip(`/portfolio?layanan=${s.slug}`, s.name, layanan === s.slug))}
+        <h1 className="mt-2 text-4xl md:text-5xl">{city ? `Momen klien Fazt ${city.name}.` : "Momen klien Fazt."}</h1>
+        {cities.length > 1 && (
+          <div className="mt-6 flex flex-wrap gap-2" data-testid="portfolio-cities">
+            {chip(href({ layanan }), "Semua kota", !kota)}
+            {cities.map((c) => chip(href({ layanan, kota: c.slug }), c.name, kota === c.slug))}
+          </div>
+        )}
+        <div className="mt-4 flex flex-wrap gap-2">
+          {chip(href({ kota }), "Semua", !layanan)}
+          {services.map((s) => chip(href({ layanan: s.slug, kota }), s.name, layanan === s.slug))}
         </div>
         {photos.length === 0 ? (
           <p className="py-20 text-center text-muted-foreground">Belum ada foto di kategori ini.</p>

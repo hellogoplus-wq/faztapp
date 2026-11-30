@@ -24,6 +24,11 @@ Aplikasi booking dan galeri klien Fazt Photo. Ini **Tahap 1 (MVP)** dari bluepri
 | FAQ | Menu **FAQ**: tambah, ubah, urutkan, sembunyikan. Tampil di `/faq` dan 6 teratas di landing |
 | Upload | Uploader bergaya *file-upload-1* (registry watermelon): tarik & lepas, progress per file nyata, ulangi yang gagal |
 | Cek storage | Dashboard Owner memperingatkan bila file foto terbaru hilang dari storage (mis. redeploy tanpa Persistent Storage) |
+| Kota & GPS | Titik GPS kota (GPS perangkat, cari nama kota, atau tempel link Google Maps). Klien bisa tekan **Kota terdekat**. Setiap kota punya halaman sendiri + deskripsi + portfolio kota itu (`/portfolio?kota=`) |
+| Booking klien | **Tambah ke kalender** (.ics dengan pengingat 1 jam, atau Google Calendar), **Reschedule** 1x dengan alasan (wajib dikonfirmasi tim, dicek bentrok/libur ulang saat disetujui), **Cancel** (DP non-refundable, wajib centang persetujuan) |
+| Bukti bayar | Klien upload bukti transfer (nominal, bank & nama rekening pengirim, foto/PDF). Tim cek → **Konfirmasi paid** (otomatis jadi pembayaran DP/pelunasan & booking terkonfirmasi) atau tolak dengan alasan. Notifikasi di lonceng, dashboard, dan filter "Perlu dicek". Siap ditambah QRIS/payment gateway |
+| Portal fotografer+ | Menu **Booking** (tab mendatang/perlu upload/terbit, filter kota, cari), **file mentah** (upload RAW/ZIP s/d 2 GB tanpa membebani memori, atau link Google Drive + catatan untuk editor), **Profil** (data pribadi, alat, style, karakter, rekening, foto) yang terlihat Owner di menu Tim |
+| Booking & Galeri | Tab per kota dengan jumlah booking, badge "Bukti bayar baru" / "Minta reschedule" |
 | Keamanan | Password min. 8 untuk semua akun, bcrypt, sesi JWT httpOnly terpisah untuk tim dan klien, izin per aksi & per kota, RLS di semua tabel, audit log |
 
 **Belum (tahap berikutnya):** penugasan otomatis yang adil (rotasi), auto-tone di server, payment gateway, notifikasi WA otomatis, toko cetak.
@@ -118,4 +123,5 @@ Wajib di produksi: `SESSION_SECRET` acak (`openssl rand -base64 48`), `APP_URL` 
 npm test                          # logika harga, pajak, DP, kupon, ulang tahun, kalender, jadwal, SLA, izin
 BASE_URL=http://localhost:3000 node e2e/flow.js      # alur utama di browser (Playwright), jangan ke produksi
 BASE_URL=http://localhost:3000 node e2e/features.js  # kupon, kalender, portfolio, hapus data, dll.
+BASE_URL=http://localhost:3000 node e2e/v3.js        # GPS kota, kalender, bukti bayar, reschedule, cancel, portal fotografer
 ```

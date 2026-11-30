@@ -10,6 +10,7 @@ import { ALL_PERMISSIONS, PASSWORD_MIN } from "@/lib/permissions";
 import { checkIn, finishSession } from "@/lib/session";
 import { storage } from "@/lib/storage";
 import { audit } from "@/lib/util";
+import { SLOT_MESSAGE, photographerFree, slotProblem } from "@/lib/slots";
 
 import type { FormState } from "@/lib/form";
 export type { FormState };
@@ -111,7 +112,10 @@ export async function setBookingStatus(_: FormState, f: FormData): Promise<FormS
       await audit(u.id, "booking.complete", "Booking", b.id);
     } else if (to === "CANCELLED" && !["COMPLETED", "CANCELLED"].includes(b.status)) {
       const u = await requirePerm("bookings.manage", b.cityId);
-      await db.booking.update({ where: { id: b.id }, data: { status: "CANCELLED", cancelledAt: now } });
+      await db.$transaction([
+        db.booking.update({ where: { id: b.id }, data: { status: "CANCELLED", cancelledAt: now, cancelledBy: "STAFF" } }),
+        db.rescheduleRequest.updateMany({ where: { bookingId: b.id, status: "PENDING" }, data: { status: "REJECTED", decisionNote: "Booking dibatalkan", decidedAt: now, decidedById: u.id } }),
+      ]);
       await audit(u.id, "booking.cancel", "Booking", b.id);
     } else {
       return { error: "Perubahan status tidak valid" };
@@ -278,8 +282,17 @@ export async function saveCity(_: FormState, f: FormData): Promise<FormState> {
     if (!name) return { error: "Isi nama kota" };
     const dp = num(f, "depositPercent") ?? 50;
     if (dp < 0 || dp > 100) return { error: "DP harus 0–100%" };
+    const lat = str(f, "latitude").replace(",", ".");
+    const lng = str(f, "longitude").replace(",", ".");
+    const latitude = lat === "" ? null : Number(lat);
+    const longitude = lng === "" ? null : Number(lng);
+    if ((latitude === null) !== (longitude === null)) return { error: "Isi latitude dan longitude, atau kosongkan keduanya" };
+    if (latitude !== null && !(Math.abs(latitude) <= 90 && Math.abs(longitude!) <= 180)) return { error: "Koordinat tidak valid" };
     const data = {
       name,
+      latitude,
+      longitude,
+      about: str(f, "about") || null,
       timezone: str(f, "timezone") || "Asia/Makassar",
       whatsapp: str(f, "whatsapp") || null,
       paymentInstructions: str(f, "paymentInstructions") || null,
@@ -820,4 +833,134 @@ export async function deletePromo(id: string) {
   revalidatePath("/admin/promo");
   revalidatePath("/promo");
   revalidatePath("/");
+}
+
+// ───────── Bukti bayar dari klien ─────────
+
+export async function reviewProof(_: FormState, f: FormData): Promise<FormState> {
+  try {
+    const proof = await db.paymentProof.findUnique({ where: { id: str(f, "proofId") }, include: { booking: true } });
+    if (!proof) return { error: "Bukti bayar tidak ditemukan" };
+    const b = proof.booking;
+    const u = await requirePerm("payments.manage", b.cityId);
+    if (proof.status !== "PENDING") return { error: "Bukti ini sudah dicek" };
+
+    if (str(f, "decision") === "reject") {
+      const note = str(f, "note");
+      if (!note) return { error: "Tulis alasan penolakan (tampil ke klien)" };
+      await db.paymentProof.update({ where: { id: proof.id }, data: { status: "REJECTED", reviewNote: note, reviewedById: u.id, reviewedAt: new Date() } });
+      await audit(u.id, "proof.reject", "Booking", b.id, { proofId: proof.id, note });
+      revalidatePath(`/admin/bookings/${b.id}`);
+      return { ok: "Bukti bayar ditolak" };
+    }
+
+    const amount = num(f, "amount") ?? proof.amount;
+    if (amount <= 0) return { error: "Nominal tidak valid" };
+    if (b.paidAmount + amount > b.total) return { error: `Melebihi sisa tagihan (Rp${Math.max(0, b.total - b.paidAmount).toLocaleString("id-ID")})` };
+    const kind = b.paidAmount < b.depositAmount ? "DP" : "PELUNASAN";
+    await db.$transaction(async (tx) => {
+      // Klaim bukti dulu supaya dua orang yang klik bersamaan tidak mencatat dua kali.
+      const claimed = await tx.paymentProof.updateMany({ where: { id: proof.id, status: "PENDING" }, data: { status: "APPROVED", reviewedById: u.id, reviewedAt: new Date() } });
+      if (!claimed.count) throw new Error("Bukti ini sudah dicek");
+      const fresh = await tx.booking.findUniqueOrThrow({ where: { id: b.id } });
+      const payment = await tx.payment.create({
+        data: {
+          bookingId: b.id,
+          kind,
+          amount,
+          method: "transfer",
+          note: `${proof.bankName} a.n. ${proof.accountName}${proof.accountNumber ? ` (${proof.accountNumber})` : ""} · bukti klien`,
+          recordedById: u.id,
+        },
+      });
+      await tx.paymentProof.update({ where: { id: proof.id }, data: { paymentId: payment.id, amount } });
+      const paid = fresh.paidAmount + amount;
+      const confirm = fresh.status === "PENDING_DP" && paid >= fresh.depositAmount;
+      await tx.booking.update({ where: { id: b.id }, data: { paidAmount: paid, ...(confirm ? { status: "CONFIRMED", confirmedAt: new Date() } : {}) } });
+    });
+    await audit(u.id, "proof.approve", "Booking", b.id, { proofId: proof.id, amount, kind });
+    revalidatePath(`/admin/bookings/${b.id}`);
+    revalidatePath("/admin");
+    return { ok: `Pembayaran ${kind} Rp${amount.toLocaleString("id-ID")} dikonfirmasi` };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+// ───────── Reschedule dari klien ─────────
+
+export async function decideReschedule(_: FormState, f: FormData): Promise<FormState> {
+  try {
+    const req = await db.rescheduleRequest.findUnique({ where: { id: str(f, "requestId") }, include: { booking: { include: { city: true } } } });
+    if (!req) return { error: "Permintaan tidak ditemukan" };
+    const b = req.booking;
+    const u = await requirePerm("bookings.manage", b.cityId);
+    if (req.status !== "PENDING") return { error: "Permintaan ini sudah diputuskan" };
+    const note = str(f, "note") || null;
+
+    if (str(f, "decision") === "reject") {
+      if (!note) return { error: "Tulis alasan penolakan (tampil ke klien)" };
+      await db.rescheduleRequest.update({ where: { id: req.id }, data: { status: "REJECTED", decisionNote: note, decidedById: u.id, decidedAt: new Date() } });
+      await audit(u.id, "reschedule.reject", "Booking", b.id, { note });
+      revalidatePath(`/admin/bookings/${b.id}`);
+      return { ok: "Reschedule ditolak" };
+    }
+
+    if (!["PENDING_DP", "CONFIRMED"].includes(b.status) || b.checkedInAt) return { error: "Booking ini sudah tidak bisa dipindah jadwalnya" };
+    const startAt = req.toStartAt;
+    const endAt = new Date(startAt.getTime() + (b.endAt.getTime() - b.startAt.getTime()));
+    const result = await db.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${b.cityId}))`;
+      const problem = await slotProblem(tx, b.city, startAt, endAt, b.id);
+      if (problem) return { problem };
+      const keepPhotographer = b.photographerId ? await photographerFree(tx, b.photographerId, startAt, endAt, b.city.bufferMinutes, b.id) : true;
+      await tx.booking.update({
+        where: { id: b.id },
+        data: { startAt, endAt, rescheduleCount: { increment: 1 }, ...(keepPhotographer ? {} : { photographerId: null }) },
+      });
+      await tx.rescheduleRequest.update({ where: { id: req.id }, data: { status: "APPROVED", decisionNote: note, decidedById: u.id, decidedAt: new Date() } });
+      return { keepPhotographer };
+    });
+    if ("problem" in result && result.problem) return { error: SLOT_MESSAGE[result.problem] };
+    await audit(u.id, "reschedule.approve", "Booking", b.id, { from: b.startAt, to: startAt });
+    revalidatePath(`/admin/bookings/${b.id}`);
+    revalidatePath("/admin");
+    return {
+      ok: result.keepPhotographer
+        ? "Jadwal dipindah"
+        : "Jadwal dipindah. Fotografer sebelumnya bentrok di jam baru, jadi penugasannya dilepas. Tugaskan ulang.",
+    };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+// ───────── File mentah (fotografer → editor) ─────────
+
+export async function saveRawLink(_: FormState, f: FormData): Promise<FormState> {
+  try {
+    const b = await bookingOr404(str(f, "bookingId"));
+    const u = await requirePerm("gallery.manage", b.cityId);
+    const link = str(f, "rawLink");
+    if (link && !/^https?:\/\/\S+$/i.test(link)) return { error: "Link harus diawali https://" };
+    const rawNote = str(f, "rawNote").slice(0, 2000) || null;
+    await db.booking.update({ where: { id: b.id }, data: { rawLink: link || null, rawNote } });
+    await audit(u.id, "raw.link", "Booking", b.id, { link });
+    revalidatePath(`/admin/bookings/${b.id}`);
+    revalidatePath(`/fotografer/sesi/${b.id}`);
+    return { ok: "Link file mentah disimpan" };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+export async function deleteRawFile(id: string) {
+  const raw = await db.rawFile.findUnique({ where: { id }, include: { booking: true } });
+  if (!raw) return;
+  const u = await requirePerm("gallery.manage", raw.booking.cityId);
+  await db.rawFile.delete({ where: { id } });
+  await storage().remove(raw.key).catch(() => {});
+  await audit(u.id, "raw.delete", "Booking", raw.bookingId, { filename: raw.filename });
+  revalidatePath(`/admin/bookings/${raw.bookingId}`);
+  revalidatePath(`/fotografer/sesi/${raw.bookingId}`);
 }

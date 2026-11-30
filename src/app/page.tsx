@@ -191,7 +191,7 @@ export default async function Home() {
         <div className="rounded-3xl bg-brand p-8 text-white md:p-12">
           <h2 className="text-4xl md:text-5xl">Booking di kota kamu</h2>
           <p className="mt-2 text-white/75">Harga dan jadwal menyesuaikan kota.</p>
-          <CityPicker cities={cities.map((c) => ({ slug: c.slug, name: c.name }))} />
+          <CityPicker cities={cities.map((c) => ({ slug: c.slug, name: c.name, lat: c.latitude, lng: c.longitude }))} />
         </div>
       </section>
 

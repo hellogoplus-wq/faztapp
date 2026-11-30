@@ -23,10 +23,11 @@ function formatBytes(bytes: number) {
   return `${parseFloat((bytes / Math.pow(1024, i)).toFixed(1))} ${["B", "KB", "MB", "GB"][i]}`;
 }
 
-function send(url: string, body: FormData, onProgress: (p: number) => void): Promise<void> {
+function send(url: string, body: FormData | File, onProgress: (p: number) => void): Promise<void> {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open("POST", url);
+    if (body instanceof File) xhr.setRequestHeader("Content-Type", body.type || "application/octet-stream");
     xhr.upload.onprogress = (e) => e.lengthComputable && onProgress((e.loaded / e.total) * 100);
     xhr.onload = () => {
       if (xhr.status >= 200 && xhr.status < 300) return resolve();
@@ -50,6 +51,10 @@ export function Uploader({
   title = "Upload foto hasil edit",
   hint = "JPG export Lightroom (Fazt style). Bisa pilih banyak sekaligus.",
   maxSizeMB = 80,
+  accept = ACCEPT,
+  acceptLabel = "JPG, PNG, WEBP",
+  sendAs = "form",
+  parallel = 3,
 }: {
   galleryId?: string;
   startSort?: number;
@@ -58,6 +63,12 @@ export function Uploader({
   title?: string;
   hint?: string;
   maxSizeMB?: number;
+  /** Daftar MIME dipisah koma, atau "*" untuk semua jenis file. */
+  accept?: string;
+  acceptLabel?: string;
+  /** "body": isi file dikirim langsung (untuk file besar, nama file di ?name=). */
+  sendAs?: "form" | "body";
+  parallel?: number;
 }) {
   const url = endpoint ?? `/api/admin/galleries/${galleryId}/photos`;
   const [items, setItems] = useState<Item[]>([]);
@@ -78,26 +89,32 @@ export function Uploader({
       while (next < batch.length) {
         const it = batch[next++];
         patch(it.id, { status: "uploading", progress: 0, error: undefined });
-        const body = new FormData();
-        body.append("file", it.file);
-        body.append("sort", String(it.sort));
-        for (const [k, v] of Object.entries(fields?.() ?? {})) body.append(k, v);
+        let body: FormData | File = it.file;
+        let target = url;
+        if (sendAs === "form") {
+          body = new FormData();
+          body.append("file", it.file);
+          body.append("sort", String(it.sort));
+          for (const [k, v] of Object.entries(fields?.() ?? {})) body.append(k, v);
+        } else {
+          target = `${url}${url.includes("?") ? "&" : "?"}name=${encodeURIComponent(it.file.name)}`;
+        }
         try {
-          await send(url, body, (p) => patch(it.id, { progress: Math.min(p, 99) }));
+          await send(target, body, (p) => patch(it.id, { progress: Math.min(p, 99) }));
           patch(it.id, { status: "done", progress: 100 });
         } catch (e) {
           patch(it.id, { status: "error", error: (e as Error).message });
         }
       }
     };
-    await Promise.all([worker(), worker(), worker()]);
+    await Promise.all(Array.from({ length: Math.max(1, parallel) }, () => worker()));
     setBusy(false);
     router.refresh();
   }
 
   function add(list: FileList | File[]) {
     const files = Array.from(list)
-      .filter((f) => ACCEPT.split(",").includes(f.type))
+      .filter((f) => accept === "*" || accept.split(",").includes(f.type))
       .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
     const batch: Item[] = files.map((file) => ({
       id: Math.random().toString(36).slice(2, 9),
@@ -167,8 +184,8 @@ export function Uploader({
             <FaCloudUploadAlt className="size-5" />
           </div>
           <div className="flex flex-col items-center gap-1 text-center">
-            <p className="text-sm font-medium text-foreground">{dragging ? "Lepaskan untuk menambah foto" : "Tarik & lepas, atau klik untuk memilih"}</p>
-            <p className="text-xs text-muted-foreground">JPG, PNG, WEBP · maks. {maxSizeMB} MB per foto</p>
+            <p className="text-sm font-medium text-foreground">{dragging ? "Lepaskan untuk menambah file" : "Tarik & lepas, atau klik untuk memilih"}</p>
+            <p className="text-xs text-muted-foreground">{acceptLabel} · maks. {maxSizeMB >= 1024 ? `${maxSizeMB / 1024} GB` : `${maxSizeMB} MB`} per file</p>
           </div>
         </button>
 
@@ -234,10 +251,10 @@ export function Uploader({
       <input
         ref={input}
         type="file"
-        accept={ACCEPT}
+        accept={accept === "*" ? undefined : accept}
         multiple
         className="sr-only"
-        aria-label="Pilih foto untuk diupload"
+        aria-label="Pilih file untuk diupload"
         onChange={(e) => {
           if (e.target.files?.length) add(e.target.files);
           e.target.value = "";

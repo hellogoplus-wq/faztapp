@@ -10,6 +10,8 @@ import { percentFromBp, rupiah } from "@/lib/pricing";
 import { activePromos, toView } from "@/lib/promo";
 import { PromoPopup } from "@/components/site/promo-popup";
 import { PromoCard } from "@/components/site/promo-card";
+import { SafeFigure } from "@/components/site/safe-img";
+import { portfolioPhotos } from "@/lib/portfolio";
 
 export const dynamic = "force-dynamic";
 
@@ -17,7 +19,12 @@ export default async function CityPage({ params }: { params: Promise<{ slug: str
   const { slug } = await params;
   const city = await db.city.findUnique({ where: { slug } });
   if (!city || !city.active) notFound();
-  const [services, addOns, promos] = await Promise.all([cityCatalog(city.id), cityAddOns(city.id), activePromos({ cityId: city.id }).then(toView)]);
+  const [services, addOns, promos, photos] = await Promise.all([
+    cityCatalog(city.id),
+    cityAddOns(city.id),
+    activePromos({ cityId: city.id }).then(toView),
+    portfolioPhotos(8, undefined, city.slug),
+  ]);
   const taxNote =
     city.taxEnabled && city.taxRateBp > 0
       ? `Harga ${city.pricesIncludeTax ? "sudah" : "belum"} termasuk ${city.taxName} ${percentFromBp(city.taxRateBp)}.`
@@ -30,6 +37,7 @@ export default async function CityPage({ params }: { params: Promise<{ slug: str
         <div className="mx-auto max-w-6xl px-4 py-14">
           <p className="text-sm font-semibold tracking-widest text-primary uppercase">Pricelist</p>
           <h1 className="mt-2 text-5xl md:text-6xl">Fazt {city.name}</h1>
+          {city.about && <p className="mt-3 max-w-xl text-lg whitespace-pre-line">{city.about}</p>}
           <p className="mt-3 max-w-xl text-muted-foreground">
             Satu lokasi per sesi. DP {city.depositPercent}% untuk mengunci jadwal. Galeri siap dalam 24 jam setelah sesi.
           </p>
@@ -88,6 +96,27 @@ export default async function CityPage({ params }: { params: Promise<{ slug: str
         )}
         {taxNote && <p className="text-sm text-muted-foreground">{taxNote}</p>}
       </section>
+
+      {photos.length > 0 && (
+        <section className="border-t bg-paper" data-testid="city-portfolio">
+          <div className="mx-auto max-w-6xl px-4 py-14">
+            <div className="flex flex-wrap items-end justify-between gap-3">
+              <div>
+                <p className="text-sm font-semibold tracking-widest text-primary uppercase">Portfolio</p>
+                <h2 className="mt-2 text-4xl">Momen di {city.name}</h2>
+              </div>
+              <Link href={`/portfolio?kota=${city.slug}`} className="inline-flex items-center gap-1 text-sm font-semibold text-primary hover:underline">
+                Lihat semua <ArrowRight className="size-4" />
+              </Link>
+            </div>
+            <div className="mt-8 columns-2 gap-3 md:columns-4">
+              {photos.map((p) => (
+                <SafeFigure key={p.key} figureClassName="mb-3 break-inside-avoid overflow-hidden rounded-xl bg-muted" src={`${p.src}/web`} alt={p.label} width={p.width} height={p.height} loading="lazy" className="w-full" />
+              ))}
+            </div>
+          </div>
+        </section>
+      )}
       <SiteFooter />
       <PromoPopup promos={promos} />
     </div>

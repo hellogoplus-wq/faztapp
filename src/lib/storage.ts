@@ -1,7 +1,9 @@
 import "server-only";
-import { promises as fs, createReadStream } from "node:fs";
+import { promises as fs, createReadStream, createWriteStream } from "node:fs";
 import path from "node:path";
 import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
+import { Upload } from "@aws-sdk/lib-storage";
 import { S3Client, PutObjectCommand, GetObjectCommand, DeleteObjectCommand, HeadObjectCommand } from "@aws-sdk/client-s3";
 
 // Storage foto: "local" untuk dev/server tunggal, "s3" untuk penyedia S3-compatible mana pun
@@ -9,6 +11,8 @@ import { S3Client, PutObjectCommand, GetObjectCommand, DeleteObjectCommand, Head
 
 export interface Storage {
   put(key: string, body: Buffer, contentType: string): Promise<void>;
+  /** Simpan file besar tanpa menampung semuanya di memori (mis. file RAW). */
+  putStream(key: string, body: Readable, contentType: string): Promise<void>;
   get(key: string): Promise<Readable>;
   remove(key: string): Promise<void>;
   exists(key: string): Promise<boolean>;
@@ -25,6 +29,16 @@ class LocalStorage implements Storage {
     const p = this.file(key);
     await fs.mkdir(path.dirname(p), { recursive: true });
     await fs.writeFile(p, body);
+  }
+  async putStream(key: string, body: Readable) {
+    const p = this.file(key);
+    await fs.mkdir(path.dirname(p), { recursive: true });
+    try {
+      await pipeline(body, createWriteStream(p));
+    } catch (e) {
+      await fs.rm(p, { force: true });
+      throw e;
+    }
   }
   async get(key: string) {
     const p = this.file(key);
@@ -54,6 +68,10 @@ class S3Storage implements Storage {
   }
   async put(key: string, body: Buffer, contentType: string) {
     await this.client.send(new PutObjectCommand({ Bucket: this.bucket, Key: key, Body: body, ContentType: contentType }));
+  }
+  async putStream(key: string, body: Readable, contentType: string) {
+    // Multipart upload: potongan 8 MB, 2 paralel, memori tetap kecil walau file besar.
+    await new Upload({ client: this.client, params: { Bucket: this.bucket, Key: key, Body: body, ContentType: contentType }, partSize: 8 * 1024 * 1024, queueSize: 2 }).done();
   }
   async get(key: string) {
     const res = await this.client.send(new GetObjectCommand({ Bucket: this.bucket, Key: key }));

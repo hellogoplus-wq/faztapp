@@ -29,6 +29,10 @@ model City {
   taxName             String   @default("PPN")
   taxRateBp           Int      @default(0)
   pricesIncludeTax    Boolean  @default(true)
+  // Lokasi (GPS) untuk fitur "kota terdekat" di halaman klien.
+  latitude            Float?
+  longitude           Float?
+  about               String?  @db.Text // deskripsi singkat di halaman kota
   createdAt           DateTime @default(now())
   updatedAt           DateTime @updatedAt
 
@@ -37,6 +41,7 @@ model City {
   coupons   Coupon[]
   bookings  Booking[]
   userRoles UserRole[]
+  portfolio PortfolioItem[]
 }
 
 // ───────────── Katalog ─────────────
@@ -97,20 +102,34 @@ model Price {
 // ───────────── Akses ─────────────
 
 model User {
-  id           String      @id @default(cuid())
-  email        String      @unique
-  name         String
-  phone        String?
-  passwordHash String
-  active       Boolean     @default(true)
-  createdAt    DateTime    @default(now())
-  roles        UserRole[]
-  payments     Payment[]
-  auditLogs    AuditLog[]
-  checkIns     Booking[]   @relation("CheckIns")
-  assignments  Booking[]   @relation("Assignments")
-  blocks       TimeBlock[] @relation("UserBlocks")
-  blocksMade   TimeBlock[] @relation("BlocksCreated")
+  id                  String              @id @default(cuid())
+  email               String              @unique
+  name                String
+  phone               String?
+  passwordHash        String
+  active              Boolean             @default(true)
+  createdAt           DateTime            @default(now())
+  roles               UserRole[]
+  payments            Payment[]
+  auditLogs           AuditLog[]
+  checkIns            Booking[]           @relation("CheckIns")
+  assignments         Booking[]           @relation("Assignments")
+  blocks              TimeBlock[]         @relation("UserBlocks")
+  blocksMade          TimeBlock[]         @relation("BlocksCreated")
+  // Profil fotografer (diisi sendiri di portal fotografer).
+  avatarKey           String?
+  instagram           String?
+  bio                 String?             @db.Text // tentang diri / karakter
+  gear                String?             @db.Text // kamera, lensa, lighting
+  style               String?             @db.Text // gaya foto
+  address             String?             @db.Text
+  birthDate           DateTime?           @db.Date
+  bankName            String?
+  bankAccount         String?
+  bankHolder          String?
+  rawFiles            RawFile[]
+  proofReviews        PaymentProof[]
+  rescheduleDecisions RescheduleRequest[]
 }
 
 // Role = kumpulan izin. Bisa ditambah dari panel tanpa ubah kode.
@@ -163,55 +182,64 @@ enum BookingStatus {
 }
 
 model Booking {
-  id             String        @id @default(cuid())
-  code           String        @unique // kode pendek untuk klien, mis. FZ-7K3Q9
-  cityId         String
-  clientId       String
-  packageId      String
-  startAt        DateTime
-  endAt          DateTime
-  location       String
-  people         Int?
-  notes          String?       @db.Text
-  status         BookingStatus @default(PENDING_DP)
+  id              String        @id @default(cuid())
+  code            String        @unique // kode pendek untuk klien, mis. FZ-7K3Q9
+  cityId          String
+  clientId        String
+  packageId       String
+  startAt         DateTime
+  endAt           DateTime
+  location        String
+  people          Int?
+  notes           String?       @db.Text
+  status          BookingStatus @default(PENDING_DP)
   // Harga dibekukan saat booking dibuat.
-  subtotal       Int
-  taxName        String?
-  taxRateBp      Int           @default(0)
-  taxInclusive   Boolean       @default(true)
-  taxAmount      Int           @default(0)
-  couponId       String?
-  discountAmount Int           @default(0) // potongan kupon (sebelum pajak), dibekukan saat booking
-  total          Int
-  depositAmount  Int
-  paidAmount     Int           @default(0)
+  subtotal        Int
+  taxName         String?
+  taxRateBp       Int           @default(0)
+  taxInclusive    Boolean       @default(true)
+  taxAmount       Int           @default(0)
+  couponId        String?
+  discountAmount  Int           @default(0) // potongan kupon (sebelum pajak), dibekukan saat booking
+  total           Int
+  depositAmount   Int
+  paidAmount      Int           @default(0)
   // Jejak SLA
-  confirmedAt    DateTime?
+  confirmedAt     DateTime?
   // Check-in QR: sesi resmi dimulai saat fotografer scan QR di HP klien.
-  checkedInAt    DateTime?
-  checkedInById  String?
-  extraMinutes   Int           @default(0)
-  checkedOutAt   DateTime?
-  checkoutBy     String? // CLIENT | STAFF
-  shotAt         DateTime?
-  publishedAt    DateTime?
-  cancelledAt    DateTime?
-  createdAt      DateTime      @default(now())
-  updatedAt      DateTime      @updatedAt
+  checkedInAt     DateTime?
+  checkedInById   String?
+  extraMinutes    Int           @default(0)
+  checkedOutAt    DateTime?
+  checkoutBy      String? // CLIENT | STAFF
+  shotAt          DateTime?
+  publishedAt     DateTime?
+  cancelledAt     DateTime?
+  cancelReason    String?       @db.Text
+  cancelledBy     String? // CLIENT | STAFF
+  rescheduleCount Int           @default(0) // jatah reschedule klien: 1x
+  // File mentah dari fotografer: link (Google Drive, dll.) dan/atau file yang diupload.
+  rawLink         String?
+  rawNote         String?       @db.Text
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
 
-  city             City              @relation(fields: [cityId], references: [id])
-  client           Client            @relation(fields: [clientId], references: [id])
-  package          Package           @relation(fields: [packageId], references: [id])
-  checkedInBy      User?             @relation("CheckIns", fields: [checkedInById], references: [id])
+  city             City                @relation(fields: [cityId], references: [id])
+  client           Client              @relation(fields: [clientId], references: [id])
+  package          Package             @relation(fields: [packageId], references: [id])
+  checkedInBy      User?               @relation("CheckIns", fields: [checkedInById], references: [id])
   photographerId   String?
-  photographer     User?             @relation("Assignments", fields: [photographerId], references: [id])
-  coupon           Coupon?           @relation(fields: [couponId], references: [id])
+  photographer     User?               @relation("Assignments", fields: [photographerId], references: [id])
+  coupon           Coupon?             @relation(fields: [couponId], references: [id])
   redemption       CouponRedemption?
   // Klien mengizinkan foto sesi ini dipakai sebagai portfolio Fazt.
-  portfolioConsent Boolean           @default(false)
+  portfolioConsent Boolean             @default(false)
   items            BookingItem[]
   payments         Payment[]
   gallery          Gallery?
+  proofs           PaymentProof[]
+  reschedules      RescheduleRequest[]
+  rawFiles         RawFile[]
 
   @@index([cityId, startAt])
   @@index([photographerId, startAt])
@@ -231,16 +259,82 @@ model BookingItem {
 }
 
 model Payment {
-  id           String   @id @default(cuid())
+  id           String        @id @default(cuid())
   bookingId    String
   kind         String // DP | PELUNASAN | LAINNYA | REFUND
   amount       Int // negatif untuk refund
   method       String // transfer, QRIS, tunai, ...
   note         String?
   recordedById String?
-  paidAt       DateTime @default(now())
+  paidAt       DateTime      @default(now())
+  booking      Booking       @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  recordedBy   User?         @relation(fields: [recordedById], references: [id])
+  proof        PaymentProof?
+}
+
+enum ReviewStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+// Bukti bayar yang diupload klien. Tim cek dulu; jika disetujui → jadi Payment.
+// (Nanti QRIS/payment gateway langsung membuat Payment tanpa langkah ini.)
+model PaymentProof {
+  id            String       @id @default(cuid())
+  bookingId     String
+  amount        Int
+  bankName      String // bank/e-wallet pengirim
+  accountName   String // nama pemilik rekening pengirim
+  accountNumber String?
+  imageKey      String
+  note          String?
+  status        ReviewStatus @default(PENDING)
+  reviewNote    String?
+  reviewedById  String?
+  reviewedAt    DateTime?
+  paymentId     String?      @unique
+  createdAt     DateTime     @default(now())
+  booking       Booking      @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  reviewedBy    User?        @relation(fields: [reviewedById], references: [id])
+  payment       Payment?     @relation(fields: [paymentId], references: [id], onDelete: SetNull)
+
+  @@index([status])
+  @@index([bookingId])
+}
+
+// Permintaan reschedule dari klien (maks. 1x per booking), wajib dikonfirmasi tim.
+model RescheduleRequest {
+  id           String       @id @default(cuid())
+  bookingId    String
+  fromStartAt  DateTime
+  toStartAt    DateTime
+  reason       String       @db.Text
+  status       ReviewStatus @default(PENDING)
+  decisionNote String?
+  decidedById  String?
+  decidedAt    DateTime?
+  createdAt    DateTime     @default(now())
+  booking      Booking      @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  decidedBy    User?        @relation(fields: [decidedById], references: [id])
+
+  @@index([status])
+  @@index([bookingId])
+}
+
+// File mentah (RAW/ZIP) yang diupload fotografer untuk editor.
+model RawFile {
+  id           String   @id @default(cuid())
+  bookingId    String
+  filename     String
+  key          String
+  bytes        Int
+  uploadedById String?
+  createdAt    DateTime @default(now())
   booking      Booking  @relation(fields: [bookingId], references: [id], onDelete: Cascade)
-  recordedBy   User?    @relation(fields: [recordedById], references: [id])
+  uploadedBy   User?    @relation(fields: [uploadedById], references: [id], onDelete: SetNull)
+
+  @@index([bookingId])
 }
 
 // ───────────── Galeri ─────────────
@@ -373,6 +467,7 @@ model PortfolioItem {
   id        String   @id @default(cuid())
   title     String?
   serviceId String?
+  cityId    String? // kosong = tampil di semua kota
   webKey    String
   thumbKey  String
   width     Int
@@ -381,6 +476,7 @@ model PortfolioItem {
   active    Boolean  @default(true)
   createdAt DateTime @default(now())
   service   Service? @relation(fields: [serviceId], references: [id], onDelete: SetNull)
+  city      City?    @relation(fields: [cityId], references: [id], onDelete: SetNull)
 }
 
 // ───────── Konten: FAQ & promo ─────────

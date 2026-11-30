@@ -16,7 +16,9 @@ import type { Permission } from "@/lib/permissions";
 import { percentFromBp, rupiah } from "@/lib/pricing";
 import { fmtDateTime, waLink } from "@/lib/util";
 import { cn } from "@/lib/utils";
-import { addPayment, assignPhotographer, deleteBooking, deleteGallery, deletePayment, deletePhoto, setBookingStatus, togglePortfolioPhoto } from "../../../actions";
+import { addPayment, assignPhotographer, decideReschedule, deleteBooking, deleteGallery, deletePayment, deletePhoto, reviewProof, setBookingStatus, togglePortfolioPhoto } from "../../../actions";
+import { Textarea } from "@/components/ui/textarea";
+import { RawFilesPanel } from "@/components/staff/raw-files";
 import { ConfirmButton } from "@/components/admin/confirm-button";
 
 type Transition = { to: string; label: string; perm: Permission; variant?: "default" | "outline" | "destructive"; confirm?: string };
@@ -33,6 +35,9 @@ export default async function BookingDetail({ params }: { params: Promise<{ id: 
       coupon: true,
       items: true,
       payments: { orderBy: { paidAt: "asc" }, include: { recordedBy: true } },
+      proofs: { orderBy: { createdAt: "desc" }, include: { reviewedBy: true } },
+      reschedules: { orderBy: { createdAt: "desc" }, include: { decidedBy: true } },
+      rawFiles: { orderBy: { createdAt: "asc" }, include: { uploadedBy: true } },
       gallery: { include: { photos: { orderBy: [{ sort: "asc" }, { createdAt: "asc" }] } } },
     },
   });
@@ -152,6 +157,92 @@ export default async function BookingDetail({ params }: { params: Promise<{ id: 
         </p>
       )}
 
+      {b.status === "CANCELLED" && (
+        <p className="rounded-lg bg-destructive/5 px-3 py-2 text-sm text-destructive">
+          Dibatalkan {b.cancelledBy === "CLIENT" ? "oleh klien" : b.cancelledBy === "STAFF" ? "oleh tim" : ""}{b.cancelledAt ? ` · ${fmtDateTime(b.cancelledAt, tz)}` : ""}
+          {b.cancelReason ? ` · Alasan: ${b.cancelReason}` : ""}. DP non-refundable.
+        </p>
+      )}
+
+      {b.reschedules.length > 0 && (
+        <Panel title="Reschedule" description={`Jatah klien 1x · terpakai ${b.rescheduleCount}x`} data-testid="admin-reschedules">
+          <ul className="divide-y text-sm">
+            {b.reschedules.map((r) => (
+              <li key={r.id} className="space-y-2 py-3">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <p className="font-medium">{fmtDateTime(r.fromStartAt, tz)} → {fmtDateTime(r.toStartAt, tz)}</p>
+                    <p className="text-muted-foreground">Alasan klien: {r.reason}</p>
+                    {r.status !== "PENDING" && (
+                      <p className="text-xs text-muted-foreground">
+                        {r.status === "APPROVED" ? "Disetujui" : "Ditolak"}{r.decidedBy ? ` oleh ${r.decidedBy.name}` : ""}{r.decidedAt ? ` · ${fmtDateTime(r.decidedAt, tz)}` : ""}{r.decisionNote ? ` · ${r.decisionNote}` : ""}
+                      </p>
+                    )}
+                  </div>
+                  <ReviewBadge status={r.status} />
+                </div>
+                {r.status === "PENDING" && can("bookings.manage") && (
+                  <div className="flex flex-wrap items-end gap-3">
+                    <ActionForm action={decideReschedule} submitLabel="Setujui jadwal baru" submitSize="default" confirmText="Pindahkan jadwal booking ini?">
+                      <input type="hidden" name="requestId" value={r.id} />
+                      <input type="hidden" name="decision" value="approve" />
+                    </ActionForm>
+                    <ActionForm action={decideReschedule} submitLabel="Tolak" submitVariant="outline" submitSize="default" className="flex-row items-end gap-2">
+                      <input type="hidden" name="requestId" value={r.id} />
+                      <input type="hidden" name="decision" value="reject" />
+                      <Input name="note" placeholder="Alasan tolak (tampil ke klien)" className="w-64" />
+                    </ActionForm>
+                  </div>
+                )}
+              </li>
+            ))}
+          </ul>
+        </Panel>
+      )}
+
+      {b.proofs.length > 0 && (
+        <Panel title="Bukti bayar dari klien" description="Cek mutasi rekening dulu, baru konfirmasi. Disetujui = otomatis tercatat sebagai pembayaran." data-testid="admin-proofs">
+          <ul className="divide-y text-sm">
+            {b.proofs.map((p) => (
+              <li key={p.id} className="flex flex-wrap gap-4 py-3">
+                <a href={`/api/proof/${p.id}`} target="_blank" rel="noreferrer" className="shrink-0">
+                  {p.imageKey.endsWith(".pdf") ? (
+                    <span className="flex size-20 items-center justify-center rounded-lg border bg-muted text-xs font-semibold">PDF</span>
+                  ) : (
+                    <img src={`/api/proof/${p.id}`} alt="Bukti transfer" className="size-20 rounded-lg border object-cover" />
+                  )}
+                </a>
+                <div className="min-w-0 flex-1 space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="font-semibold tabular-nums">{rupiah(p.amount)}</p>
+                    <ReviewBadge status={p.status} />
+                  </div>
+                  <p>{p.bankName} · a.n. {p.accountName}{p.accountNumber ? ` · ${p.accountNumber}` : ""}</p>
+                  <p className="text-xs text-muted-foreground">
+                    Diupload {fmtDateTime(p.createdAt, tz)}{p.note ? ` · ${p.note}` : ""}
+                    {p.reviewedBy ? ` · dicek ${p.reviewedBy.name}` : ""}{p.reviewNote ? ` · ${p.reviewNote}` : ""}
+                  </p>
+                  {p.status === "PENDING" && can("payments.manage") && (
+                    <div className="flex flex-wrap items-end gap-3 pt-2">
+                      <ActionForm action={reviewProof} submitLabel="Konfirmasi paid" submitSize="default" className="flex-row items-end gap-2">
+                        <input type="hidden" name="proofId" value={p.id} />
+                        <input type="hidden" name="decision" value="approve" />
+                        <Input name="amount" defaultValue={p.amount} inputMode="numeric" className="w-36" aria-label="Nominal diterima" />
+                      </ActionForm>
+                      <ActionForm action={reviewProof} submitLabel="Tolak" submitVariant="outline" submitSize="default" className="flex-row items-end gap-2">
+                        <input type="hidden" name="proofId" value={p.id} />
+                        <input type="hidden" name="decision" value="reject" />
+                        <Input name="note" placeholder="Alasan (mis. dana belum masuk)" className="w-60" />
+                      </ActionForm>
+                    </div>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ul>
+        </Panel>
+      )}
+
       <div className="grid gap-4 lg:grid-cols-2">
         <Panel title="Fotografer" description={b.photographer ? `Ditugaskan: ${b.photographer.name}` : "Belum ada fotografer"}>
           {can("bookings.manage") ? (
@@ -243,6 +334,16 @@ export default async function BookingDetail({ params }: { params: Promise<{ id: 
         </Panel>
       </div>
 
+      {(b.rawLink || b.rawFiles.length > 0 || can("gallery.manage")) && b.status !== "CANCELLED" && b.status !== "PENDING_DP" && (
+        <RawFilesPanel
+          bookingId={b.id}
+          link={b.rawLink}
+          note={b.rawNote}
+          files={b.rawFiles.map((r) => ({ id: r.id, filename: r.filename, bytes: r.bytes, by: r.uploadedBy?.name ?? null, at: fmtDateTime(r.createdAt, tz) }))}
+          canEdit={can("gallery.manage")}
+        />
+      )}
+
       {b.gallery && (
         <Panel
           title="Galeri"
@@ -323,4 +424,14 @@ export default async function BookingDetail({ params }: { params: Promise<{ id: 
       )}
     </AdminPage>
   );
+}
+
+function ReviewBadge({ status }: { status: "PENDING" | "APPROVED" | "REJECTED" }) {
+  const map = {
+    PENDING: ["Perlu dicek", "bg-amber-500/15 text-amber-700 dark:text-amber-400"],
+    APPROVED: ["Disetujui", "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400"],
+    REJECTED: ["Ditolak", "bg-destructive/10 text-destructive"],
+  } as const;
+  const [label, cls] = map[status];
+  return <span className={cn("rounded-full px-2.5 py-0.5 text-xs font-medium", cls)}>{label}</span>;
 }

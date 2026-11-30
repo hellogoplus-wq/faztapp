@@ -27,9 +27,9 @@ export function AdminPage({
   );
 }
 
-export function Panel({ title, description, children, className, actions }: { title?: string; description?: string; children: React.ReactNode; className?: string; actions?: React.ReactNode }) {
+export function Panel({ title, description, children, className, actions, "data-testid": testId }: { title?: string; description?: string; children: React.ReactNode; className?: string; actions?: React.ReactNode; "data-testid"?: string }) {
   return (
-    <section className={cn("rounded-2xl border p-5", className)}>
+    <section className={cn("rounded-2xl border p-5", className)} data-testid={testId}>
       {(title || actions) && (
         <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
           <div>

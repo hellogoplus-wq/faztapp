@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowRight, CalendarDays, MapPin, MessageCircle, Wallet } from "lucide-react";
+import { ArrowRight, CalendarClock, CalendarDays, Clock, FileCheck2, LogIn, MapPin, MessageCircle, Wallet } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { SiteHeader } from "@/components/site/site-header";
@@ -11,6 +11,15 @@ import { percentFromBp, rupiah } from "@/lib/pricing";
 import { liveState } from "@/lib/session";
 import { STATUS_LABEL } from "@/lib/status";
 import { fmtDateTime, waLink } from "@/lib/util";
+import { currentClient } from "@/lib/client-auth";
+import { RESCHEDULE_LIMIT, clientCanChange } from "@/lib/slots";
+import { bookingEvent } from "@/lib/booking-event";
+import { googleCalendarUrl } from "@/lib/ics";
+import { AddToCalendar } from "@/components/site/add-to-calendar";
+import { CancelButton, ProofForm, RescheduleButton } from "./client-panels";
+
+const PROOF_LABEL = { PENDING: "Sedang dicek", APPROVED: "Diterima", REJECTED: "Ditolak" } as const;
+const PROOF_CLASS = { PENDING: "bg-amber-500/15 text-amber-700", APPROVED: "bg-emerald-500/15 text-emerald-700", REJECTED: "bg-destructive/10 text-destructive" } as const;
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Booking kamu", robots: { index: false } };
@@ -19,9 +28,26 @@ export default async function BookingStatus({ params }: { params: Promise<{ code
   const { code } = await params;
   const b = await db.booking.findUnique({
     where: { code },
-    include: { city: true, client: true, items: true, gallery: true, coupon: true, package: { include: { service: true } } },
+    include: {
+      city: true,
+      client: true,
+      items: true,
+      gallery: true,
+      coupon: true,
+      package: { include: { service: true } },
+      proofs: { orderBy: { createdAt: "desc" } },
+      reschedules: { orderBy: { createdAt: "desc" } },
+    },
   });
   if (!b) notFound();
+  const me = await currentClient();
+  const mine = me?.id === b.clientId;
+  const tz = b.city.timezone;
+  const changeable = clientCanChange(b);
+  const pendingRs = b.reschedules.find((r) => r.status === "PENDING");
+  const lastRs = b.reschedules[0];
+  const pendingProof = b.proofs.filter((p) => p.status === "PENDING").reduce((s, p) => s + p.amount, 0);
+  const minDate = new Date().toLocaleDateString("en-CA", { timeZone: tz });
   const live = b.status === "CONFIRMED" || b.checkedOutAt ? await liveState(b.code) : null;
   const due = b.total - b.paidAmount;
   const depositDue = Math.max(0, b.depositAmount - b.paidAmount);
@@ -42,16 +68,44 @@ export default async function BookingStatus({ params }: { params: Promise<{ code
           </Badge>
         </div>
 
+        {b.status === "CANCELLED" && (
+          <div className="rounded-3xl border border-destructive/30 bg-destructive/5 p-5 text-sm">
+            <p className="font-semibold text-destructive">Booking dibatalkan{b.cancelledAt ? ` · ${fmtDateTime(b.cancelledAt, tz)}` : ""}</p>
+            {b.cancelReason && <p className="mt-1 text-muted-foreground">Alasan: {b.cancelReason}</p>}
+            <p className="mt-1 text-muted-foreground">DP yang sudah dibayar tidak dapat dikembalikan.</p>
+          </div>
+        )}
+
         {b.status === "PENDING_DP" && (
           <div className="flex gap-4 rounded-3xl border border-primary/30 bg-primary/5 p-5">
             <Wallet className="mt-0.5 size-5 shrink-0 text-primary" />
             <div>
-              <p className="font-semibold">Langkah berikutnya: bayar DP {rupiah(depositDue)}</p>
+              <p className="font-semibold">
+                {pendingProof > 0 ? "Bukti bayar sedang dicek tim Fazt" : `Langkah berikutnya: bayar DP ${rupiah(depositDue)}`}
+              </p>
               {b.city.paymentInstructions && (
                 <p className="mt-1 text-sm whitespace-pre-line text-muted-foreground">{b.city.paymentInstructions}</p>
               )}
+              <p className="mt-1 text-sm text-muted-foreground">Setelah transfer, upload bukti bayar di bawah. Jadwal terkunci setelah tim mengonfirmasi.</p>
             </div>
           </div>
+        )}
+
+        {pendingRs && (
+          <div className="flex gap-4 rounded-3xl border border-amber-500/40 bg-amber-500/5 p-5 text-sm" data-testid="reschedule-pending">
+            <CalendarClock className="mt-0.5 size-5 shrink-0 text-amber-600" />
+            <div>
+              <p className="font-semibold">Reschedule menunggu konfirmasi tim</p>
+              <p className="mt-1 text-muted-foreground">
+                Dari {fmtDateTime(pendingRs.fromStartAt, tz)} → <strong className="text-foreground">{fmtDateTime(pendingRs.toStartAt, tz)}</strong>. Jadwal lama tetap berlaku sampai dikonfirmasi.
+              </p>
+            </div>
+          </div>
+        )}
+        {!pendingRs && lastRs?.status === "REJECTED" && b.status !== "CANCELLED" && (
+          <p className="rounded-2xl bg-muted px-4 py-3 text-sm">
+            Permintaan reschedule ke {fmtDateTime(lastRs.toStartAt, tz)} <strong>tidak disetujui</strong>{lastRs.decisionNote ? `: ${lastRs.decisionNote}` : "."}
+          </p>
         )}
 
         {live && (b.status === "CONFIRMED" || b.status === "SHOT") && <ClientSession initial={live} />}
@@ -67,7 +121,7 @@ export default async function BookingStatus({ params }: { params: Promise<{ code
         <div className="rounded-3xl border bg-background p-6">
           <div className="space-y-1.5 text-sm">
             <p className="flex items-center gap-2 font-semibold">
-              <CalendarDays className="size-4 text-muted-foreground" /> {fmtDateTime(b.startAt, b.city.timezone)} · Fazt {b.city.name}
+              <CalendarDays className="size-4 text-muted-foreground" /> {fmtDateTime(b.startAt, tz)} · Fazt {b.city.name}
             </p>
             <p className="flex items-center gap-2 text-muted-foreground">
               <MapPin className="size-4" /> {b.location}
@@ -112,6 +166,61 @@ export default async function BookingStatus({ params }: { params: Promise<{ code
           </dl>
         </div>
 
+        {b.proofs.length > 0 && (
+          <div className="rounded-3xl border bg-background p-6" data-testid="proofs">
+            <p className="flex items-center gap-2 font-semibold"><FileCheck2 className="size-4 text-muted-foreground" /> Bukti bayar</p>
+            <ul className="mt-3 divide-y text-sm">
+              {b.proofs.map((p) => (
+                <li key={p.id} className="flex items-start justify-between gap-3 py-2.5">
+                  <div>
+                    <p className="font-medium tabular-nums">{rupiah(p.amount)} · {p.bankName} a.n. {p.accountName}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {fmtDateTime(p.createdAt, tz)}
+                      {mine && <> · <a href={`/api/proof/${p.id}`} target="_blank" rel="noreferrer" className="underline">lihat</a></>}
+                    </p>
+                    {p.status === "REJECTED" && p.reviewNote && <p className="mt-1 text-xs text-destructive">Alasan: {p.reviewNote}</p>}
+                  </div>
+                  <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium ${PROOF_CLASS[p.status]}`}>{PROOF_LABEL[p.status]}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        {b.status !== "CANCELLED" && due - pendingProof > 0 && (
+          <div className="rounded-3xl border bg-background p-6" data-testid="proof-form">
+            {mine ? (
+              <ProofForm
+                code={b.code}
+                suggested={b.status === "PENDING_DP" ? Math.max(0, depositDue - pendingProof) : due - pendingProof}
+                label={b.status === "PENDING_DP" ? "Upload bukti bayar DP" : "Upload bukti pelunasan"}
+              />
+            ) : (
+              <LoginHint code={b.code} text="Masuk ke akun kamu untuk upload bukti bayar." />
+            )}
+          </div>
+        )}
+
+        {changeable && (
+          <div className="space-y-3 rounded-3xl border bg-background p-6" data-testid="booking-actions">
+            <div className="flex flex-wrap gap-3">
+              <AddToCalendar icsUrl={`/api/b/${b.code}/ics`} googleUrl={googleCalendarUrl(bookingEvent(b))} />
+              {mine && !pendingRs && b.rescheduleCount < RESCHEDULE_LIMIT && (
+                <RescheduleButton code={b.code} minDate={minDate} current={fmtDateTime(b.startAt, tz)} />
+              )}
+              {mine && <CancelButton code={b.code} paid={b.paidAmount > 0 ? rupiah(b.paidAmount) : null} />}
+            </div>
+            <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+              <Clock className="size-3.5" />
+              {b.rescheduleCount >= RESCHEDULE_LIMIT
+                ? "Jatah reschedule sudah terpakai."
+                : `Reschedule maks. ${RESCHEDULE_LIMIT}x, wajib dikonfirmasi tim.`}{" "}
+              Pembatalan: DP tidak dapat dikembalikan.
+            </p>
+            {!mine && <LoginHint code={b.code} text="Masuk ke akun kamu untuk reschedule atau membatalkan." />}
+          </div>
+        )}
+
         <div className="flex flex-wrap gap-3">
           {b.city.whatsapp && (
             <Button asChild variant="outline" size="lg" className="rounded-full">
@@ -127,5 +236,13 @@ export default async function BookingStatus({ params }: { params: Promise<{ code
       </main>
       <SiteFooter />
     </div>
+  );
+}
+
+function LoginHint({ code, text }: { code: string; text: string }) {
+  return (
+    <Link href={`/masuk?next=${encodeURIComponent(`/b/${code}`)}`} className="flex items-center gap-2 text-sm font-medium text-primary hover:underline">
+      <LogIn className="size-4" /> {text}
+    </Link>
   );
 }

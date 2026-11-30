@@ -224,7 +224,7 @@ async function staffLogin(page, email, password) {
   ok(await seen(cam.locator("text=dikonfirmasi klien")), "fotografer melihat sesi diakhiri klien");
 
   // ── 7. Upload oleh fotografer, terbit oleh owner ──
-  await cam.setInputFiles("input[type=file]", PHOTOS);
+  await cam.setInputFiles("input[type=file][accept^=image]", PHOTOS);
   await cam.waitForSelector("text=5/5 terupload.", { timeout: 60000 });
   await cam.reload();
   const order = await cam.locator("section img").evaluateAll((els) => els.map((e) => e.alt));

@@ -27,7 +27,7 @@ export default async function Dashboard() {
   const now = new Date();
   const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
 
-  const [monthBookings, published, payments, upcoming, running, pendingDp] = await Promise.all([
+  const [monthBookings, published, payments, upcoming, running, pendingDp, proofsWaiting, rsWaiting] = await Promise.all([
     db.booking.count({ where: { ...scope, status: { not: "CANCELLED" }, startAt: { gte: monthStart } } }),
     db.booking.findMany({ where: { ...scope, publishedAt: { gte: monthStart } }, select: { shotAt: true, publishedAt: true } }),
     db.payment.aggregate({ where: { paidAt: { gte: monthStart }, booking: scope }, _sum: { amount: true } }),
@@ -39,6 +39,8 @@ export default async function Dashboard() {
     }),
     db.booking.findMany({ where: { ...scope, status: "SHOT" }, orderBy: { shotAt: "asc" }, include: { client: true, city: true, photographer: true } }),
     db.booking.count({ where: { ...scope, status: "PENDING_DP" } }),
+    db.paymentProof.count({ where: { status: "PENDING", booking: scope } }),
+    db.rescheduleRequest.count({ where: { status: "PENDING", booking: scope } }),
   ]);
   const rate = onTimeRate(published);
   const store = userCan(user, "reports.view") ? await storageCheck() : null;
@@ -67,6 +69,20 @@ export default async function Dashboard() {
               <p>Periksa pengaturan S3 (bucket, endpoint, access key). File mungkin terhapus atau bucket berganti.</p>
             )}
           </div>
+        </div>
+      )}
+      {(proofsWaiting > 0 || rsWaiting > 0) && (
+        <div className="flex flex-wrap gap-3" data-testid="to-review">
+          {proofsWaiting > 0 && (
+            <Link href="/admin/bookings?cek=bukti" className="flex items-center gap-3 rounded-2xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm font-medium hover:bg-amber-500/15">
+              <Wallet className="size-4 text-amber-600" /> {proofsWaiting} bukti bayar menunggu dicek <ArrowUpRight className="size-4" />
+            </Link>
+          )}
+          {rsWaiting > 0 && (
+            <Link href="/admin/bookings?cek=reschedule" className="flex items-center gap-3 rounded-2xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm font-medium hover:bg-amber-500/15">
+              <CalendarClock className="size-4 text-amber-600" /> {rsWaiting} permintaan reschedule <ArrowUpRight className="size-4" />
+            </Link>
+          )}
         </div>
       )}
       <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4" data-testid="kpis">

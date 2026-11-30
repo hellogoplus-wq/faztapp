@@ -12,6 +12,7 @@ import { liveState } from "@/lib/session";
 import { STATUS_LABEL } from "@/lib/status";
 import { fmtDateTime, waLink } from "@/lib/util";
 import { finishSessionAction } from "@/app/admin/actions";
+import { RawFilesPanel } from "@/components/staff/raw-files";
 
 export default async function SessionPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -22,6 +23,7 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
       city: true,
       package: { include: { service: true } },
       checkedInBy: true,
+      rawFiles: { orderBy: { createdAt: "asc" }, include: { uploadedBy: true } },
       gallery: { include: { photos: { orderBy: [{ sort: "asc" }, { createdAt: "asc" }], select: { id: true, filename: true, sort: true } } } },
     },
   });
@@ -34,8 +36,8 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
 
   return (
     <div className="space-y-6">
-      <Link href="/fotografer" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
-        <ChevronLeft className="size-4" /> Jadwal
+      <Link href="/fotografer/booking" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+        <ChevronLeft className="size-4" /> Booking & Galeri
       </Link>
       <div className="flex items-start justify-between gap-3">
         <div>
@@ -73,10 +75,20 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
         <p className="rounded-2xl border border-dashed p-6 text-center text-sm text-muted-foreground">Menunggu DP klien. QR check-in aktif setelah DP terkonfirmasi.</p>
       ) : null}
 
+      {(b.checkedOutAt || ["SHOT", "PUBLISHED", "COMPLETED"].includes(b.status) || b.rawLink || b.rawFiles.length > 0) && b.status !== "CANCELLED" && (
+        <RawFilesPanel
+          bookingId={b.id}
+          link={b.rawLink}
+          note={b.rawNote}
+          files={b.rawFiles.map((r) => ({ id: r.id, filename: r.filename, bytes: r.bytes, by: r.uploadedBy?.name ?? null, at: fmtDateTime(r.createdAt, b.city.timezone) }))}
+          canEdit
+        />
+      )}
+
       {(canUpload || photos.length > 0) && b.gallery && (
         <section className="space-y-3">
           <div className="flex items-center justify-between gap-3">
-            <h2 className="text-2xl">Foto ({photos.length})</h2>
+            <h2 className="text-2xl">Foto hasil edit ({photos.length})</h2>
             <div className="flex items-center gap-2">
               <SlaBadge shotAt={b.shotAt} publishedAt={b.publishedAt} />
               <Button asChild size="sm" variant="ghost">

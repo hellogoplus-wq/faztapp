@@ -33,8 +33,9 @@ export async function POST(req: Request) {
   await Promise.all([storage().put(keys.webKey, web.data, "image/jpeg"), storage().put(keys.thumbKey, thumb, "image/jpeg")]);
   const serviceId = String(form?.get("serviceId") ?? "") || null;
   const title = String(form?.get("title") ?? "").trim() || null;
+  const cityId = String(form?.get("cityId") ?? "") || null;
   const item = await db.portfolioItem.create({
-    data: { id, ...keys, width: web.info.width, height: web.info.height, serviceId, title },
+    data: { id, ...keys, width: web.info.width, height: web.info.height, serviceId, cityId, title },
   });
   await audit(user.id, "portfolio.upload", "PortfolioItem", item.id);
   return Response.json({ id: item.id }, { status: 201 });
