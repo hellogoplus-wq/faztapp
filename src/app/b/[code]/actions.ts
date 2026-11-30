@@ -123,3 +123,37 @@ export async function uploadPaymentProof(_: FormState, f: FormData): Promise<For
     return fail(e);
   }
 }
+
+// ───────── Review setelah sesi ─────────
+
+export async function submitReview(input: { code: string; rating: number; message: string; isPublic: boolean }): Promise<FormState> {
+  try {
+    const { canReview, validateReview } = await import("@/lib/review-pure");
+    const b = await myBooking(input.code);
+    if (!canReview(b)) return { error: "Review bisa dikirim setelah sesi foto selesai." };
+    const message = String(input.message ?? "").trim();
+    const rating = Number(input.rating);
+    const invalid = validateReview(rating, message);
+    if (invalid) return { error: invalid };
+    const isPublic = !!input.isPublic;
+    const old = await db.review.findUnique({ where: { bookingId: b.id } });
+    if (old) {
+      const changed = old.message !== message || old.rating !== rating;
+      await db.review.update({
+        where: { id: old.id },
+        // Isi berubah → perlu dipilih ulang oleh tim sebelum tampil lagi di website.
+        data: { message, rating, isPublic, published: changed ? false : old.published && isPublic },
+      });
+    } else {
+      await db.review.create({
+        data: { bookingId: b.id, clientId: b.clientId, cityId: b.cityId, photographerId: b.photographerId, rating, message, isPublic },
+      });
+    }
+    await db.auditLog.create({ data: { action: old ? "review.update" : "review.create", entity: "Booking", entityId: b.id, data: { rating } } });
+    revalidatePath(`/b/${b.code}`);
+    revalidatePath("/admin/review");
+    return { ok: "Review terkirim. Terima kasih!" };
+  } catch (e) {
+    return fail(e);
+  }
+}

@@ -6,6 +6,8 @@ import { SiteHeader } from "@/components/site/site-header";
 import { SiteFooter } from "@/components/site/site-footer";
 import { HeroFolder } from "@/components/site/hero-folder";
 import { CityPicker } from "@/components/site/city-picker";
+import { Testimonials } from "@/components/site/testimonials";
+import { publicReviews, ratingSummary } from "@/lib/reviews";
 import { PromoPopup } from "@/components/site/promo-popup";
 import { PromoCard } from "@/components/site/promo-card";
 import { FaqList } from "@/components/site/faq-list";
@@ -34,9 +36,11 @@ export default async function Home() {
     }),
     portfolioPhotos(18),
   ]);
-  const [promos, faqs] = await Promise.all([
+  const [promos, faqs, reviews, rating] = await Promise.all([
     activePromos().then(toView),
     db.faq.findMany({ where: { active: true }, orderBy: [{ sort: "asc" }, { createdAt: "asc" }], take: 6 }),
+    publicReviews({ take: 6 }),
+    ratingSummary(),
   ]);
   const popup = promos.filter((p) => p.cities.length === 0);
   const firstCity = cities[0];
@@ -185,6 +189,8 @@ export default async function Home() {
           <Link href="/faq" className="mt-4 inline-flex items-center gap-1 text-sm font-semibold text-primary hover:underline">Semua FAQ <ArrowRight className="size-4" /></Link>
         </section>
       )}
+
+      <Testimonials reviews={reviews} summary={rating} />
 
       {/* Kota */}
       <section id="kota" className="mx-auto max-w-6xl scroll-mt-20 px-4 pb-20">

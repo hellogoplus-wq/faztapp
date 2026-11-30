@@ -18,6 +18,9 @@ export default async function TeamPage() {
     db.role.findMany({ orderBy: { name: "asc" } }),
     db.city.findMany({ orderBy: { name: "asc" } }),
   ]);
+  const ratings = Object.fromEntries(
+    (await db.review.groupBy({ by: ["photographerId"], where: { photographerId: { not: null } }, _avg: { rating: true }, _count: { _all: true } })).map((r) => [r.photographerId, r]),
+  );
   const RoleSelect = ({ id }: { id?: string }) => (
     <NativeSelect id={id} name="roleId" required className="w-full">
       {roles.map((r) => <NativeSelectOption key={r.id} value={r.id}>{r.name}</NativeSelectOption>)}
@@ -49,7 +52,10 @@ export default async function TeamPage() {
                   <div className="flex items-center gap-2">
                     {u.avatarKey && <img src={`/api/staff/avatar/${u.id}`} alt="" className="size-8 rounded-full object-cover" />}
                     <div>
-                      <p className="font-medium">{u.name}</p>
+                      <p className="font-medium">
+                        {u.name}
+                        {ratings[u.id] && <span className="ml-2 text-xs font-normal text-amber-600">★ {ratings[u.id]._avg.rating?.toFixed(1)} ({ratings[u.id]._count._all})</span>}
+                      </p>
                       <p className="text-xs text-muted-foreground">{u.email}{u.phone ? ` · ${u.phone}` : ""}</p>
                     </div>
                   </div>

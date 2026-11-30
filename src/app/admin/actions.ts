@@ -964,3 +964,31 @@ export async function deleteRawFile(id: string) {
   revalidatePath(`/admin/bookings/${raw.bookingId}`);
   revalidatePath(`/fotografer/sesi/${raw.bookingId}`);
 }
+
+// ───────── Review klien ─────────
+
+export async function toggleReviewPublished(id: string) {
+  const r = await db.review.findUnique({ where: { id } });
+  if (!r) return;
+  const u = await requirePerm("content.manage", r.cityId);
+  if (!r.isPublic && !r.published) return; // klien tidak mengizinkan tampil publik
+  await db.review.update({ where: { id }, data: { published: !r.published } });
+  await audit(u.id, r.published ? "review.hide" : "review.publish", "Review", id);
+  revalidatePath("/admin/review");
+  revalidatePath("/");
+}
+
+export async function replyReview(_: FormState, f: FormData): Promise<FormState> {
+  try {
+    const r = await db.review.findUnique({ where: { id: str(f, "id") } });
+    if (!r) return { error: "Review tidak ditemukan" };
+    const u = await requirePerm("content.manage", r.cityId);
+    const reply = str(f, "reply").slice(0, 1000);
+    await db.review.update({ where: { id: r.id }, data: { reply: reply || null, repliedAt: reply ? new Date() : null } });
+    await audit(u.id, "review.reply", "Review", r.id);
+    revalidatePath("/admin/review");
+    return { ok: reply ? "Balasan disimpan" : "Balasan dihapus" };
+  } catch (e) {
+    return fail(e);
+  }
+}

@@ -29,6 +29,7 @@ Aplikasi booking dan galeri klien Fazt Photo. Ini **Tahap 1 (MVP)** dari bluepri
 | Bukti bayar | Klien upload bukti transfer (nominal, bank & nama rekening pengirim, foto/PDF). Tim cek → **Konfirmasi paid** (otomatis jadi pembayaran DP/pelunasan & booking terkonfirmasi) atau tolak dengan alasan. Notifikasi di lonceng, dashboard, dan filter "Perlu dicek". Siap ditambah QRIS/payment gateway |
 | Portal fotografer+ | Menu **Booking** (tab mendatang/perlu upload/terbit, filter kota, cari), **file mentah** (upload RAW/ZIP s/d 2 GB tanpa membebani memori, atau link Google Drive + catatan untuk editor), **Profil** (data pribadi, alat, style, karakter, rekening, foto) yang terlihat Owner di menu Tim |
 | Booking & Galeri | Tab per kota dengan jumlah booking, badge "Bukti bayar baru" / "Minta reschedule" |
+| Review klien | Setelah sesi, klien kirim review sebagai **kartu pos** (bintang + pesan) yang dilipat jadi pesawat kertas dan terbang ke globe, mendarat di GPS kota Fazt-nya. Bisa diedit. Muncul di halaman booking & tombol di galeri. Menu **Review klien**: rata-rata, distribusi bintang, rating per fotografer, pilih yang tampil di website (hanya jika klien izinkan), balas. Review ≤3★ yang belum dibalas masuk notifikasi. Testimoni tampil di landing & halaman kota (nama disingkat) |
 | Keamanan | Password min. 8 untuk semua akun, bcrypt, sesi JWT httpOnly terpisah untuk tim dan klien, izin per aksi & per kota, RLS di semua tabel, audit log |
 
 **Belum (tahap berikutnya):** penugasan otomatis yang adil (rotasi), auto-tone di server, payment gateway, notifikasi WA otomatis, toko cetak.
@@ -124,4 +125,5 @@ npm test                          # logika harga, pajak, DP, kupon, ulang tahun,
 BASE_URL=http://localhost:3000 node e2e/flow.js      # alur utama di browser (Playwright), jangan ke produksi
 BASE_URL=http://localhost:3000 node e2e/features.js  # kupon, kalender, portfolio, hapus data, dll.
 BASE_URL=http://localhost:3000 node e2e/v3.js        # GPS kota, kalender, bukti bayar, reschedule, cancel, portal fotografer
+BASE_URL=http://localhost:3000 node e2e/review.js    # review kartu pos → globe, moderasi, testimoni
 ```

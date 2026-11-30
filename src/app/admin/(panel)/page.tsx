@@ -11,7 +11,7 @@ import { rupiah } from "@/lib/pricing";
 import { fmtDateTime } from "@/lib/util";
 import { storage } from "@/lib/storage";
 import { userCan } from "@/lib/auth";
-import { AlertTriangle } from "lucide-react";
+import { AlertTriangle, Star } from "lucide-react";
 
 /** Cek apakah file foto terbaru masih ada di storage (deteksi storage tidak persisten). */
 async function storageCheck() {
@@ -43,6 +43,7 @@ export default async function Dashboard() {
     db.rescheduleRequest.count({ where: { status: "PENDING", booking: scope } }),
   ]);
   const rate = onTimeRate(published);
+  const reviewAgg = await db.review.aggregate({ where: scope.cityId ? { cityId: scope.cityId } : {}, _avg: { rating: true }, _count: { _all: true } });
   const store = userCan(user, "reports.view") ? await storageCheck() : null;
   const local = (process.env.STORAGE_DRIVER ?? "local") !== "s3";
 
@@ -50,6 +51,7 @@ export default async function Dashboard() {
     { icon: CalendarClock, label: "Sesi bulan ini", value: String(monthBookings), note: "Gerbang Fase 1: 50/bulan", tone: "from-[oklch(0.333_0.230_264.38)] to-[oklch(0.549_0.207_277.73)]" },
     { icon: Clock, label: "Galeri tepat 24 jam", value: rate === null ? "–" : `${Math.round(rate)}%`, note: `${published.length} galeri terbit · target 95%`, tone: "from-emerald-600 to-teal-500" },
     { icon: Wallet, label: "Uang masuk bulan ini", value: rupiah(payments._sum.amount ?? 0), note: `${pendingDp} booking menunggu DP`, tone: "from-amber-500 to-orange-500" },
+    { icon: Star, label: "Rating klien", value: reviewAgg._avg.rating ? `${reviewAgg._avg.rating.toFixed(1)} ★` : "–", note: `${reviewAgg._count._all} review`, tone: "from-yellow-500 to-amber-400" },
     { icon: Camera, label: "Galeri dikerjakan", value: String(running.length), note: "SLA 24 jam berjalan", tone: "from-violet-600 to-fuchsia-500" },
   ];
 
@@ -85,7 +87,7 @@ export default async function Dashboard() {
           )}
         </div>
       )}
-      <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4" data-testid="kpis">
+      <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5" data-testid="kpis">
         {kpis.map((k) => (
           <div key={k.label} className="flex flex-col items-start gap-6 rounded-2xl border px-4 pt-4 pb-3.5 transition-colors hover:bg-secondary">
             <div className={`flex size-11 items-center justify-center rounded-lg bg-gradient-to-br ${k.tone}`}>

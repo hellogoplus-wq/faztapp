@@ -12,6 +12,8 @@ import { PromoPopup } from "@/components/site/promo-popup";
 import { PromoCard } from "@/components/site/promo-card";
 import { SafeFigure } from "@/components/site/safe-img";
 import { portfolioPhotos } from "@/lib/portfolio";
+import { Testimonials } from "@/components/site/testimonials";
+import { publicReviews, ratingSummary } from "@/lib/reviews";
 
 export const dynamic = "force-dynamic";
 
@@ -25,6 +27,7 @@ export default async function CityPage({ params }: { params: Promise<{ slug: str
     activePromos({ cityId: city.id }).then(toView),
     portfolioPhotos(8, undefined, city.slug),
   ]);
+  const [reviews, rating] = await Promise.all([publicReviews({ citySlug: city.slug, take: 6 }), ratingSummary({ cityId: city.id })]);
   const taxNote =
     city.taxEnabled && city.taxRateBp > 0
       ? `Harga ${city.pricesIncludeTax ? "sudah" : "belum"} termasuk ${city.taxName} ${percentFromBp(city.taxRateBp)}.`
@@ -117,6 +120,7 @@ export default async function CityPage({ params }: { params: Promise<{ slug: str
           </div>
         </section>
       )}
+      <Testimonials reviews={reviews} summary={rating} title={`Kata klien Fazt ${city.name}`} />
       <SiteFooter />
       <PromoPopup promos={promos} />
     </div>

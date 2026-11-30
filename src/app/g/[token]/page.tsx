@@ -57,6 +57,11 @@ export default async function GalleryPage({
           </p>
           <h1 className="mt-1 text-5xl md:text-6xl">{booking.client.name}</h1>
           <p className="mt-2 text-sm text-white/70">{photos.length} foto · di-tone Fazt style</p>
+          {access.published && (
+            <a href={`/b/${booking.code}#review`} data-testid="review-cta" className="mt-5 inline-flex h-10 items-center gap-2 rounded-full bg-white px-5 text-sm font-semibold text-[#0200A9] hover:bg-white/90">
+              ✈ Kirim review ke tim Fazt
+            </a>
+          )}
         </div>
       </header>
       {!access.published && (

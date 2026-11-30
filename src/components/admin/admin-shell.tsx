@@ -11,6 +11,7 @@ import {
   Camera,
   Images,
   Megaphone,
+  Star,
   CircleHelp,
   TicketPercent,
   ChevronsUpDown,
@@ -59,7 +60,7 @@ import { ThemeProvider, useTheme } from "@/components/watermelon/demostack-dashb
 // Kerangka dari registry "demostack-dashboard" (watermelon), diadaptasi untuk Fazt:
 // menu Fazt, navigasi Next.js, data user asli, notifikasi SLA, dan pencarian booking.
 
-const ICONS = { promo: Megaphone, faq: CircleHelp, calendar: CalendarDays, portfolio: Images, coupon: TicketPercent, home: Home, bookings: BookImage, catalog: LayoutGrid, pricing: Tags, cities: MapPin, team: Users, camera: Camera, account: UserCog, site: Globe };
+const ICONS = { review: Star, promo: Megaphone, faq: CircleHelp, calendar: CalendarDays, portfolio: Images, coupon: TicketPercent, home: Home, bookings: BookImage, catalog: LayoutGrid, pricing: Tags, cities: MapPin, team: Users, camera: Camera, account: UserCog, site: Globe };
 export type IconKey = keyof typeof ICONS;
 export type NavItem = { href: string; label: string; icon: IconKey; group: "Operasional" | "Pengaturan" };
 export type Alert = { id: string; title: string; description: string; href: string };

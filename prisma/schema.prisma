@@ -240,6 +240,7 @@ model Booking {
   proofs           PaymentProof[]
   reschedules      RescheduleRequest[]
   rawFiles         RawFile[]
+  review           Review?
 
   @@index([cityId, startAt])
   @@index([photographerId, startAt])
@@ -509,4 +510,27 @@ model Promo {
   createdAt  DateTime @default(now())
 
   @@index([startAt, endAt])
+}
+
+// Review klien setelah sesi (1 per booking, bisa diedit). Tampil di website hanya jika
+// klien mengizinkan (isPublic) DAN tim memilih untuk menampilkan (published).
+model Review {
+  id             String    @id @default(cuid())
+  bookingId      String    @unique
+  clientId       String
+  cityId         String
+  photographerId String?
+  rating         Int // 1–5
+  message        String    @db.Text
+  isPublic       Boolean   @default(true)
+  published      Boolean   @default(false)
+  reply          String?   @db.Text
+  repliedAt      DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  booking        Booking   @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+
+  @@index([published, createdAt])
+  @@index([cityId])
+  @@index([photographerId])
 }

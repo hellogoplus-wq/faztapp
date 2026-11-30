@@ -40,7 +40,7 @@ export default async function PhotographerHome() {
   const me = await requirePagePerm("gallery.manage");
   const scope = cityScope(me, "gallery.manage");
   const dayStart = new Date(Date.now() - 12 * 3_600_000);
-  const [mine, toUpload, open] = await Promise.all([
+  const [mine, toUpload, open, rating] = await Promise.all([
     db.booking.findMany({
       where: { photographerId: me.id, status: { in: ["PENDING_DP", "CONFIRMED"] }, endAt: { gte: dayStart } },
       orderBy: { startAt: "asc" },
@@ -53,6 +53,7 @@ export default async function PhotographerHome() {
       take: 10,
       include,
     }),
+    db.review.aggregate({ where: { photographerId: me.id }, _avg: { rating: true }, _count: { _all: true } }),
   ]);
 
   return (
@@ -60,6 +61,11 @@ export default async function PhotographerHome() {
       <div>
         <p className="text-sm text-muted-foreground">Halo, {me.name.split(" ")[0]}</p>
         <h1 className="text-4xl">Jadwal kamu</h1>
+        {rating._count._all > 0 && (
+          <p className="mt-1 text-sm text-muted-foreground" data-testid="my-rating">
+            Rating dari klien: <span className="font-semibold text-amber-600">★ {rating._avg.rating?.toFixed(1)}</span> ({rating._count._all} review)
+          </p>
+        )}
       </div>
 
       {toUpload.length > 0 && (

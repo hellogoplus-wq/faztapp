@@ -17,6 +17,9 @@ import { bookingEvent } from "@/lib/booking-event";
 import { googleCalendarUrl } from "@/lib/ics";
 import { AddToCalendar } from "@/components/site/add-to-calendar";
 import { CancelButton, ProofForm, RescheduleButton } from "./client-panels";
+import { ReviewPostcard } from "@/components/review/review-postcard";
+import { canReview } from "@/lib/review-pure";
+import { submitReview } from "./actions";
 
 const PROOF_LABEL = { PENDING: "Sedang dicek", APPROVED: "Diterima", REJECTED: "Ditolak" } as const;
 const PROOF_CLASS = { PENDING: "bg-amber-500/15 text-amber-700", APPROVED: "bg-emerald-500/15 text-emerald-700", REJECTED: "bg-destructive/10 text-destructive" } as const;
@@ -37,6 +40,7 @@ export default async function BookingStatus({ params }: { params: Promise<{ code
       package: { include: { service: true } },
       proofs: { orderBy: { createdAt: "desc" } },
       reschedules: { orderBy: { createdAt: "desc" } },
+      review: true,
     },
   });
   if (!b) notFound();
@@ -116,6 +120,30 @@ export default async function BookingStatus({ params }: { params: Promise<{ code
               Buka galeri foto <ArrowRight />
             </Link>
           </Button>
+        )}
+
+        {canReview(b) && (
+          <section id="review" className="scroll-mt-24 space-y-3" data-testid="review-section">
+            <div>
+              <h2 className="text-2xl">{b.review ? "Review kamu" : "Gimana sesi foto kamu?"}</h2>
+              <p className="text-sm text-muted-foreground">Kirim kartu pos ke tim Fazt {b.city.name}. Masukanmu bikin kami makin baik.</p>
+            </div>
+            {mine ? (
+              <ReviewPostcard
+                code={b.code}
+                clientName={b.client.name}
+                recipient={{ city: b.city.name, lat: b.city.latitude ?? -2.5, lng: b.city.longitude ?? 118 }}
+                initial={
+                  b.review
+                    ? { rating: b.review.rating, message: b.review.message, isPublic: b.review.isPublic, sentAt: b.review.updatedAt.toLocaleDateString("id-ID", { day: "numeric", month: "short", timeZone: tz }) }
+                    : null
+                }
+                submit={submitReview}
+              />
+            ) : (
+              <div className="rounded-3xl border bg-background p-6"><LoginHint code={b.code} text="Masuk ke akun kamu untuk mengirim review." /></div>
+            )}
+          </section>
         )}
 
         <div className="rounded-3xl border bg-background p-6">
