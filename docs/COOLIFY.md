@@ -29,6 +29,8 @@ Jika env wajib kosong, log deploy menampilkan `[fazt] ERROR: environment variabl
 
 ## 3. Storage lokal (jika belum ada S3)
 
+> ⚠️ **Wajib.** Dengan `STORAGE_DRIVER=local` tanpa Persistent Storage, **semua foto hilang setiap redeploy** (galeri & portfolio tampil kosong/rusak). Dashboard Owner menampilkan peringatan merah bila ini terjadi.
+
 Kalau sementara memakai `STORAGE_DRIVER=local`, tambahkan **Persistent Storage** di Coolify:
 - Destination path: `/app/storage`
 

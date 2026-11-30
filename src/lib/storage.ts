@@ -2,7 +2,7 @@ import "server-only";
 import { promises as fs, createReadStream } from "node:fs";
 import path from "node:path";
 import { Readable } from "node:stream";
-import { S3Client, PutObjectCommand, GetObjectCommand, DeleteObjectCommand } from "@aws-sdk/client-s3";
+import { S3Client, PutObjectCommand, GetObjectCommand, DeleteObjectCommand, HeadObjectCommand } from "@aws-sdk/client-s3";
 
 // Storage foto: "local" untuk dev/server tunggal, "s3" untuk penyedia S3-compatible mana pun
 // (Cloudflare R2, Wasabi, Backblaze B2, AWS, penyedia lokal). Ganti penyedia = ganti .env saja.
@@ -11,6 +11,7 @@ export interface Storage {
   put(key: string, body: Buffer, contentType: string): Promise<void>;
   get(key: string): Promise<Readable>;
   remove(key: string): Promise<void>;
+  exists(key: string): Promise<boolean>;
 }
 
 class LocalStorage implements Storage {
@@ -32,6 +33,9 @@ class LocalStorage implements Storage {
   }
   async remove(key: string) {
     await fs.rm(this.file(key), { force: true });
+  }
+  async exists(key: string) {
+    return fs.access(this.file(key)).then(() => true, () => false);
   }
 }
 
@@ -57,6 +61,9 @@ class S3Storage implements Storage {
   }
   async remove(key: string) {
     await this.client.send(new DeleteObjectCommand({ Bucket: this.bucket, Key: key }));
+  }
+  async exists(key: string) {
+    return this.client.send(new HeadObjectCommand({ Bucket: this.bucket, Key: key })).then(() => true, () => false);
   }
 }
 

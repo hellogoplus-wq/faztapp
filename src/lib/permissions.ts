@@ -14,6 +14,7 @@ export const PERMISSIONS = {
   "records.delete": "Hapus booking, galeri & user (khusus Owner)",
   "coupons.manage": "Kelola kupon diskon",
   "portfolio.manage": "Kelola portfolio",
+  "content.manage": "Kelola FAQ & promo",
   "schedule.manage": "Atur kalender & hari libur kota",
   "gallery.manage": "Upload & atur foto galeri",
   "gallery.publish": "Approve & terbitkan galeri",

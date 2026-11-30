@@ -720,3 +720,104 @@ export async function deleteUser(_: FormState, f: FormData): Promise<FormState> 
     return fail(e);
   }
 }
+
+// ───────── FAQ ─────────
+
+export async function saveFaq(_: FormState, f: FormData): Promise<FormState> {
+  try {
+    const u = await requirePerm("content.manage");
+    const id = str(f, "id");
+    const question = str(f, "question");
+    const answer = str(f, "answer");
+    if (question.length < 3 || answer.length < 2) return { error: "Isi pertanyaan dan jawaban" };
+    const data = { question, answer, sort: num(f, "sort") ?? 0, active: f.get("active") === "on" };
+    if (id) await db.faq.update({ where: { id }, data });
+    else await db.faq.create({ data });
+    await audit(u.id, id ? "faq.update" : "faq.create", "Faq", id || undefined);
+    revalidatePath("/admin/faq");
+    revalidatePath("/faq");
+    revalidatePath("/");
+    return { ok: "FAQ disimpan" };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+export async function deleteFaq(id: string) {
+  const u = await requirePerm("content.manage");
+  await db.faq.delete({ where: { id } }).catch(() => {});
+  await audit(u.id, "faq.delete", "Faq", id);
+  revalidatePath("/admin/faq");
+  revalidatePath("/faq");
+  revalidatePath("/");
+}
+
+// ───────── Promo / launch deal ─────────
+
+export async function savePromo(_: FormState, f: FormData): Promise<FormState> {
+  try {
+    const u = await requirePerm("content.manage");
+    const id = str(f, "id");
+    const title = str(f, "title");
+    if (!title) return { error: "Isi judul promo" };
+    const tz = "Asia/Makassar";
+    const sd = str(f, "startDate");
+    const ed = str(f, "endDate");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(sd) || !/^\d{4}-\d{2}-\d{2}$/.test(ed)) return { error: "Isi tanggal mulai dan selesai" };
+    if (ed < sd) return { error: "Tanggal selesai sebelum tanggal mulai" };
+    const startAt = localToUtc(sd, str(f, "startTime") || "00:00", tz);
+    const endAt = localToUtc(ed, str(f, "endTime") || "23:59", tz);
+    const ctaUrl = str(f, "ctaUrl");
+    if (ctaUrl && !/^(\/|https:\/\/)/.test(ctaUrl)) return { error: "Link tombol harus diawali / atau https://" };
+    const couponCode = str(f, "couponCode").toUpperCase();
+    if (couponCode && !(await db.coupon.findUnique({ where: { code: couponCode } }))) return { error: `Kupon ${couponCode} tidak ditemukan` };
+    const data = {
+      title,
+      body: str(f, "body") || null,
+      badge: str(f, "badge") || null,
+      ctaLabel: str(f, "ctaLabel") || null,
+      ctaUrl: ctaUrl || null,
+      couponCode: couponCode || null,
+      startAt,
+      endAt,
+      cityIds: f.getAll("cityIds").map(String).filter(Boolean),
+      showPopup: f.get("showPopup") === "on",
+      active: f.get("active") === "on",
+      sort: num(f, "sort") ?? 0,
+    };
+    const promo = id ? await db.promo.update({ where: { id }, data }) : await db.promo.create({ data });
+
+    const image = f.get("image");
+    if (image instanceof File && image.size > 0) {
+      if (image.size > 8 * 1024 * 1024) return { error: "Gambar maksimal 8 MB (promo tetap tersimpan tanpa gambar baru)" };
+      const sharp = (await import("sharp")).default;
+      const buf = await sharp(Buffer.from(await image.arrayBuffer())).rotate().resize({ width: 1200, height: 1200, fit: "inside", withoutEnlargement: true }).jpeg({ quality: 84 }).toBuffer();
+      const key = `promo/${promo.id}-${Date.now()}.jpg`;
+      await storage().put(key, buf, "image/jpeg");
+      if (promo.imageKey) await storage().remove(promo.imageKey).catch(() => {});
+      await db.promo.update({ where: { id: promo.id }, data: { imageKey: key } });
+    } else if (f.get("removeImage") === "on" && promo.imageKey) {
+      await storage().remove(promo.imageKey).catch(() => {});
+      await db.promo.update({ where: { id: promo.id }, data: { imageKey: null } });
+    }
+    await audit(u.id, id ? "promo.update" : "promo.create", "Promo", promo.id, { title, startAt, endAt, cityIds: data.cityIds });
+    revalidatePath("/admin/promo");
+    revalidatePath("/promo");
+    revalidatePath("/");
+    return { ok: `Promo "${title}" disimpan` };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+export async function deletePromo(id: string) {
+  const u = await requirePerm("content.manage");
+  const p = await db.promo.findUnique({ where: { id } });
+  if (!p) return;
+  await db.promo.delete({ where: { id } });
+  if (p.imageKey) await storage().remove(p.imageKey).catch(() => {});
+  await audit(u.id, "promo.delete", "Promo", id, { title: p.title });
+  revalidatePath("/admin/promo");
+  revalidatePath("/promo");
+  revalidatePath("/");
+}

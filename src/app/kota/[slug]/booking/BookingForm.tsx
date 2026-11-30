@@ -86,7 +86,9 @@ export function BookingForm({ citySlug, me, services, addOns, defaultPackageId, 
       toast.error(`Kupon: ${r.reason}`);
     }
   }
-  const today = new Date().toISOString().slice(0, 10);
+  // Diisi setelah halaman siap: tanggal dari jam browser bisa beda dengan server saat lewat tengah malam.
+  const [today, setToday] = useState<string | undefined>(undefined);
+  useEffect(() => setToday(new Date().toISOString().slice(0, 10)), []);
   const back = `${pathname}${search.toString() ? `?${search}` : ""}`;
   // Jadwal penuh, libur, kupon ditolak, dll. tampil sebagai popup.
   useEffect(() => {

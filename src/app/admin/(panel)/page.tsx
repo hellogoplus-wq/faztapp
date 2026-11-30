@@ -9,6 +9,17 @@ import { cityScope, requirePagePerm } from "@/lib/auth";
 import { onTimeRate } from "@/lib/schedule";
 import { rupiah } from "@/lib/pricing";
 import { fmtDateTime } from "@/lib/util";
+import { storage } from "@/lib/storage";
+import { userCan } from "@/lib/auth";
+import { AlertTriangle } from "lucide-react";
+
+/** Cek apakah file foto terbaru masih ada di storage (deteksi storage tidak persisten). */
+async function storageCheck() {
+  const recent = await db.photo.findMany({ orderBy: { createdAt: "desc" }, take: 8, select: { webKey: true } });
+  if (!recent.length) return null;
+  const ok = await Promise.all(recent.map((p) => storage().exists(p.webKey)));
+  return { checked: recent.length, missing: ok.filter((x) => !x).length };
+}
 
 export default async function Dashboard() {
   const user = await requirePagePerm("bookings.view");
@@ -30,6 +41,8 @@ export default async function Dashboard() {
     db.booking.count({ where: { ...scope, status: "PENDING_DP" } }),
   ]);
   const rate = onTimeRate(published);
+  const store = userCan(user, "reports.view") ? await storageCheck() : null;
+  const local = (process.env.STORAGE_DRIVER ?? "local") !== "s3";
 
   const kpis = [
     { icon: CalendarClock, label: "Sesi bulan ini", value: String(monthBookings), note: "Gerbang Fase 1: 50/bulan", tone: "from-[oklch(0.333_0.230_264.38)] to-[oklch(0.549_0.207_277.73)]" },
@@ -40,6 +53,22 @@ export default async function Dashboard() {
 
   return (
     <AdminPage title="Dashboard" description="Ringkasan operasional bulan ini.">
+      {store && store.missing > 0 && (
+        <div role="alert" className="flex gap-4 rounded-2xl border-2 border-destructive/40 bg-destructive/5 p-5" data-testid="storage-warning">
+          <AlertTriangle className="mt-0.5 size-6 shrink-0 text-destructive" />
+          <div className="space-y-1 text-sm">
+            <p className="text-base font-semibold text-destructive">{store.missing} dari {store.checked} foto terbaru tidak ditemukan di storage</p>
+            {local ? (
+              <p>
+                Foto disimpan di folder container (<code>STORAGE_DRIVER=local</code>). Tanpa <strong>Persistent Storage</strong> ke <code>/app/storage</code> di Coolify,
+                semua foto <strong>hilang setiap redeploy</strong>. Tambahkan Persistent Storage (atau pindah ke S3), lalu upload ulang foto yang hilang.
+              </p>
+            ) : (
+              <p>Periksa pengaturan S3 (bucket, endpoint, access key). File mungkin terhapus atau bucket berganti.</p>
+            )}
+          </div>
+        </div>
+      )}
       <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4" data-testid="kpis">
         {kpis.map((k) => (
           <div key={k.label} className="flex flex-col items-start gap-6 rounded-2xl border px-4 pt-4 pb-3.5 transition-colors hover:bg-secondary">

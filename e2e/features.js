@@ -58,7 +58,7 @@ async function staffLogin(page, email, password) {
   const errors = [];
   const ctx = async (vp) => {
     const p = await (await browser.newContext({ viewport: vp ?? { width: 1360, height: 900 } })).newPage();
-    p.on("pageerror", (e) => errors.push(e.message));
+    p.on("pageerror", (e) => errors.push(`${p.url()} → ${e.message.slice(0, 70)}`));
     return p;
   };
   const owner = await ctx();
@@ -232,6 +232,97 @@ async function staffLogin(page, email, password) {
   owner.once("dialog", (d) => d.accept());
   await owner.locator("tr", { hasText: fotoEmail }).getByRole("button", { name: "Hapus" }).click();
   ok(await toast(owner, `Foto ${RUN} dihapus`), "owner menghapus user");
+
+  // ── Tombol kembali ke beranda di halaman login ──
+  const guest = await ctx({ width: 390, height: 844 });
+  for (const url of ["/masuk", "/admin/login"]) {
+    await guest.goto(`${BASE}${url}`);
+    await guest.getByRole("link", { name: "Kembali ke beranda" }).click();
+    await guest.waitForURL(`${BASE}/`);
+  }
+  ok(true, "halaman login klien & tim punya tombol kembali ke beranda");
+
+  // ── FAQ ──
+  await guest.goto(`${BASE}/faq`);
+  ok((await guest.locator("[data-testid=faq-list] details").count()) >= 6, "halaman FAQ berisi FAQ awal");
+  await owner.goto(`${BASE}/admin/faq`);
+  const addFaq = owner.locator("details", { hasText: "Tambah FAQ" });
+  if (!(await addFaq.evaluate((el) => el.open))) await addFaq.locator("summary").click();
+  await addFaq.locator("input[name=question]").fill(`Pertanyaan uji ${RUN}?`);
+  await addFaq.locator("textarea[name=answer]").fill("Jawaban uji.");
+  await addFaq.getByRole("button", { name: "Tambah FAQ" }).click();
+  ok(await toast(owner, "FAQ disimpan"), "owner menambah FAQ");
+  await guest.goto(`${BASE}/faq`);
+  ok(await seen(guest.locator("[data-testid=faq-list]", { hasText: `Pertanyaan uji ${RUN}?` })), "FAQ baru tampil di halaman FAQ");
+  await owner.goto(`${BASE}/admin/faq`);
+  const row = owner.locator("details", { hasText: `Pertanyaan uji ${RUN}?` });
+  await row.locator("summary").click();
+  owner.once("dialog", (x) => x.accept());
+  await row.getByRole("button", { name: "Hapus" }).click();
+  await owner.waitForTimeout(800);
+  await guest.goto(`${BASE}/faq`);
+  ok((await guest.locator("[data-testid=faq-list]", { hasText: `Pertanyaan uji ${RUN}?` }).count()) === 0, "owner menghapus FAQ");
+
+  // ── Promo: global (popup di beranda), target kota, terjadwal ──
+  const today = new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10);
+  const plus = (n) => new Date(Date.now() + 8 * 3600000 + n * 86400000).toISOString().slice(0, 10);
+  async function makePromo(title, start, end, city) {
+    await owner.goto(`${BASE}/admin/promo`);
+    const f = owner.locator("details", { hasText: "Buat promo" });
+    if (!(await f.evaluate((el) => el.open))) await f.locator("summary").click();
+    await f.locator("input[name=title]").fill(title);
+    await f.locator("input[name=badge]").fill("Launch deal");
+    await f.locator("textarea[name=body]").fill("Promo uji otomatis.");
+    await f.locator("input[name=startDate]").fill(start);
+    await f.locator("input[name=endDate]").fill(end);
+    await f.locator("input[name=couponCode]").fill(code);
+    await f.locator("input[name=ctaLabel]").fill("Booking sekarang");
+    await f.locator("input[name=ctaUrl]").fill("/kota/manado");
+    if (city) await f.locator("label", { hasText: city }).locator("input").check();
+    await f.getByRole("button", { name: "Buat promo" }).click();
+    ok(await toast(owner, `Promo "${title}" disimpan`), `owner membuat promo "${title}"`);
+  }
+  await makePromo(`Launch ${RUN}`, today, plus(5));
+  await makePromo(`Xmas ${RUN}`, today, plus(20), "Manado");
+  await makePromo(`Nanti ${RUN}`, plus(10), plus(15));
+  const visitor = await ctx({ width: 390, height: 844 });
+  await visitor.goto(BASE);
+  ok(await seen(visitor.locator("[data-testid=promo-popup]", { hasText: `Launch ${RUN}` })), "popup promo semua-kota muncul di beranda");
+  ok(await seen(visitor.locator("[data-testid=promo-popup]", { hasText: code })), "popup menampilkan kode kupon");
+  await visitor.getByRole("button", { name: "Nanti saja" }).click();
+  await visitor.reload();
+  await visitor.waitForTimeout(1500);
+  ok((await visitor.locator("[data-testid=promo-popup]").count()) === 0, "popup yang sudah ditutup tidak muncul lagi");
+  await visitor.goto(`${BASE}/kota/manado`);
+  ok(await seen(visitor.locator("[data-testid=promo-popup]", { hasText: `Xmas ${RUN}` })), "promo khusus Manado muncul sebagai popup di halaman kota Manado");
+  await visitor.goto(`${BASE}/promo`);
+  ok(await seen(visitor.locator("[data-testid=promo-card]", { hasText: `Launch ${RUN}` })), "halaman /promo menampilkan promo berjalan");
+  ok((await visitor.locator("[data-testid=promo-card]", { hasText: `Nanti ${RUN}` }).count()) === 0, "promo terjadwal belum tampil sebelum tanggal mulai");
+  for (const t of [`Launch ${RUN}`, `Xmas ${RUN}`, `Nanti ${RUN}`]) {
+    await owner.goto(`${BASE}/admin/promo`);
+    const r = owner.locator("details", { hasText: t });
+    await r.locator("summary").click();
+    owner.once("dialog", (x) => x.accept());
+    await r.getByRole("button", { name: "Hapus promo" }).click();
+    await owner.waitForTimeout(600);
+  }
+
+  // ── Storage hilang (kasus redeploy tanpa Persistent Storage) ──
+  const storageDir = process.env.STORAGE_DIR_FOR_TEST;
+  if (storageDir) {
+    const latest = require("child_process").execSync(`psql "${process.env.TEST_DATABASE_URL || "postgresql://fazt:fazt@localhost:5432/fazt"}" -qtAc 'select "webKey" from "Photo" order by "createdAt" desc limit 1'`).toString().trim();
+    const file = path.join(storageDir, latest);
+    if (latest && fs.existsSync(file)) {
+      fs.renameSync(file, file + ".bak");
+      await owner.goto(`${BASE}/admin`);
+      ok(await seen(owner.locator("[data-testid=storage-warning]")), "dashboard memperingatkan foto yang hilang dari storage");
+      await visitor.goto(`${BASE}/portfolio`);
+      await visitor.waitForTimeout(2000);
+      const broken = await visitor.locator("[data-testid=portfolio-grid] img").evaluateAll((els) => els.filter((e) => e.complete && e.naturalWidth === 0).length);
+      ok(broken === 0, "portfolio tidak menampilkan gambar rusak");
+      fs.renameSync(file + ".bak", file);
+    }
+  }
 
   await owner.screenshot({ path: path.join(OUT, "fitur-tim.png"), fullPage: true });
   ok(errors.length === 0, `tidak ada error JS ${errors.join(" | ")}`);

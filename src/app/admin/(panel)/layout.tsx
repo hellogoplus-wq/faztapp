@@ -16,6 +16,8 @@ const NAV: (NavItem & { perm: Permission })[] = [
   { href: "/admin/portfolio", label: "Portfolio", icon: "portfolio", group: "Operasional", perm: "portfolio.manage" },
   { href: "/admin/katalog", label: "Layanan & Paket", icon: "catalog", group: "Pengaturan", perm: "catalog.manage" },
   { href: "/admin/kupon", label: "Kupon", icon: "coupon", group: "Pengaturan", perm: "coupons.manage" },
+  { href: "/admin/promo", label: "Promo", icon: "promo", group: "Pengaturan", perm: "content.manage" },
+  { href: "/admin/faq", label: "FAQ", icon: "faq", group: "Pengaturan", perm: "content.manage" },
   { href: "/admin/harga", label: "Harga & Pajak", icon: "pricing", group: "Pengaturan", perm: "pricing.manage" },
   { href: "/admin/kota", label: "Kota", icon: "cities", group: "Pengaturan", perm: "cities.manage" },
   { href: "/admin/tim", label: "Tim & Role", icon: "team", group: "Pengaturan", perm: "users.manage" },

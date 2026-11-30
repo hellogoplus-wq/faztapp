@@ -382,3 +382,35 @@ model PortfolioItem {
   createdAt DateTime @default(now())
   service   Service? @relation(fields: [serviceId], references: [id], onDelete: SetNull)
 }
+
+// ───────── Konten: FAQ & promo ─────────
+
+model Faq {
+  id        String   @id @default(cuid())
+  question  String
+  answer    String   @db.Text
+  sort      Int      @default(0)
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+}
+
+// Promo / launch deal: tampil di halaman /promo dan sebagai popup, bisa ditargetkan ke kota tertentu.
+model Promo {
+  id         String   @id @default(cuid())
+  title      String
+  body       String?  @db.Text
+  badge      String? // mis. "Launch deal", "Xmas promo"
+  ctaLabel   String?
+  ctaUrl     String?
+  couponCode String? // kode kupon yang ditampilkan (opsional)
+  imageKey   String?
+  startAt    DateTime
+  endAt      DateTime
+  cityIds    String[] // kosong = semua kota
+  showPopup  Boolean  @default(true)
+  active     Boolean  @default(true)
+  sort       Int      @default(0)
+  createdAt  DateTime @default(now())
+
+  @@index([startAt, endAt])
+}

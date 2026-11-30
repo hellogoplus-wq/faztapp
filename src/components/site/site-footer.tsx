@@ -15,6 +15,8 @@ export function SiteFooter() {
           <p className="font-semibold">Fazt</p>
           <Link className="block text-muted-foreground hover:text-foreground" href="/#portfolio">Portfolio</Link>
           <Link className="block text-muted-foreground hover:text-foreground" href="/#layanan">Layanan & harga</Link>
+          <Link className="block text-muted-foreground hover:text-foreground" href="/promo">Promo</Link>
+          <Link className="block text-muted-foreground hover:text-foreground" href="/faq">FAQ</Link>
           <Link className="block text-muted-foreground hover:text-foreground" href="/akun">Akun klien</Link>
         </div>
         <div className="space-y-2 text-sm">

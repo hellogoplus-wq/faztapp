@@ -6,6 +6,11 @@ import { SiteHeader } from "@/components/site/site-header";
 import { SiteFooter } from "@/components/site/site-footer";
 import { HeroFolder } from "@/components/site/hero-folder";
 import { CityPicker } from "@/components/site/city-picker";
+import { PromoPopup } from "@/components/site/promo-popup";
+import { PromoCard } from "@/components/site/promo-card";
+import { FaqList } from "@/components/site/faq-list";
+import { SafeFigure } from "@/components/site/safe-img";
+import { activePromos, toView } from "@/lib/promo";
 import { db } from "@/lib/db";
 import { portfolioPhotos } from "@/lib/portfolio";
 import { rupiah } from "@/lib/pricing";
@@ -29,6 +34,11 @@ export default async function Home() {
     }),
     portfolioPhotos(18),
   ]);
+  const [promos, faqs] = await Promise.all([
+    activePromos().then(toView),
+    db.faq.findMany({ where: { active: true }, orderBy: [{ sort: "asc" }, { createdAt: "asc" }], take: 6 }),
+  ]);
+  const popup = promos.filter((p) => p.cities.length === 0);
   const firstCity = cities[0];
   const startFrom = (s: (typeof services)[number]) => {
     const all = s.packages.flatMap((p) => p.prices.map((x) => x.amount));
@@ -78,6 +88,18 @@ export default async function Home() {
         </div>
       </section>
 
+      {promos.length > 0 && (
+        <section className="mx-auto max-w-6xl px-4 pt-16" id="promo">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <h2 className="text-3xl md:text-4xl">Promo berjalan 🔥</h2>
+            <Link href="/promo" className="inline-flex items-center gap-1 text-sm font-semibold text-primary hover:underline">Semua promo <ArrowRight className="size-4" /></Link>
+          </div>
+          <div className="mt-6 grid gap-5 md:grid-cols-2 lg:grid-cols-3">
+            {promos.slice(0, 3).map((p) => <PromoCard key={p.id} promo={p} />)}
+          </div>
+        </section>
+      )}
+
       {/* Cara kerja */}
       <section id="cara-kerja" className="mx-auto max-w-6xl scroll-mt-20 px-4 py-20">
         <p className="text-sm font-semibold tracking-widest text-primary uppercase">Cara kerja</p>
@@ -116,19 +138,16 @@ export default async function Home() {
             </div>
             <div className="mt-10 columns-2 gap-3 md:columns-3">
               {photos.map((p) => (
-                <figure key={p.key} className="group relative mb-3 break-inside-avoid overflow-hidden rounded-xl bg-muted">
-                  <img
-                    src={`${p.src}/web`}
+                <SafeFigure key={p.key} figureClassName="group relative mb-3 break-inside-avoid overflow-hidden rounded-xl bg-muted" src={`${p.src}/web`}
                     alt={p.label}
                     width={p.width}
                     height={p.height}
                     loading="lazy"
-                    className="w-full transition-transform duration-500 group-hover:scale-[1.03]"
-                  />
+                    className="w-full transition-transform duration-500 group-hover:scale-[1.03]">
                   <figcaption className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/60 to-transparent p-3 text-xs font-medium text-white opacity-0 transition-opacity group-hover:opacity-100">
                     {p.label}
                   </figcaption>
-                </figure>
+                </SafeFigure>
               ))}
             </div>
           </div>
@@ -158,6 +177,15 @@ export default async function Home() {
         </div>
       </section>
 
+      {faqs.length > 0 && (
+        <section id="faq" className="mx-auto max-w-3xl scroll-mt-20 px-4 pb-20">
+          <p className="text-sm font-semibold tracking-widest text-primary uppercase">FAQ</p>
+          <h2 className="mt-2 text-4xl md:text-5xl">Yang sering ditanyakan</h2>
+          <div className="mt-8"><FaqList items={faqs} /></div>
+          <Link href="/faq" className="mt-4 inline-flex items-center gap-1 text-sm font-semibold text-primary hover:underline">Semua FAQ <ArrowRight className="size-4" /></Link>
+        </section>
+      )}
+
       {/* Kota */}
       <section id="kota" className="mx-auto max-w-6xl scroll-mt-20 px-4 pb-20">
         <div className="rounded-3xl bg-brand p-8 text-white md:p-12">
@@ -168,6 +196,7 @@ export default async function Home() {
       </section>
 
       <SiteFooter />
+      <PromoPopup promos={popup} />
     </div>
   );
 }

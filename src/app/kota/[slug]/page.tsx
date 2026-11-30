@@ -7,6 +7,9 @@ import { SiteFooter } from "@/components/site/site-footer";
 import { db } from "@/lib/db";
 import { cityAddOns, cityCatalog, durationLabel } from "@/lib/catalog";
 import { percentFromBp, rupiah } from "@/lib/pricing";
+import { activePromos, toView } from "@/lib/promo";
+import { PromoPopup } from "@/components/site/promo-popup";
+import { PromoCard } from "@/components/site/promo-card";
 
 export const dynamic = "force-dynamic";
 
@@ -14,7 +17,7 @@ export default async function CityPage({ params }: { params: Promise<{ slug: str
   const { slug } = await params;
   const city = await db.city.findUnique({ where: { slug } });
   if (!city || !city.active) notFound();
-  const [services, addOns] = await Promise.all([cityCatalog(city.id), cityAddOns(city.id)]);
+  const [services, addOns, promos] = await Promise.all([cityCatalog(city.id), cityAddOns(city.id), activePromos({ cityId: city.id }).then(toView)]);
   const taxNote =
     city.taxEnabled && city.taxRateBp > 0
       ? `Harga ${city.pricesIncludeTax ? "sudah" : "belum"} termasuk ${city.taxName} ${percentFromBp(city.taxRateBp)}.`
@@ -34,6 +37,11 @@ export default async function CityPage({ params }: { params: Promise<{ slug: str
       </section>
 
       <section className="mx-auto max-w-6xl space-y-10 px-4 py-12">
+        {promos.length > 0 && (
+          <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
+            {promos.slice(0, 3).map((p) => <PromoCard key={p.id} promo={p} />)}
+          </div>
+        )}
         {services.length === 0 && <p className="text-muted-foreground">Belum ada paket di kota ini.</p>}
         {services.map((s) => (
           <div key={s.id} className="grid gap-6 md:grid-cols-[280px_1fr]">
@@ -81,6 +89,7 @@ export default async function CityPage({ params }: { params: Promise<{ slug: str
         {taxNote && <p className="text-sm text-muted-foreground">{taxNote}</p>}
       </section>
       <SiteFooter />
+      <PromoPopup promos={promos} />
     </div>
   );
 }

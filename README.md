@@ -20,6 +20,10 @@ Aplikasi booking dan galeri klien Fazt Photo. Ini **Tahap 1 (MVP)** dari bluepri
 | Akun klien+ | Tanggal lahir (sekali isi), foto profil, daftar kupon |
 | Hapus data | Khusus Owner (izin *Hapus data* / *Hapus pembayaran*): hapus pembayaran salah input, galeri, booking, user, kota tanpa booking. Semua tercatat di audit log |
 | Notifikasi | Semua error & sukses tampil sebagai popup (jadwal penuh, hari libur, kupon ditolak, dll.); isian form tidak hilang saat error |
+| Promo / launch deal | Menu **Promo**: judul, label, isi, gambar, kupon, tombol, periode (WITA), target kota. Tampil di `/promo`, landing, halaman kota, dan sebagai popup (sekali per pengunjung). Promo semua kota → popup di beranda; promo kota tertentu → popup di halaman kota itu |
+| FAQ | Menu **FAQ**: tambah, ubah, urutkan, sembunyikan. Tampil di `/faq` dan 6 teratas di landing |
+| Upload | Uploader bergaya *file-upload-1* (registry watermelon): tarik & lepas, progress per file nyata, ulangi yang gagal |
+| Cek storage | Dashboard Owner memperingatkan bila file foto terbaru hilang dari storage (mis. redeploy tanpa Persistent Storage) |
 | Keamanan | Password min. 8 untuk semua akun, bcrypt, sesi JWT httpOnly terpisah untuk tim dan klien, izin per aksi & per kota, RLS di semua tabel, audit log |
 
 **Belum (tahap berikutnya):** penugasan otomatis yang adil (rotasi), auto-tone di server, payment gateway, notifikasi WA otomatis, toko cetak.

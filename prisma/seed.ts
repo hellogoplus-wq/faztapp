@@ -92,6 +92,19 @@ async function main() {
     });
   }
 
+  // FAQ awal (hanya jika belum ada). Isi bisa diubah dari menu FAQ di panel admin.
+  if ((await db.faq.count()) === 0) {
+    const faqs: [string, string][] = [
+      ["Kapan foto saya siap?", "Galeri foto siap paling lambat 24 jam setelah sesi selesai. Semua foto sudah di-tone dengan warna khas Fazt style."],
+      ["Berapa DP yang harus dibayar?", "DP 50% dari total untuk mengunci jadwal. Sisanya dilunasi sesuai info di halaman booking kamu."],
+      ["Apakah bisa foto di lebih dari satu lokasi?", "Satu sesi untuk satu lokasi, karena waktu perjalanan di kota memakan waktu sesi. Lokasi kedua dikenakan biaya tambahan."],
+      ["Bagaimana cara check-in saat sesi?", "Buka halaman booking di HP kamu. QR check-in muncul mulai 2 jam sebelum jadwal. Fotografer akan scan QR itu, dan waktu sesi dihitung sejak di-scan."],
+      ["Bisa tambah waktu saat sesi?", "Bisa. Saat waktu sesi habis, kamu akan mendapat pilihan tambah waktu di HP, selama jadwal berikutnya masih kosong."],
+      ["Bagaimana cara download foto?", "Masuk ke akun kamu, buka folder galeri sesi, lalu download satu per satu atau semua sekaligus (ZIP). Kamu juga bisa love, memilih, dan memberi komentar per foto."],
+    ];
+    await db.faq.createMany({ data: faqs.map(([question, answer], sort) => ({ question, answer, sort })) });
+  }
+
   for (const r of DEFAULT_ROLES) {
     await db.role.upsert({
       where: { key: r.key },

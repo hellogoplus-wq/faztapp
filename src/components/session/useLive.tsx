@@ -8,7 +8,8 @@ export type Live = NonNullable<LiveState>;
 /** Ambil status sesi berkala + jam lokal yang disinkronkan dengan jam server. */
 export function useLive(code: string, initial: Live, intervalMs = 5000) {
   const [live, setLive] = useState<Live>(initial);
-  const [now, setNow] = useState(() => Date.now());
+  // Render pertama memakai jam server (sama di server & browser) agar tidak terjadi hydration mismatch.
+  const [now, setNow] = useState(() => new Date(initial.now).getTime());
   const skew = useRef(new Date(initial.now).getTime() - Date.now());
 
   const refresh = useCallback(async () => {
