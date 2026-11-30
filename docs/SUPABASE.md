@@ -44,6 +44,30 @@ Kalau ingin menjalankan dari komputer: isi `.env` dengan dua URL di atas, lalu j
 - Plan Free: buat backup manual berkala dengan `pg_dump "$DIRECT_URL" > fazt-$(date +%F).sql`.
 - Pantau ukuran database di **Reports**. Foto tidak disimpan di database, jadi ukurannya tetap kecil.
 
+## Supabase self-hosted (VPS sendiri / Coolify)
+
+Alamat seperti `https://db.fazt.photo` adalah **dashboard dan API HTTP** Supabase (Studio, REST, Auth). Prisma **tidak** bisa memakai alamat itu, karena Prisma butuh koneksi langsung ke **Postgres** (port 5432).
+
+**Jika Fazt WebApp dan Supabase ada di server Coolify yang sama (disarankan):** sambungkan lewat jaringan internal Docker. Postgres tidak perlu dibuka ke internet.
+
+1. Di Coolify, buka service **Supabase** → **Settings**, aktifkan **Connect To Predefined Network**, lalu Redeploy service. Tujuannya supaya container Supabase bisa dijangkau dari aplikasi lain.
+2. Cari nama container database. Di terminal VPS: `docker ps --format '{{.Names}}' | grep supabase-db` (hasilnya seperti `supabase-db-<id>`).
+3. Ambil password Postgres dari env service Supabase di Coolify (misalnya `SERVICE_PASSWORD_POSTGRES` / `POSTGRES_PASSWORD`). Kalau ada karakter khusus, encode dulu (`@` → `%40`, `#` → `%23`, `/` → `%2F`).
+4. Isi env Fazt WebApp (dua-duanya sama, tanpa `pgbouncer`):
+   ```
+   DATABASE_URL="postgresql://postgres:<password>@supabase-db-<id>:5432/postgres?connection_limit=10"
+   DIRECT_URL="postgresql://postgres:<password>@supabase-db-<id>:5432/postgres"
+   ```
+5. Redeploy Fazt WebApp. Untuk tes koneksi, buka **Terminal** container aplikasi dan jalankan `npx prisma migrate status`.
+
+**Jika server berbeda:** buka port pooler Supavisor (5432) di firewall **hanya untuk IP server aplikasi**. Username-nya berbentuk `postgres.<POOLER_TENANT_ID>`. Jangan buka Postgres ke semua IP.
+
+**Wajib untuk self-hosted:**
+- Pastikan `JWT_SECRET`, `ANON_KEY`, `SERVICE_ROLE_KEY`, `POSTGRES_PASSWORD`, dan password dashboard **bukan nilai contoh** dari template.
+- Dashboard Studio di `db.fazt.photo` harus terkunci dengan login, atau dibatasi IP.
+- RLS tetap diaktifkan otomatis oleh aplikasi, karena REST API publik di `db.fazt.photo` membuka schema `public`.
+- **Backup jadi tanggung jawab sendiri.** Jadwalkan `pg_dump` harian ke lokasi lain (misalnya S3), jangan hanya di disk VPS yang sama.
+
 ## Opsi: Supabase Storage sebagai S3
 
 Supabase Storage punya endpoint yang kompatibel dengan S3, jadi bisa dipakai sebagai `STORAGE_DRIVER=s3`. Endpoint dan access key ada di **Storage → Settings → S3 Connection**. Isi `S3_FORCE_PATH_STYLE=true`. Bandingkan dulu kuota dan biaya egress-nya dengan penyedia S3 lain, karena klien sering mendownload ZIP berukuran besar.
