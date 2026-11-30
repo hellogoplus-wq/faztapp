@@ -4,7 +4,8 @@ import { CalendarDays, ChevronLeft, ExternalLink, MapPin, MessageCircle, Phone, 
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { StaffSession } from "@/components/session/StaffSession";
-import { Uploader } from "@/components/staff/uploader";
+import { GalleryUploader } from "@/components/staff/gallery-uploader";
+import { presetForService } from "@/lib/presets";
 import { SlaBadge } from "@/components/SlaBadge";
 import { db } from "@/lib/db";
 import { requirePagePerm } from "@/lib/auth";
@@ -32,6 +33,10 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
   const live = await liveState(b.code);
   if (!live) notFound();
   const photos = b.gallery?.photos ?? [];
+  const [presets, defaultPreset] = await Promise.all([
+    db.colorPreset.findMany({ where: { active: true }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
+    presetForService(b.package.serviceId),
+  ]);
   const canUpload = b.status === "SHOT" || (b.status === "CONFIRMED" && !!b.checkedOutAt);
 
   return (
@@ -97,7 +102,7 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
             </div>
           </div>
           {canUpload && (
-            <Uploader galleryId={b.gallery.id} startSort={photos.length ? Math.max(...photos.map((p) => p.sort)) + 1 : 0} />
+            <GalleryUploader galleryId={b.gallery.id} startSort={photos.length ? Math.max(...photos.map((p) => p.sort)) + 1 : 0} presets={presets} defaultPresetId={defaultPreset?.id ?? null} />
           )}
           {photos.length > 0 && (
             <div className="grid grid-cols-4 gap-2 sm:grid-cols-6">

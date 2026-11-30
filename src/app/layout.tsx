@@ -15,7 +15,6 @@ export const metadata: Metadata = {
   applicationName: "Fazt Photo",
   appleWebApp: { capable: true, title: "Fazt", statusBarStyle: "default" },
   formatDetection: { telephone: false },
-  icons: { apple: "/icons/apple-touch-icon.png" },
 };
 
 export const viewport: Viewport = { themeColor: "#0200A9", width: "device-width", initialScale: 1, viewportFit: "cover" };

@@ -20,6 +20,7 @@
 | `ADMIN_EMAIL` / `ADMIN_PASSWORD` | ✓ (pertama kali) | Akun Owner pertama. Password minimal 8 karakter. Setelah login, ganti password di **Akun saya**, lalu hapus `ADMIN_PASSWORD` dari env |
 | `STORAGE_DRIVER` | ✓ | `s3` untuk produksi. `local` hanya kalau memakai volume (lihat poin 3) |
 | `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_FORCE_PATH_STYLE` | jika `s3` | Dari penyedia S3. Bucket **privat** |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `EMAIL_FROM` | – (disarankan) | Email notifikasi klien & OTP lupa password. Lihat `docs/EMAIL.md` |
 | `RUN_SEED` | – | Default `true`. Isi `false` kalau tidak ingin seed setiap start |
 | `DEMO_DATA` / `DEMO_PASSWORD` | – | `DEMO_DATA=true` membuat akun dan data demo setiap start. **Hanya untuk staging** |
 

@@ -37,6 +37,9 @@ export async function cancelMyBooking(_: FormState, f: FormData): Promise<FormSt
     ]);
     const { voidReferral } = await import("@/lib/loyalty");
     await voidReferral(b.id);
+    const { notifyBooking } = await import("@/lib/notify");
+    const { after } = await import("next/server");
+    after(() => notifyBooking("cancelled", b.id));
     revalidatePath(`/b/${b.code}`);
     revalidatePath("/akun");
     return { ok: "Booking dibatalkan." };

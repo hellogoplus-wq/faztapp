@@ -25,6 +25,7 @@ export default async function ClientLogin({ searchParams }: { searchParams: Prom
         <div className="space-y-1.5">
           <Label htmlFor="password">Password</Label>
           <Input id="password" name="password" type="password" autoComplete="current-password" required className="h-11" />
+          <Link href="/lupa-password" className="block text-right text-xs font-medium text-primary hover:underline">Lupa password?</Link>
         </div>
       </ActionForm>
       <p className="text-center text-sm text-muted-foreground">

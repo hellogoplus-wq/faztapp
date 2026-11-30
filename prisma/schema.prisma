@@ -55,6 +55,7 @@ model Service {
   sort        Int             @default(0)
   packages    Package[]
   portfolio   PortfolioItem[]
+  presets     ColorPreset[]
 }
 
 model Package {
@@ -378,6 +379,9 @@ model Photo {
   gallery     Gallery   @relation(fields: [galleryId], references: [id], onDelete: Cascade)
   comments    Comment[]
 
+  presetId String? // auto-tone dengan preset ini saat upload
+  preset   ColorPreset? @relation(fields: [presetId], references: [id], onDelete: SetNull)
+
   @@index([galleryId, sort])
 }
 
@@ -602,4 +606,49 @@ model PayoutItem {
   rule      String // mis. "40%" atau "Rp150.000/sesi"
   payout    Payout  @relation(fields: [payoutId], references: [id], onDelete: Cascade)
   booking   Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+}
+
+// Kode OTP lupa password (disimpan sebagai hash, berlaku 10 menit, maks. 5 percobaan).
+model PasswordReset {
+  id        String    @id @default(cuid())
+  email     String
+  kind      String // CLIENT | STAFF
+  codeHash  String
+  attempts  Int       @default(0)
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([email, kind, createdAt])
+}
+
+// Jejak email yang dikirim (untuk dicek admin bila klien bilang tidak menerima).
+model EmailLog {
+  id        String   @id @default(cuid())
+  to        String
+  subject   String
+  kind      String
+  status    String // SENT | FAILED | SKIPPED
+  error     String?
+  body      String?  @db.Text // hanya diisi saat EMAIL_TRANSPORT=log (uji/dev)
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+}
+
+// Preset warna (LUT dari preset Lightroom) untuk auto-tone foto saat upload.
+model ColorPreset {
+  id           String   @id @default(cuid())
+  name         String
+  lutKey       String // file LUT di storage
+  size         Int // ukuran kubus LUT (mis. 64)
+  strength     Int      @default(100) // 0–100
+  autoExposure Boolean  @default(true)
+  serviceId    String? // kosong = semua layanan
+  isDefault    Boolean  @default(false)
+  active       Boolean  @default(true)
+  previewKey   String?
+  createdAt    DateTime @default(now())
+  service      Service? @relation(fields: [serviceId], references: [id], onDelete: SetNull)
+  photos       Photo[]
 }

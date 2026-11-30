@@ -12,6 +12,8 @@ import { storage } from "@/lib/storage";
 import { audit } from "@/lib/util";
 import { SLOT_MESSAGE, photographerFree, slotProblem } from "@/lib/slots";
 import { grantReferralReward, voidReferral } from "@/lib/loyalty";
+import { after } from "next/server";
+import { notifyBooking } from "@/lib/notify";
 
 import type { FormState } from "@/lib/form";
 export type { FormState };
@@ -75,6 +77,7 @@ export async function addPayment(_: FormState, f: FormData): Promise<FormState> 
     });
     await audit(u.id, "payment.add", "Booking", b.id, { kind, amount, method });
     await grantReferralReward(b.id);
+    if (amount > 0) after(() => notifyBooking("paymentReceived", b.id, { amount }));
     revalidatePath(`/admin/bookings/${b.id}`);
     return { ok: "Pembayaran tercatat" };
   } catch (e) {
@@ -108,6 +111,7 @@ export async function setBookingStatus(_: FormState, f: FormData): Promise<FormS
       if (count === 0) return { error: "Upload foto dulu sebelum terbit" };
       await db.booking.update({ where: { id: b.id }, data: { status: "PUBLISHED", publishedAt: now } });
       await audit(u.id, "gallery.publish", "Booking", b.id, { photos: count });
+      after(() => notifyBooking("galleryReady", b.id));
     } else if (to === "COMPLETED" && b.status === "PUBLISHED") {
       const u = await requirePerm("bookings.manage", b.cityId);
       if (b.paidAmount < b.total) return { error: "Belum lunas. Catat pelunasan dulu." };
@@ -121,6 +125,7 @@ export async function setBookingStatus(_: FormState, f: FormData): Promise<FormS
       ]);
       await audit(u.id, "booking.cancel", "Booking", b.id);
       await voidReferral(b.id);
+      after(() => notifyBooking("cancelled", b.id));
     } else {
       return { error: "Perubahan status tidak valid" };
     }
@@ -854,6 +859,7 @@ export async function reviewProof(_: FormState, f: FormData): Promise<FormState>
       if (!note) return { error: "Tulis alasan penolakan (tampil ke klien)" };
       await db.paymentProof.update({ where: { id: proof.id }, data: { status: "REJECTED", reviewNote: note, reviewedById: u.id, reviewedAt: new Date() } });
       await audit(u.id, "proof.reject", "Booking", b.id, { proofId: proof.id, note });
+      after(() => notifyBooking("proofRejected", b.id, { note }));
       revalidatePath(`/admin/bookings/${b.id}`);
       return { ok: "Bukti bayar ditolak" };
     }
@@ -884,6 +890,7 @@ export async function reviewProof(_: FormState, f: FormData): Promise<FormState>
     });
     await audit(u.id, "proof.approve", "Booking", b.id, { proofId: proof.id, amount, kind });
     await grantReferralReward(b.id);
+    after(() => notifyBooking("paymentReceived", b.id, { amount }));
     revalidatePath(`/admin/bookings/${b.id}`);
     revalidatePath("/admin");
     return { ok: `Pembayaran ${kind} Rp${amount.toLocaleString("id-ID")} dikonfirmasi` };
@@ -907,6 +914,7 @@ export async function decideReschedule(_: FormState, f: FormData): Promise<FormS
       if (!note) return { error: "Tulis alasan penolakan (tampil ke klien)" };
       await db.rescheduleRequest.update({ where: { id: req.id }, data: { status: "REJECTED", decisionNote: note, decidedById: u.id, decidedAt: new Date() } });
       await audit(u.id, "reschedule.reject", "Booking", b.id, { note });
+      after(() => notifyBooking("rescheduleRejected", b.id, { note }));
       revalidatePath(`/admin/bookings/${b.id}`);
       return { ok: "Reschedule ditolak" };
     }
@@ -928,6 +936,7 @@ export async function decideReschedule(_: FormState, f: FormData): Promise<FormS
     });
     if ("problem" in result && result.problem) return { error: SLOT_MESSAGE[result.problem] };
     await audit(u.id, "reschedule.approve", "Booking", b.id, { from: b.startAt, to: startAt });
+    after(() => notifyBooking("rescheduleApproved", b.id));
     revalidatePath(`/admin/bookings/${b.id}`);
     revalidatePath("/admin");
     return {
@@ -1106,4 +1115,99 @@ export async function payNow(_: FormState, f: FormData): Promise<FormState> {
   } catch (e) {
     return fail(e);
   }
+}
+
+// ───────── Email ─────────
+
+export async function saveEmailSettings(_: FormState, f: FormData): Promise<FormState> {
+  try {
+    const u = await requirePerm("users.manage");
+    const { saveSetting, DEFAULTS } = await import("@/lib/settings");
+    const value = Object.fromEntries(Object.keys(DEFAULTS.email).map((k) => [k, f.get(k) === "on"])) as typeof DEFAULTS.email;
+    await saveSetting("email", value);
+    await audit(u.id, "settings.email", "AppSetting", "email", value);
+    revalidatePath("/admin/email");
+    return { ok: "Pengaturan notifikasi email disimpan" };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+export async function sendTestEmail(_: FormState, f: FormData): Promise<FormState> {
+  try {
+    const u = await requirePerm("users.manage");
+    const to = str(f, "to") || u.email;
+    if (!z.string().email().safeParse(to).success) return { error: "Email tujuan tidak valid" };
+    const { layout, sendEmail, emailStatus } = await import("@/lib/email");
+    if (!emailStatus().configured) return { error: "SMTP belum diatur di environment Coolify" };
+    const { html, text } = layout({ title: "Email tes dari Fazt", lines: ["Kalau kamu membaca ini, pengiriman email Fazt sudah berjalan 🎉"] });
+    const ok = await sendEmail({ to, subject: "Tes email Fazt Photo", html, text, kind: "test" });
+    revalidatePath("/admin/email");
+    return ok ? { ok: `Email tes terkirim ke ${to}` } : { error: "Gagal kirim. Lihat detail error di log di bawah." };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+// ───────── Preset warna (auto-tone) ─────────
+
+export async function savePreset(_: FormState, f: FormData): Promise<FormState> {
+  try {
+    const u = await requirePerm("gallery.publish");
+    const { lutFromCube, lutFromHald, serializeLut } = await import("@/lib/lut");
+    const { renderPreview } = await import("@/lib/presets");
+    const id = str(f, "id");
+    const name = str(f, "name");
+    if (!name) return { error: "Isi nama preset" };
+    const strength = num(f, "strength") ?? 100;
+    if (strength < 0 || strength > 100) return { error: "Kekuatan harus 0–100%" };
+    const isDefault = f.get("isDefault") === "on";
+    const data = {
+      name: name.slice(0, 80),
+      strength,
+      autoExposure: f.get("autoExposure") === "on",
+      serviceId: str(f, "serviceId") || null,
+      isDefault,
+      active: id ? f.get("active") === "on" : true,
+    };
+    const file = f.get("file");
+    let lutPart: { lutKey: string; size: number } | null = null;
+    if (file instanceof File && file.size > 0) {
+      if (file.size > 9 * 1024 * 1024) return { error: "File maksimal 9 MB" };
+      const buf = Buffer.from(await file.arrayBuffer());
+      const lut = file.name.toLowerCase().endsWith(".cube") ? lutFromCube(buf.toString("utf8")) : await lutFromHald(buf);
+      const key = `presets/${crypto.randomUUID()}.lut`;
+      await storage().put(key, serializeLut(lut), "application/octet-stream");
+      lutPart = { lutKey: key, size: lut.size };
+    } else if (!id) {
+      return { error: "Upload file HALD hasil export Lightroom (atau .cube)" };
+    }
+    const saved = await db.$transaction(async (tx) => {
+      if (isDefault) await tx.colorPreset.updateMany({ where: { isDefault: true }, data: { isDefault: false } });
+      return id
+        ? tx.colorPreset.update({ where: { id }, data: { ...data, ...(lutPart ?? {}) } })
+        : tx.colorPreset.create({ data: { ...data, ...lutPart! } });
+    });
+    // Pratinjau sebelum | sesudah.
+    const prev = await renderPreview(saved);
+    const previewKey = `presets/${saved.id}-preview-${Date.now()}.jpg`;
+    await storage().put(previewKey, prev, "image/jpeg");
+    if (saved.previewKey) await storage().remove(saved.previewKey).catch(() => {});
+    await db.colorPreset.update({ where: { id: saved.id }, data: { previewKey } });
+    await audit(u.id, id ? "preset.update" : "preset.create", "ColorPreset", saved.id, data);
+    revalidatePath("/admin/preset");
+    return { ok: id ? "Preset disimpan" : `Preset "${name}" dibuat. Foto yang diupload bisa langsung di-auto-tone.` };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+export async function deletePreset(id: string) {
+  const u = await requirePerm("gallery.publish");
+  const p = await db.colorPreset.findUnique({ where: { id } });
+  if (!p) return;
+  await db.colorPreset.delete({ where: { id } });
+  await Promise.all([p.lutKey, p.previewKey].filter(Boolean).map((k) => storage().remove(k!).catch(() => {})));
+  await audit(u.id, "preset.delete", "ColorPreset", id, { name: p.name });
+  revalidatePath("/admin/preset");
 }

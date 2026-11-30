@@ -10,6 +10,8 @@ import { currentClient, hashClientPassword, normEmail, startClientSession } from
 import { PASSWORD_MIN } from "@/lib/permissions";
 import { evaluateCoupon } from "@/lib/coupons";
 import { evaluateCode } from "@/lib/loyalty";
+import { after } from "next/server";
+import { notifyBooking } from "@/lib/notify";
 
 /** Dilempar di dalam transaksi supaya semua perubahan (termasuk akun baru) dibatalkan. */
 class BookingAbort extends Error {}
@@ -189,6 +191,8 @@ export async function createBooking(_prev: BookingFormState, form: FormData): Pr
   if (result === "EMAIL_TAKEN") return { error: "Email sudah terdaftar. Masuk dulu dengan akun itu.", needLogin: true };
   if (!result) return { error: "Jadwal itu sudah terisi. Coba jam lain atau hubungi kami via WhatsApp." };
   if (!me) await startClientSession(result.clientId);
+  const bookingId = result.id;
+  after(() => notifyBooking("bookingCreated", bookingId));
   redirect(`/b/${result.code}`);
 }
 

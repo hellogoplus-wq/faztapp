@@ -12,6 +12,16 @@ export const DEFAULTS = {
     referralRewardAmount: 50_000, // kredit (kupon Rp) untuk pemilik kode
     referralRewardDays: 365,
   },
+  email: {
+    bookingCreated: true,
+    paymentReceived: true,
+    proofRejected: true,
+    rescheduleApproved: true,
+    rescheduleRejected: true,
+    galleryReady: true,
+    cancelled: true,
+    referralReward: true,
+  },
   finance: {
     commissionType: "PERCENT" as "PERCENT" | "FLAT",
     commissionValue: 40, // 40% dari nilai sesi tanpa pajak (asumsi awal, ubah di panel)

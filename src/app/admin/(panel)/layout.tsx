@@ -15,6 +15,7 @@ const NAV: (NavItem & { perm: Permission })[] = [
   { href: "/admin/kalender", label: "Kalender", icon: "calendar", group: "Operasional", perm: "bookings.view" },
   { href: "/admin/keuangan", label: "Keuangan", icon: "finance", group: "Operasional", perm: "reports.view" },
   { href: "/admin/review", label: "Review klien", icon: "review", group: "Operasional", perm: "bookings.view" },
+  { href: "/admin/preset", label: "Preset warna", icon: "preset", group: "Operasional", perm: "gallery.publish" },
   { href: "/admin/portfolio", label: "Portfolio", icon: "portfolio", group: "Operasional", perm: "portfolio.manage" },
   { href: "/admin/katalog", label: "Layanan & Paket", icon: "catalog", group: "Pengaturan", perm: "catalog.manage" },
   { href: "/admin/kupon", label: "Kupon", icon: "coupon", group: "Pengaturan", perm: "coupons.manage" },
@@ -22,6 +23,7 @@ const NAV: (NavItem & { perm: Permission })[] = [
   { href: "/admin/faq", label: "FAQ", icon: "faq", group: "Pengaturan", perm: "content.manage" },
   { href: "/admin/harga", label: "Harga & Pajak", icon: "pricing", group: "Pengaturan", perm: "pricing.manage" },
   { href: "/admin/kota", label: "Kota", icon: "cities", group: "Pengaturan", perm: "cities.manage" },
+  { href: "/admin/email", label: "Email", icon: "email", group: "Pengaturan", perm: "users.manage" },
   { href: "/admin/tim", label: "Tim & Role", icon: "team", group: "Pengaturan", perm: "users.manage" },
   { href: "/admin/akun", label: "Akun saya", icon: "account", group: "Pengaturan", perm: "bookings.view" },
 ];

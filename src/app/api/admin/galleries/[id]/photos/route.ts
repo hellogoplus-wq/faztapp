@@ -4,6 +4,8 @@ import { db } from "@/lib/db";
 import { currentUser, userCan } from "@/lib/auth";
 import { storage } from "@/lib/storage";
 import { VARIANTS } from "@/lib/gallery";
+import { tonePhoto } from "@/lib/lut";
+import { lutOf } from "@/lib/presets";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
@@ -39,12 +41,20 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
 
   const id = randomUUID();
   const prefix = `g/${gallery.id}/${id}`;
-  // Simpan file asli apa adanya bila JPEG; format lain dikonversi ke JPEG kualitas tinggi.
-  const original =
-    file.type === "image/jpeg" ? input : await sharp(input).rotate().jpeg({ quality: 95, mozjpeg: true }).toBuffer();
+  // Auto-tone: warna preset Lightroom Fazt diterapkan di server (resolusi penuh).
+  const presetId = String(form?.get("presetId") ?? "");
+  const preset = presetId ? await db.colorPreset.findFirst({ where: { id: presetId, active: true } }) : null;
+  if (presetId && !preset) return Response.json({ error: "Preset warna tidak ditemukan / nonaktif" }, { status: 400 });
+  // Tanpa preset: file asli apa adanya bila JPEG; format lain dikonversi ke JPEG kualitas tinggi.
+  const original = preset
+    ? await tonePhoto(input, { lut: await lutOf(preset), strength: preset.strength, autoExposure: preset.autoExposure })
+    : file.type === "image/jpeg"
+      ? input
+      : await sharp(input).rotate().jpeg({ quality: 95, mozjpeg: true }).toBuffer();
+  const source = preset ? original : input;
   const [web, thumb] = await Promise.all([
-    sharp(input).rotate().resize({ width: VARIANTS.web, height: VARIANTS.web, fit: "inside", withoutEnlargement: true }).jpeg({ quality: 85, mozjpeg: true }).withMetadata({ icc: "srgb" }).toBuffer({ resolveWithObject: true }),
-    sharp(input).rotate().resize({ width: VARIANTS.thumb, height: VARIANTS.thumb * 2, fit: "inside", withoutEnlargement: true }).jpeg({ quality: 78, mozjpeg: true }).toBuffer(),
+    sharp(source).rotate().resize({ width: VARIANTS.web, height: VARIANTS.web, fit: "inside", withoutEnlargement: true }).jpeg({ quality: 85, mozjpeg: true }).withMetadata({ icc: "srgb" }).toBuffer({ resolveWithObject: true }),
+    sharp(source).rotate().resize({ width: VARIANTS.thumb, height: VARIANTS.thumb * 2, fit: "inside", withoutEnlargement: true }).jpeg({ quality: 78, mozjpeg: true }).toBuffer(),
   ]);
 
   const keys = { originalKey: `${prefix}/original.jpg`, webKey: `${prefix}/web.jpg`, thumbKey: `${prefix}/thumb.jpg` };
@@ -69,6 +79,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
       height: web.info.height,
       bytes: original.length,
       sort,
+      presetId: preset?.id ?? null,
     },
   });
   return Response.json({ id: photo.id, filename, width: meta.width, height: meta.height }, { status: 201 });

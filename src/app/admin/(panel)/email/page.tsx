@@ -1,0 +1,77 @@
+import { CheckCircle2, CircleAlert } from "lucide-react";
+import { Input } from "@/components/ui/input";
+import { ActionForm } from "@/components/action-form";
+import { AdminPage, Panel } from "@/components/admin/page";
+import { Check } from "@/components/admin/form-bits";
+import { db } from "@/lib/db";
+import { requirePagePerm } from "@/lib/auth";
+import { emailStatus } from "@/lib/email";
+import { NOTIFY_LABEL, type NotifyKind } from "@/lib/notify";
+import { getSetting } from "@/lib/settings";
+import { cn } from "@/lib/utils";
+import { saveEmailSettings, sendTestEmail } from "../../actions";
+
+export const metadata = { title: "Email" };
+
+export default async function EmailSettings() {
+  const me = await requirePagePerm("users.manage");
+  const [status, cfg, logs] = await Promise.all([Promise.resolve(emailStatus()), getSetting("email"), db.emailLog.findMany({ orderBy: { createdAt: "desc" }, take: 40 })]);
+
+  return (
+    <AdminPage title="Email" description="Notifikasi email ke klien & kode OTP lupa password.">
+      <Panel title="Status pengiriman">
+        {status.configured ? (
+          <p className="flex items-start gap-2 text-sm" data-testid="email-status">
+            <CheckCircle2 className="mt-0.5 size-4 text-emerald-600" />
+            <span>
+              Aktif ({status.mode === "log" ? "mode uji: email hanya dicatat, tidak dikirim" : `SMTP ${status.host}`}). Pengirim: <b>{status.from}</b>
+            </span>
+          </p>
+        ) : (
+          <div className="flex items-start gap-2 text-sm" data-testid="email-status">
+            <CircleAlert className="mt-0.5 size-4 shrink-0 text-amber-600" />
+            <div className="space-y-1">
+              <p className="font-semibold">Email belum aktif.</p>
+              <p className="text-muted-foreground">
+                Isi environment di Coolify lalu Redeploy: <code>SMTP_HOST</code>, <code>SMTP_PORT</code>, <code>SMTP_USER</code>, <code>SMTP_PASS</code>, <code>EMAIL_FROM</code> (mis. <code>Fazt Photo &lt;halo@fazt.photo&gt;</code>). Panduan di <code>docs/EMAIL.md</code>.
+              </p>
+            </div>
+          </div>
+        )}
+        <ActionForm action={sendTestEmail} submitLabel="Kirim email tes" submitSize="default" submitVariant="outline" className="mt-4 flex-row items-end gap-2">
+          <Input name="to" type="email" defaultValue={me.email} className="h-9 w-72" aria-label="Email tujuan tes" />
+        </ActionForm>
+      </Panel>
+
+      <Panel title="Notifikasi ke klien" description="Dikirim otomatis ke email akun klien. OTP lupa password selalu aktif.">
+        <ActionForm action={saveEmailSettings} submitLabel="Simpan" submitSize="default" submitVariant="outline">
+          <div className="grid gap-2 sm:grid-cols-2">
+            {(Object.keys(NOTIFY_LABEL) as NotifyKind[]).map((k) => (
+              <Check key={k} label={NOTIFY_LABEL[k]} name={k} defaultChecked={cfg[k]} />
+            ))}
+          </div>
+        </ActionForm>
+      </Panel>
+
+      <Panel title="Log email terbaru" description="Untuk mengecek jika klien bilang tidak menerima email.">
+        {logs.length === 0 ? (
+          <p className="text-sm text-muted-foreground">Belum ada email.</p>
+        ) : (
+          <ul className="divide-y text-sm" data-testid="email-log">
+            {logs.map((l) => (
+              <li key={l.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                <div className="min-w-0">
+                  <p className="truncate font-medium">{l.subject}</p>
+                  <p className="text-xs text-muted-foreground">{l.to} · {l.kind} · {l.createdAt.toLocaleString("id-ID", { timeZone: "Asia/Makassar" })}{l.error ? ` · ${l.error}` : ""}</p>
+                </div>
+                <span className={cn("rounded-full px-2 py-0.5 text-xs font-medium", l.status === "SENT" ? "bg-emerald-500/15 text-emerald-700" : l.status === "FAILED" ? "bg-destructive/10 text-destructive" : "bg-muted text-muted-foreground")}>
+                  {l.status === "SENT" ? "Terkirim" : l.status === "FAILED" ? "Gagal" : "Dilewati"}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Panel>
+    </AdminPage>
+  );
+}

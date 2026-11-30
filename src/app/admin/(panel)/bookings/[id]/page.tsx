@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { Wand2 } from "lucide-react";
 import { CalendarDays, ExternalLink, Heart, MapPin, MessageCircle, Star, Timer, Trash2, UserRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -9,7 +10,8 @@ import { ActionForm } from "@/components/action-form";
 import { AdminPage, Panel } from "@/components/admin/page";
 import { StatusBadge } from "@/components/admin/status-badge";
 import { SlaBadge } from "@/components/SlaBadge";
-import { Uploader } from "@/components/staff/uploader";
+import { GalleryUploader } from "@/components/staff/gallery-uploader";
+import { presetForService } from "@/lib/presets";
 import { db } from "@/lib/db";
 import { requirePagePerm, userCan } from "@/lib/auth";
 import type { Permission } from "@/lib/permissions";
@@ -59,6 +61,10 @@ export default async function BookingDetail({ params }: { params: Promise<{ id: 
   const due = b.total - b.paidAmount;
   const tz = b.city.timezone;
   const photos = b.gallery?.photos ?? [];
+  const [presets, defaultPreset] = await Promise.all([
+    db.colorPreset.findMany({ where: { active: true }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
+    presetForService(b.package.serviceId),
+  ]);
   const loved = photos.filter((p) => p.loved).length;
   const selected = photos.filter((p) => p.selected).length;
   const inPortfolio = photos.filter((p) => p.portfolio).length;
@@ -358,7 +364,7 @@ export default async function BookingDetail({ params }: { params: Promise<{ id: 
         >
           {can("gallery.manage") && b.status !== "CANCELLED" && (
             <div className="mb-4">
-              <Uploader galleryId={b.gallery.id} startSort={photos.length ? Math.max(...photos.map((p) => p.sort)) + 1 : 0} />
+              <GalleryUploader galleryId={b.gallery.id} startSort={photos.length ? Math.max(...photos.map((p) => p.sort)) + 1 : 0} presets={presets} defaultPresetId={defaultPreset?.id ?? null} />
             </div>
           )}
           {photos.length > 0 && (
@@ -369,6 +375,7 @@ export default async function BookingDetail({ params }: { params: Promise<{ id: 
                   <figcaption className="mt-1 flex items-center gap-1 truncate text-[11px] text-muted-foreground">
                     {p.loved && <Heart className="size-3 fill-rose-500 text-rose-500" />}
                     {p.selected && <span className="font-bold text-primary">✓</span>}
+                    {p.presetId && <Wand2 className="size-3 text-primary" aria-label="auto-tone" />}
                     <span className="truncate">{p.filename}</span>
                   </figcaption>
                   <div className="absolute top-1 right-1 flex gap-1">

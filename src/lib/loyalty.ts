@@ -100,6 +100,8 @@ export async function grantReferralReward(bookingId: string) {
     },
   });
   await db.referral.update({ where: { id: ref.id }, data: { rewardCouponId: coupon.id } });
+  const { notifyReferralReward } = await import("./notify");
+  await notifyReferralReward(ref.referrerId, coupon.code, l.referralRewardAmount);
 }
 
 /** Booking batal → referral yang belum memberi hadiah dibatalkan. */
