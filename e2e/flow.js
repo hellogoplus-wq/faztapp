@@ -166,7 +166,12 @@ async function staffLogin(page, email, password) {
   await staffLogin(ph, fotoEmail, "foto1234");
   await ph.waitForURL(`${BASE}/fotografer`);
   ok(true, "fotografer login → langsung ke portal fotografer");
-  ok(await seen(ph.locator("[data-testid=my-session]", { hasText: "Keluarga Uji" })), "sesi yang ditugaskan tampil di jadwal fotografer");
+  const confirm = ph.locator("[data-testid=to-confirm]", { hasText: "Keluarga Uji" });
+  ok(await seen(confirm), "sesi yang ditugaskan muncul di 'Perlu konfirmasi'");
+  await confirm.getByRole("button", { name: "Terima sesi" }).first().click();
+  ok(await seen(ph.locator("[data-sonner-toast]", { hasText: "Sesi diterima" })), "fotografer menerima sesi");
+  await ph.reload();
+  ok(await seen(ph.locator("[data-testid=my-session]", { hasText: "Keluarga Uji" })), "sesi yang diterima tampil di jadwal fotografer");
   await shot(ph, "02-fotografer");
 
   // ── 5. Check-in lewat SCANNER di aplikasi (kamera palsu menayangkan QR klien) ──
