@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowRight, Clock, Users } from "lucide-react";
+import { ArrowRight, Clock, MessageCircle, Star, Users, Zap } from "lucide-react";
 import { SiteHeader } from "@/components/site/site-header";
 import { SiteFooter } from "@/components/site/site-footer";
 import { db } from "@/lib/db";
@@ -12,30 +12,72 @@ import { PromoCard } from "@/components/site/promo-card";
 import { SafeFigure } from "@/components/site/safe-img";
 import { portfolioPhotos } from "@/lib/portfolio";
 import { Testimonials } from "@/components/site/testimonials";
+import { CitySwitcher } from "@/components/site/city-switcher";
+import { FaqList } from "@/components/site/faq-list";
 import type { Metadata } from "next";
 import { JsonLd } from "@/components/seo/json-ld";
 import { TrackEvent } from "@/components/marketing/track-event";
-import { abs, breadcrumbLd, cityBusinessLd } from "@/lib/seo";
+import { abs, breadcrumbLd, cityBusinessLd, faqLd } from "@/lib/seo";
 import { publicReviews, ratingSummary } from "@/lib/reviews";
+import { autoCityIntro, publicCities } from "@/lib/cities";
+import { waLink } from "@/lib/util";
 
 export const dynamic = "force-dynamic";
+
+const minPrice = (services: Awaited<ReturnType<typeof cityCatalog>>) => {
+  const prices = services.flatMap((s) => s.packages.map((p) => p.price));
+  return prices.length ? Math.min(...prices) : null;
+};
+
+/** FAQ khusus kota: jawaban memakai data asli kota (harga, DP, jam, galeri) → konten unik per kota untuk SEO. */
+function cityFaq(city: { name: string; depositPercent: number; openTime: string; closeTime: string }, services: Awaited<ReturnType<typeof cityCatalog>>, from: number | null) {
+  const list = services.map((s) => s.name).join(", ");
+  return [
+    {
+      question: `Berapa harga jasa fotografer di ${city.name}?`,
+      answer: from
+        ? `Harga sesi foto Fazt Photo di ${city.name} mulai ${rupiah(from)}. Pilihan paket: ${list}. Harga lengkap per paket tercantum di halaman ini.`
+        : `Fazt Photo segera hadir di ${city.name}. Hubungi admin via WhatsApp untuk info jadwal dan harga.`,
+    },
+    {
+      question: `Berapa lama foto jadi setelah sesi di ${city.name}?`,
+      answer: "Galeri foto hasil edit Fazt style siap di link galeri pribadi keesokan hari (±24 jam setelah sesi selesai). Kamu bisa love, pilih, dan download semua foto.",
+    },
+    {
+      question: `Bagaimana cara booking fotografer Fazt di ${city.name}?`,
+      answer: `Pilih paket di halaman ini, pilih tanggal dan jam yang masih tersedia (${city.openTime}–${city.closeTime}), isi lokasi, lalu bayar DP ${city.depositPercent}% untuk mengunci jadwal. Konfirmasi dan invoice dikirim ke email.`,
+    },
+    {
+      question: `Apakah fotografer bisa datang ke lokasi mana saja di ${city.name}?`,
+      answer: `Bisa. Fotografer datang ke lokasi pilihanmu di area ${city.name}: kampus untuk foto wisuda, rumah, taman, pantai, kafe, atau studio sewaan. Satu lokasi per sesi.`,
+    },
+    {
+      question: "Apakah jadwal bisa diubah?",
+      answer: "Bisa reschedule 1 kali per booking melalui halaman booking sebelum sesi dimulai, sesuai jadwal fotografer yang tersedia.",
+    },
+  ];
+}
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params;
   const city = await db.city.findUnique({ where: { slug } });
   if (!city || !city.active) return { title: "Kota tidak ditemukan", robots: { index: false } };
-  const services = await cityCatalog(city.id);
-  const prices = services.flatMap((s) => s.packages.map((p) => p.price));
-  const from = prices.length ? `mulai ${rupiah(Math.min(...prices))}` : "";
-  const title = `Fotografer ${city.name}: foto wisuda, keluarga & couple ${from}`.trim();
-  const description = `Jasa foto di ${city.name} oleh Fazt Photo${from ? `, ${from}` : ""}. ${services.map((s) => s.name).join(", ")}. DP ${city.depositPercent}%, galeri di-tone Fazt style & siap download dalam 24 jam. Booking online.`;
+  const [services, rating] = await Promise.all([cityCatalog(city.id), ratingSummary({ cityId: city.id })]);
+  const from = minPrice(services);
+  const title = `Jasa Fotografer ${city.name}${from ? ` Mulai ${rupiah(from)}` : ""} – Foto Wisuda, Keluarga & Couple`;
+  const stars = rating.count ? ` ★${rating.avg?.toFixed(1)} dari ${rating.count} review.` : "";
+  const description = from
+    ? `Fotografer ${city.name} untuk ${services.map((s) => s.name.toLowerCase()).join(", ")}. Mulai ${rupiah(from)}, booking online, DP ${city.depositPercent}%, galeri jadi besok.${stars}`
+    : `Fazt Photo segera hadir di ${city.name}. Jasa fotografer wisuda, keluarga & couple dengan galeri jadi besok.`;
   return {
     title,
     description,
-    keywords: [`fotografer ${city.name.toLowerCase()}`, `jasa foto ${city.name.toLowerCase()}`, `foto wisuda ${city.name.toLowerCase()}`, `foto keluarga ${city.name.toLowerCase()}`, `prewedding ${city.name.toLowerCase()}`],
+    keywords: [`fotografer ${city.name}`, `jasa fotografer ${city.name}`, `jasa foto ${city.name}`, `foto wisuda ${city.name}`, `foto keluarga ${city.name}`, `fotografer prewedding ${city.name}`, `harga fotografer ${city.name}`].map((k) => k.toLowerCase()),
     alternates: { canonical: `/kota/${city.slug}` },
-    openGraph: { title: `Fazt Photo ${city.name} · ${from || "booking online"}`, description, url: `/kota/${city.slug}`, type: "website", locale: "id_ID" },
-    twitter: { card: "summary_large_image", title: `Fazt Photo ${city.name}`, description },
+    // Kota tanpa paket = halaman tipis → jangan diindeks dulu.
+    robots: from ? undefined : { index: false, follow: true },
+    openGraph: { title: `Fotografer ${city.name} · Fazt Photo`, description, url: `/kota/${city.slug}`, type: "website", locale: "id_ID" },
+    twitter: { card: "summary_large_image", title: `Fotografer ${city.name} · Fazt Photo`, description },
   };
 }
 
@@ -43,50 +85,115 @@ export default async function CityPage({ params }: { params: Promise<{ slug: str
   const { slug } = await params;
   const city = await db.city.findUnique({ where: { slug } });
   if (!city || !city.active) notFound();
-  const [services, addOns, promos, photos] = await Promise.all([
+  const [services, addOns, promos, photos, all] = await Promise.all([
     cityCatalog(city.id),
     cityAddOns(city.id),
     activePromos({ cityId: city.id }).then(toView),
-    portfolioPhotos(8, undefined, city.slug),
+    portfolioPhotos(6, undefined, city.slug),
+    publicCities(),
   ]);
   const [reviews, rating] = await Promise.all([publicReviews({ citySlug: city.slug, take: 6 }), ratingSummary({ cityId: city.id })]);
+  const from = minPrice(services);
+  const faqs = cityFaq(city, services, from);
+  const intro = city.seoIntro || autoCityIntro(city, services.map((s) => s.name), from, rating);
+  const heroSrc = city.heroKey ? `/api/kota/${city.slug}/hero?v=${city.updatedAt.getTime()}` : null;
+  const others = all.filter((c) => c.slug !== city.slug);
   const taxNote =
     city.taxEnabled && city.taxRateBp > 0
       ? `Harga ${city.pricesIncludeTax ? "sudah" : "belum"} termasuk ${city.taxName} ${percentFromBp(city.taxRateBp)}.`
       : null;
+  const area = city.province ? `${city.name}, ${city.province}` : city.name;
 
   return (
     <div className="bg-background">
       <JsonLd
         data={[
-          cityBusinessLd({ ...city, services }, abs(`/kota/${city.slug}/opengraph-image`)),
-          breadcrumbLd([{ name: "Fazt Photo", path: "/" }, { name: city.name, path: `/kota/${city.slug}` }]),
+          cityBusinessLd({ ...city, services, rating }, heroSrc ? abs(heroSrc) : abs(`/kota/${city.slug}/opengraph-image`)),
+          breadcrumbLd([{ name: "Fazt Photo", path: "/" }, { name: "Kota", path: "/kota" }, { name: `Fotografer ${city.name}`, path: `/kota/${city.slug}` }]),
+          faqLd(faqs),
         ]}
       />
       <TrackEvent event="ViewContent" params={{ content_name: `Kota ${city.name}`, content_category: "city" }} />
       <SiteHeader />
-      <section className="border-b bg-paper">
-        <div className="mx-auto max-w-6xl px-4 py-14">
-          <p className="text-sm font-semibold tracking-widest text-primary uppercase">Jasa fotografer {city.name} · Pricelist</p>
-          <h1 className="mt-2 text-5xl md:text-6xl">Fazt {city.name}</h1>
-          {city.about && <p className="mt-3 max-w-xl text-lg whitespace-pre-line">{city.about}</p>}
-          <p className="mt-3 max-w-xl text-muted-foreground">
-            Satu lokasi per sesi. DP {city.depositPercent}% untuk mengunci jadwal. Galeri siap dalam 24 jam setelah sesi.
-          </p>
+
+      {/* Hero kota: foto contoh di kota itu (bila ada) */}
+      <section className={heroSrc ? "relative isolate overflow-hidden text-white" : "border-b bg-paper"} data-testid="city-hero">
+        {heroSrc && (
+          <>
+            <img src={heroSrc} alt={city.heroAlt || `Foto sesi Fazt Photo di ${city.name}`} fetchPriority="high" className="absolute inset-0 -z-20 size-full object-cover" />
+            <div aria-hidden className="absolute inset-0 -z-10 bg-gradient-to-t from-black/80 via-black/45 to-black/25" />
+          </>
+        )}
+        <div className={`mx-auto max-w-6xl px-4 ${heroSrc ? "pt-8 pb-14 md:pt-10 md:pb-24" : "py-10 md:py-14"}`}>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <nav aria-label="Breadcrumb" className={`text-sm ${heroSrc ? "text-white/75" : "text-muted-foreground"}`}>
+              <Link href="/" className="hover:underline">Beranda</Link> / <Link href="/kota" className="hover:underline">Kota</Link> / <span>{city.name}</span>
+            </nav>
+            <CitySwitcher current={{ slug: city.slug, name: city.name }} cities={all.map((c) => ({ slug: c.slug, name: c.name, province: c.province }))} tone={heroSrc ? "dark" : "light"} />
+          </div>
+          <p className={`mt-8 text-sm font-semibold tracking-widest uppercase ${heroSrc ? "text-white/80" : "text-primary"}`}>Fazt Photo {city.name}</p>
+          <h1 className={`mt-2 max-w-3xl text-4xl leading-[1.05] md:text-6xl ${heroSrc ? "md:mt-24" : ""}`}>Jasa Fotografer {city.name}</h1>
+          {city.about && <p className={`mt-3 max-w-xl text-lg whitespace-pre-line ${heroSrc ? "text-white/90" : ""}`}>{city.about}</p>}
+          <ul className={`mt-5 flex flex-wrap gap-2 text-sm ${heroSrc ? "" : "text-foreground"}`}>
+            {from && <li className={`rounded-full px-3 py-1 font-semibold ${heroSrc ? "bg-white text-brand" : "bg-primary text-primary-foreground"}`}>mulai {rupiah(from)}</li>}
+            {rating.count > 0 && (
+              <li className={`flex items-center gap-1 rounded-full px-3 py-1 ${heroSrc ? "bg-white/15 ring-1 ring-white/30" : "border bg-background"}`}>
+                <Star className="size-3.5 fill-amber-400 text-amber-400" /> {rating.avg?.toFixed(1)} ({rating.count} review)
+              </li>
+            )}
+            <li className={`flex items-center gap-1 rounded-full px-3 py-1 ${heroSrc ? "bg-white/15 ring-1 ring-white/30" : "border bg-background"}`}><Zap className="size-3.5" /> Galeri jadi besok</li>
+            <li className={`rounded-full px-3 py-1 ${heroSrc ? "bg-white/15 ring-1 ring-white/30" : "border bg-background"}`}>DP {city.depositPercent}%</li>
+          </ul>
+          {from && (
+            <a href="#paket" className={`mt-6 inline-flex h-12 items-center gap-2 rounded-full px-6 font-semibold transition-colors ${heroSrc ? "bg-white text-brand hover:bg-white/90" : "bg-primary text-primary-foreground hover:bg-primary/90"}`}>
+              Lihat paket & booking <ArrowRight className="size-4" />
+            </a>
+          )}
         </div>
       </section>
 
-      <section className="mx-auto max-w-6xl space-y-10 px-4 py-12">
+      {/* Portfolio kecil: contoh hasil di kota ini */}
+      {photos.length > 0 && (
+        <section className="mx-auto max-w-6xl px-4 pt-10" data-testid="city-portfolio">
+          <div className="flex items-end justify-between gap-3">
+            <h2 className="font-sans text-lg font-bold tracking-normal">Hasil foto di {city.name}</h2>
+            <Link href={`/portfolio?kota=${city.slug}`} className="inline-flex items-center gap-1 text-sm font-semibold text-primary hover:underline">
+              Lihat semua <ArrowRight className="size-4" />
+            </Link>
+          </div>
+          <div className="mt-3 grid grid-cols-3 gap-2 md:grid-cols-6">
+            {photos.map((p) => (
+              <SafeFigure key={p.key} figureClassName="aspect-square overflow-hidden rounded-xl bg-muted" src={`${p.src}/thumb`} alt={`${p.label} – fotografer ${city.name}`} width={p.width} height={p.height} loading="lazy" className="size-full object-cover" />
+            ))}
+          </div>
+        </section>
+      )}
+
+      <section id="paket" className="mx-auto max-w-6xl scroll-mt-20 space-y-10 px-4 py-12">
         {promos.length > 0 && (
           <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
             {promos.slice(0, 3).map((p) => <PromoCard key={p.id} promo={p} />)}
           </div>
         )}
-        {services.length === 0 && <p className="text-muted-foreground">Belum ada paket di kota ini.</p>}
+        {services.length === 0 && (
+          <div className="rounded-3xl border border-dashed p-8 text-center" data-testid="city-soon">
+            <p className="text-2xl font-semibold">Fazt segera hadir di {city.name} 🚀</p>
+            <p className="mt-2 text-muted-foreground">Paket untuk kota ini sedang disiapkan. Tanya jadwal & harga lewat WhatsApp, atau pilih kota terdekat.</p>
+            <div className="mt-5 flex flex-wrap justify-center gap-3">
+              {city.whatsapp && (
+                <a href={waLink(city.whatsapp, `Halo Fazt ${city.name}, saya mau tanya jadwal foto.`)} target="_blank" rel="noreferrer" className="inline-flex h-11 items-center gap-2 rounded-full bg-emerald-600 px-5 font-semibold text-white hover:bg-emerald-700">
+                  <MessageCircle className="size-4" /> Tanya via WhatsApp
+                </a>
+              )}
+              <Link href="/kota" className="inline-flex h-11 items-center rounded-full border px-5 font-semibold hover:bg-muted">Pilih kota lain</Link>
+            </div>
+          </div>
+        )}
         {services.map((s) => (
           <div key={s.id} className="grid gap-6 md:grid-cols-[280px_1fr]">
             <div>
               <h2 className="text-3xl">{s.name}</h2>
+              <p className="mt-1 text-sm font-medium text-primary">di {city.name}</p>
               <p className="mt-2 text-sm text-muted-foreground">{s.description}</p>
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
@@ -131,30 +238,46 @@ export default async function CityPage({ params }: { params: Promise<{ slug: str
             </div>
           </div>
         )}
-        {taxNote && <p className="text-sm text-muted-foreground">{taxNote}</p>}
+        {services.length > 0 && <p className="text-sm text-muted-foreground">Satu lokasi per sesi. DP {city.depositPercent}% untuk mengunci jadwal. Galeri siap dalam 24 jam setelah sesi.{taxNote ? ` ${taxNote}` : ""}</p>}
       </section>
 
-      {photos.length > 0 && (
-        <section className="border-t bg-paper" data-testid="city-portfolio">
-          <div className="mx-auto max-w-6xl px-4 py-14">
-            <div className="flex flex-wrap items-end justify-between gap-3">
-              <div>
-                <p className="text-sm font-semibold tracking-widest text-primary uppercase">Portfolio</p>
-                <h2 className="mt-2 text-4xl">Momen di {city.name}</h2>
-              </div>
-              <Link href={`/portfolio?kota=${city.slug}`} className="inline-flex items-center gap-1 text-sm font-semibold text-primary hover:underline">
-                Lihat semua <ArrowRight className="size-4" />
-              </Link>
-            </div>
-            <div className="mt-8 columns-2 gap-3 md:columns-4">
-              {photos.map((p) => (
-                <SafeFigure key={p.key} figureClassName="mb-3 break-inside-avoid overflow-hidden rounded-xl bg-muted" src={`${p.src}/web`} alt={p.label} width={p.width} height={p.height} loading="lazy" className="w-full" />
-              ))}
+      <Testimonials reviews={reviews} summary={rating} title={`Kata klien Fazt ${city.name}`} />
+
+      {/* Konten SEO: siapa kami di kota ini + FAQ khusus kota */}
+      <section className="border-t bg-paper" data-testid="city-seo">
+        <div className="mx-auto grid max-w-6xl gap-10 px-4 py-14 md:grid-cols-[1fr_1.2fr]">
+          <div>
+            <h2 className="text-3xl">Fotografer {area}</h2>
+            <p className="mt-3 leading-relaxed whitespace-pre-line text-muted-foreground">{intro}</p>
+          </div>
+          <div>
+            <h2 className="font-sans text-lg font-bold tracking-normal">Pertanyaan seputar foto di {city.name}</h2>
+            <div className="mt-3">
+              <FaqList items={faqs.map((f, i) => ({ id: `cf-${i}`, ...f }))} />
             </div>
           </div>
+        </div>
+      </section>
+
+      {others.length > 0 && (
+        <section className="mx-auto max-w-6xl px-4 py-12" data-testid="other-cities">
+          <h2 className="font-sans text-lg font-bold tracking-normal">Fazt di kota lain</h2>
+          <ul className="mt-3 flex flex-wrap gap-2">
+            {others.slice(0, 24).map((c) => (
+              <li key={c.slug}>
+                <Link href={`/kota/${c.slug}`} className="inline-flex rounded-full border px-4 py-1.5 text-sm hover:border-primary/50 hover:bg-primary/[0.04]">
+                  Fotografer {c.name}
+                </Link>
+              </li>
+            ))}
+            {others.length > 24 && (
+              <li>
+                <Link href="/kota" className="inline-flex rounded-full px-4 py-1.5 text-sm font-semibold text-primary hover:underline">Semua kota →</Link>
+              </li>
+            )}
+          </ul>
         </section>
       )}
-      <Testimonials reviews={reviews} summary={rating} title={`Kata klien Fazt ${city.name}`} />
       <SiteFooter />
       <PromoPopup promos={promos} />
     </div>

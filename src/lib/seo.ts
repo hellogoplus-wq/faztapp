@@ -54,6 +54,8 @@ type CityLd = {
   latitude: number | null;
   longitude: number | null;
   about: string | null;
+  province?: string | null;
+  rating?: { avg: number | null; count: number };
   services: { name: string; description: string | null; packages: { id: string; name: string; durationMin: number; price: number }[] }[];
 };
 
@@ -75,9 +77,10 @@ export function cityBusinessLd(c: CityLd, image: string) {
     priceRange: prices.length ? `Rp${Math.min(...prices).toLocaleString("id-ID")} – Rp${Math.max(...prices).toLocaleString("id-ID")}` : undefined,
     currenciesAccepted: "IDR",
     paymentAccepted: "Transfer bank, QRIS, tunai",
-    address: { "@type": "PostalAddress", addressLocality: c.name, addressCountry: "ID" },
+    address: { "@type": "PostalAddress", addressLocality: c.name, ...(c.province ? { addressRegion: c.province } : {}), addressCountry: "ID" },
+    ...(c.rating?.count && c.rating.avg ? { aggregateRating: { "@type": "AggregateRating", ratingValue: Number(c.rating.avg.toFixed(1)), reviewCount: c.rating.count, bestRating: 5, worstRating: 1 } } : {}),
     ...(c.latitude != null && c.longitude != null ? { geo: { "@type": "GeoCoordinates", latitude: c.latitude, longitude: c.longitude } } : {}),
-    areaServed: { "@type": "City", name: c.name },
+    areaServed: { "@type": "City", name: c.name, ...(c.province ? { containedInPlace: { "@type": "AdministrativeArea", name: c.province } } : {}) },
     knowsAbout: ["Fotografi wisuda", "Foto keluarga", "Foto couple", "Prewedding", "Foto personal branding", "Dokumentasi acara"],
     hasOfferCatalog: {
       "@type": "OfferCatalog",

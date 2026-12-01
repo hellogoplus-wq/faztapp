@@ -37,6 +37,10 @@ model City {
   latitude            Float?
   longitude           Float?
   about               String?  @db.Text // deskripsi singkat di halaman kota
+  province            String? // mis. "Jawa Barat" (SEO & pengelompokan daftar kota)
+  heroKey             String? // foto hero halaman kota (contoh foto di kota itu)
+  heroAlt             String?
+  seoIntro            String?  @db.Text // paragraf SEO (kosong = dibuat otomatis)
   createdAt           DateTime @default(now())
   updatedAt           DateTime @updatedAt
 

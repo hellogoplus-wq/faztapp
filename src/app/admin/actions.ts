@@ -317,6 +317,9 @@ export async function saveCity(_: FormState, f: FormData): Promise<FormState> {
       latitude,
       longitude,
       about: str(f, "about") || null,
+      province: str(f, "province") || null,
+      seoIntro: str(f, "seoIntro") || null,
+      heroAlt: str(f, "heroAlt") || null,
       timezone: str(f, "timezone") || "Asia/Makassar",
       whatsapp: str(f, "whatsapp") || null,
       paymentInstructions: str(f, "paymentInstructions") || null,
@@ -325,13 +328,33 @@ export async function saveCity(_: FormState, f: FormData): Promise<FormState> {
       ...hours,
       active: f.get("active") === "on",
     };
+    // Foto hero halaman kota (opsional): dikecilkan ke WebP lebar 2000 px.
+    const heroFile = f.get("hero");
+    let heroKey: string | null | undefined;
+    if (heroFile instanceof File && heroFile.size > 0) {
+      if (heroFile.size > 9 * 1024 * 1024) return { error: "Foto hero maksimal 9 MB" };
+      const sharp = (await import("sharp")).default;
+      let img: Buffer;
+      try {
+        img = await sharp(Buffer.from(await heroFile.arrayBuffer())).rotate().resize({ width: 2000, withoutEnlargement: true }).webp({ quality: 80 }).toBuffer();
+      } catch {
+        return { error: "File hero bukan gambar yang valid" };
+      }
+      heroKey = `cities/hero-${(str(f, "slug") || name).toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${Date.now()}.webp`;
+      await storage().put(heroKey, img, "image/webp");
+    } else if (f.get("removeHero") === "on") heroKey = null;
+    let saved;
     if (id) {
-      await db.city.update({ where: { id }, data });
+      const old = heroKey !== undefined ? await db.city.findUnique({ where: { id }, select: { heroKey: true } }) : null;
+      saved = await db.city.update({ where: { id }, data: { ...data, ...(heroKey !== undefined ? { heroKey } : {}) } });
+      if (old?.heroKey && old.heroKey !== heroKey) await storage().remove(old.heroKey).catch(() => {});
     } else {
       const slug = (str(f, "slug") || name).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
       if (await db.city.findUnique({ where: { slug } })) return { error: "Slug kota sudah dipakai" };
-      await db.city.create({ data: { ...data, slug } });
+      saved = await db.city.create({ data: { ...data, slug, heroKey: heroKey ?? null } });
     }
+    revalidatePath(`/kota/${saved.slug}`);
+    revalidatePath("/kota");
     await audit(u.id, id ? "city.update" : "city.create", "City", id || undefined, data);
     revalidatePath("/admin/kota");
     return { ok: "Kota disimpan" };

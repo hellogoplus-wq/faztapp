@@ -7,7 +7,8 @@ export const revalidate = 3600;
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const [cities, lastPrice, lastFaq, lastPromo] = await Promise.all([
-    db.city.findMany({ where: { active: true }, select: { slug: true, updatedAt: true } }),
+    // Hanya kota yang sudah punya paket (kota "segera hadir" di-noindex).
+    db.city.findMany({ where: { active: true, prices: { some: { active: true } } }, select: { slug: true, updatedAt: true, heroKey: true } }),
     db.price.findFirst({ orderBy: { updatedAt: "desc" }, select: { updatedAt: true } }),
     db.faq.findFirst({ orderBy: { createdAt: "desc" }, select: { createdAt: true } }),
     db.promo.findFirst({ orderBy: { createdAt: "desc" }, select: { createdAt: true } }),
@@ -16,9 +17,16 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   return [
     { url: abs("/"), lastModified: lastPrice?.updatedAt ?? now, changeFrequency: "weekly", priority: 1 },
     ...cities.flatMap((c) => [
-      { url: abs(`/kota/${c.slug}`), lastModified: c.updatedAt, changeFrequency: "weekly" as const, priority: 0.9 },
+      {
+        url: abs(`/kota/${c.slug}`),
+        lastModified: c.updatedAt,
+        changeFrequency: "weekly" as const,
+        priority: 0.9,
+        ...(c.heroKey ? { images: [abs(`/api/kota/${c.slug}/hero?v=${c.updatedAt.getTime()}`)] } : {}),
+      },
       { url: abs(`/portfolio?kota=${c.slug}`), lastModified: now, changeFrequency: "weekly" as const, priority: 0.6 },
     ]),
+    { url: abs("/kota"), lastModified: now, changeFrequency: "weekly", priority: 0.8 },
     { url: abs("/portfolio"), lastModified: now, changeFrequency: "weekly", priority: 0.7 },
     { url: abs("/promo"), lastModified: lastPromo?.createdAt ?? now, changeFrequency: "daily", priority: 0.6 },
     { url: abs("/syarat"), lastModified: now, changeFrequency: "yearly", priority: 0.2 },

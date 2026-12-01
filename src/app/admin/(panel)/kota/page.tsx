@@ -46,6 +46,22 @@ function CityForm({ city }: { city?: City }) {
         <Label>Tentang kota ini (tampil di halaman kota)</Label>
         <Textarea name="about" rows={2} defaultValue={city?.about ?? ""} placeholder="mis. Spot favorit: Pantai Malalayang, Bukit Kasih, Kawasan Megamas." />
       </div>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <F label="Provinsi (untuk SEO & daftar kota)" name="province" defaultValue={city?.province ?? ""} placeholder="mis. Sulawesi Utara" />
+        <F label="Keterangan foto hero (alt, untuk SEO)" name="heroAlt" defaultValue={city?.heroAlt ?? ""} placeholder={`mis. Foto wisuda di ${city?.name ?? "kota ini"} oleh Fazt Photo`} />
+      </div>
+      <div className="space-y-1.5" data-testid="hero-field">
+        <Label htmlFor={`hero-${city?.id ?? "new"}`}>Foto hero halaman kota (contoh foto di kota ini, landscape, maks. 9 MB)</Label>
+        <div className="flex flex-wrap items-center gap-3">
+          {city?.heroKey && <img src={`/api/kota/${city.slug}/hero?v=${city.updatedAt.getTime()}`} alt="" className="h-16 w-28 rounded-lg object-cover" />}
+          <input id={`hero-${city?.id ?? "new"}`} name="hero" type="file" accept="image/*" className="text-sm" />
+          {city?.heroKey && <Check label="Hapus foto hero" name="removeHero" />}
+        </div>
+      </div>
+      <div className="space-y-1.5">
+        <Label>Paragraf SEO halaman kota (opsional, kosong = dibuat otomatis)</Label>
+        <Textarea name="seoIntro" rows={3} defaultValue={city?.seoIntro ?? ""} placeholder="Ceritakan layanan foto di kota ini: area yang dilayani, spot favorit, jenis sesi populer. Tulis natural, 2–4 kalimat." />
+      </div>
       <div className="space-y-1.5">
         <Label>Instruksi pembayaran (tampil ke klien)</Label>
         <Textarea name="paymentInstructions" rows={3} defaultValue={city?.paymentInstructions ?? ""} placeholder="Nomor rekening / QRIS dan cara konfirmasi" />

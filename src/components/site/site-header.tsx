@@ -19,6 +19,7 @@ export async function SiteHeader({ tone = "light" }: { tone?: "light" | "dark" }
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4">
         <Logo tone={tone} />
         <nav className={cn("hidden items-center gap-6 text-sm font-medium md:flex", dark ? "text-white/80" : "text-muted-foreground")}>
+          <Link href="/kota" className="hover:text-current">Kota</Link>
           <Link href="/portfolio" className="hover:text-current">Portfolio</Link>
           <Link href="/#layanan" className="hover:text-current">Layanan</Link>
           <Link href="/promo" className="hover:text-current">Promo</Link>

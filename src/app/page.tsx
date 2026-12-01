@@ -6,6 +6,7 @@ import { SiteHeader } from "@/components/site/site-header";
 import { SiteFooter } from "@/components/site/site-footer";
 import { HeroFolder } from "@/components/site/hero-folder";
 import { CityPicker } from "@/components/site/city-picker";
+import { publicCities } from "@/lib/cities";
 import { JsonLd } from "@/components/seo/json-ld";
 import { HOME_TITLE, SLOGAN, areaPhrase, faqLd, homeDescription, organizationLd, websiteLd } from "@/lib/seo";
 import type { Metadata } from "next";
@@ -56,6 +57,7 @@ export default async function Home() {
     }),
     portfolioPhotos(18),
   ]);
+  const cityList = await publicCities();
   const [promos, faqs, reviews, rating] = await Promise.all([
     activePromos().then(toView),
     db.faq.findMany({ where: { active: true }, orderBy: [{ sort: "asc" }, { createdAt: "asc" }], take: 6 }),
@@ -81,7 +83,7 @@ export default async function Home() {
           className="pointer-events-none absolute inset-0 opacity-[0.12]"
           style={{ backgroundImage: "radial-gradient(currentColor 1px, transparent 1.3px)", backgroundSize: "22px 22px" }}
         />
-        <div className="relative mx-auto grid max-w-6xl items-center gap-10 px-4 pt-14 pb-20 md:grid-cols-[1.4fr_1fr] md:pt-20">
+        <div className="relative mx-auto grid max-w-6xl items-center gap-10 px-4 pt-14 pb-10 md:grid-cols-[1.4fr_1fr] md:pt-20">
           <div className="space-y-6">
             <Badge className="rounded-full border-white/20 bg-white/10 px-3 py-1 text-white">
               <Zap className="size-3.5" /> Galeri siap dalam 24 jam
@@ -109,6 +111,23 @@ export default async function Home() {
           </div>
           <div className="flex justify-center md:justify-end">
             <HeroFolder photos={photos.map((p) => ({ src: `${p.src}/thumb`, label: p.label }))} />
+          </div>
+        </div>
+        {/* Pilih kota langsung di atas: maks. 8 kota, sisanya lewat "+N kota lainnya" → /kota (peta). */}
+        <div id="kota" className="relative mx-auto max-w-6xl scroll-mt-20 px-4 pb-14">
+          <div className="rounded-3xl bg-white/[0.07] p-5 ring-1 ring-white/15 backdrop-blur md:p-7">
+            <div className="mb-4 flex flex-wrap items-end justify-between gap-2">
+              <div>
+                <h2 className="font-sans text-xl font-bold tracking-normal md:text-2xl">Booking di kota kamu</h2>
+                <p className="text-sm text-white/70">Harga dan jadwal menyesuaikan kota.</p>
+              </div>
+              {cities.length > 1 && (
+                <Link href="/kota" className="inline-flex items-center gap-1 text-sm font-semibold text-white/90 hover:underline">
+                  Lihat peta kota <ArrowRight className="size-4" />
+                </Link>
+              )}
+            </div>
+            <CityPicker cities={cityList.map((c) => ({ slug: c.slug, name: c.name, lat: c.lat, lng: c.lng, province: c.province }))} />
           </div>
         </div>
       </section>
@@ -212,15 +231,6 @@ export default async function Home() {
       )}
 
       <Testimonials reviews={reviews} summary={rating} />
-
-      {/* Kota */}
-      <section id="kota" className="mx-auto max-w-6xl scroll-mt-20 px-4 pb-20">
-        <div className="rounded-3xl bg-brand p-8 text-white md:p-12">
-          <h2 className="text-4xl md:text-5xl">Booking di kota kamu</h2>
-          <p className="mt-2 text-white/75">Harga dan jadwal menyesuaikan kota.</p>
-          <CityPicker cities={cities.map((c) => ({ slug: c.slug, name: c.name, lat: c.latitude, lng: c.longitude }))} />
-        </div>
-      </section>
 
       <SiteFooter />
       <PromoPopup promos={popup} />
