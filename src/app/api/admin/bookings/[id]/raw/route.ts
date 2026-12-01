@@ -48,6 +48,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     return Response.json({ error: "File kosong" }, { status: 400 });
   }
   const raw = await db.rawFile.create({ data: { bookingId: b.id, filename, key, bytes, uploadedById: user.id } });
+  await (await import("@/lib/partner")).markFilesDelivered(b.id);
   await audit(user.id, "raw.upload", "Booking", b.id, { filename, bytes });
   return Response.json({ id: raw.id }, { status: 201 });
 }

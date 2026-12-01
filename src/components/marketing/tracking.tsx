@@ -106,7 +106,8 @@ export function Tracking() {
   return (
     <div role="dialog" aria-label="Persetujuan cookie" data-testid="cookie-consent" className="fixed inset-x-3 bottom-3 z-50 mx-auto flex max-w-xl flex-col gap-3 rounded-2xl border bg-background p-4 text-sm shadow-2xl sm:flex-row sm:items-center">
       <p className="flex-1 text-muted-foreground">
-        Kami memakai cookie untuk analitik & iklan agar promo Fazt lebih relevan. Data akun & foto kamu tidak dibagikan.
+        Kami memakai cookie untuk analitik & iklan agar promo Fazt lebih relevan. Data akun & foto kamu tidak dibagikan.{" "}
+        <a href="/privasi#cookie" className="underline hover:text-foreground">Selengkapnya</a>
       </p>
       <div className="flex shrink-0 gap-2">
         <button type="button" onClick={() => decide("denied")} className="h-9 rounded-full border px-4 font-medium hover:bg-muted">Tolak</button>

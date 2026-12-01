@@ -117,6 +117,45 @@ const waitFor = async (fn, ms = 8000) => {
     await f.getByRole("button", { name: "Simpan password baru" }).click();
     ok(await f.waitForURL(/\/fotografer/, { timeout: 15000 }).then(() => true, () => false), "fotografer baru buat password lewat OTP → masuk portal fotografer");
 
+    // ── S&K mitra + batas upload ──
+    ok(await seen(f.locator("[data-testid=terms-banner]")), "portal: banner wajib setujui S&K mitra");
+    const uid = sql(`select id from "User" where email='${email}'`);
+    const city = sql(`select id from "City" where slug='manado'`);
+    const pkg = sql(`select p.id from "Package" p join "Service" s on s.id=p."serviceId" where s.slug='personal' limit 1`);
+    sql(`insert into "Client"(id, name, phone) values ('rc${RUN}', 'Telat ${RUN}', '081200000000')`);
+    sql(`insert into "Booking"(id, code, "cityId", "clientId", "packageId", "startAt", "endAt", location, status, subtotal, total, "depositAmount", "paidAmount", "photographerId", "photographerStatus", "shotAt", "checkedInAt", "checkedOutAt", "updatedAt")
+         values ('rb${RUN}', 'FZ-RT${RUN.toUpperCase()}', '${city}', 'rc${RUN}', '${pkg}', now() - interval '7 hours', now() - interval '6 hours', 'Uji', 'SHOT', 360000, 360000, 150000, 150000, '${uid}', 'ACCEPTED', now() - interval '6 hours', now() - interval '7 hours', now() - interval '6 hours', now())`);
+    await f.reload();
+    ok(await seen(f.locator("[data-testid=upload-due]", { hasText: "Telat upload" })), "portal: sesi lewat batas upload ditandai 'Telat upload'");
+    await owner.goto(`${BASE}/admin`);
+    await owner.getByRole("button", { name: /Notifikasi/ }).click();
+    ok(await seen(owner.getByText(`File belum diupload: Telat ${RUN}`)), "notifikasi admin: file belum diupload");
+    await f.goto(`${BASE}/fotografer/sesi/rb${RUN}`);
+    await f.getByLabel("Link folder file mentah").fill("https://drive.google.com/drive/folders/uji");
+    await f.getByRole("button", { name: "Simpan link" }).click();
+    await f.waitForTimeout(800);
+    await f.reload();
+    ok(await seen(f.locator("[data-testid=upload-due]", { hasText: "File diterima" })), "link Drive tersimpan → 'File diterima' (tercatat telat)");
+    await f.goto(`${BASE}/fotografer/syarat`);
+    ok(await seen(f.locator("[data-testid=terms-doc]", { hasText: "Penyerahan file foto" })), "halaman S&K mitra di portal");
+    const acc = f.locator("[data-testid=terms-accept]").first();
+    await acc.locator("input[name=agree]").check();
+    await acc.getByRole("button", { name: "Saya setuju" }).click();
+    ok(await seen(f.locator("[data-sonner-toast]", { hasText: "sudah bisa menerima sesi" })), "mitra menyetujui S&K");
+    ok(sql(`select ("termsVersion" is not null and "termsAcceptedAt" is not null)::text from "User" where id='${uid}'`) === "true", "persetujuan tercatat (versi + waktu + IP)");
+    await owner.goto(`${BASE}/admin/fotografer`);
+    const pc = owner.locator("[data-testid=photographer-card]", { hasText: name });
+    ok(await seen(pc.locator("[data-testid=terms-status]", { hasText: "disetujui" })), "owner melihat status S&K mitra");
+    ok(await seen(pc.getByText("0%", { exact: true })), "owner melihat ketepatan upload (0% karena telat)");
+
+    // ── Halaman legal publik ──
+    for (const [path, h] of [["/syarat", "Syarat Layanan"], ["/privasi", "Kebijakan Privasi"], ["/syarat-fotografer", "Syarat & Ketentuan Mitra Fotografer"]]) {
+      await a.goto(`${BASE}${path}`);
+      ok(await seen(a.getByRole("heading", { level: 1, name: h })), `halaman ${path}`);
+    }
+    await a.goto(`${BASE}/`);
+    ok(await seen(a.locator("footer").getByRole("link", { name: "Kebijakan Privasi" })), "footer: link Syarat & Privasi");
+
     // ── Email tim saat booking baru ──
     const c = await ctx({ width: 430, height: 932 });
     await c.goto(`${BASE}/kota/manado`);
@@ -136,6 +175,8 @@ const waitFor = async (fn, ms = 8000) => {
     ok(!!tb, "booking baru → email ke tim/owner");
     ok(tb.includes("wa.me/6281234567890") && tb.includes("/admin/bookings/"), "email tim berisi link WhatsApp klien + link panel");
   } finally {
+    sql(`delete from "Booking" where id='rb${RUN}'`);
+    sql(`delete from "Client" where id='rc${RUN}'`);
     sql(`delete from "PhotographerApplication" where email='${email}'`);
     sql(`delete from "User" where email='${email}'`);
   }

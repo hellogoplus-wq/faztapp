@@ -29,9 +29,12 @@ export function SiteFooter() {
         </div>
       </div>
       <div className="border-t">
-        <p className="mx-auto max-w-6xl px-4 py-4 text-xs text-muted-foreground">
-          © {new Date().getFullYear()} Fazt Photo · Fast result, forever memories.
-        </p>
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-4 gap-y-1 px-4 py-4 text-xs text-muted-foreground">
+          <p className="mr-auto">© {new Date().getFullYear()} Fazt Photo · Fast result, forever memories.</p>
+          <Link href="/syarat" className="hover:text-foreground">Syarat Layanan</Link>
+          <Link href="/privasi" className="hover:text-foreground">Kebijakan Privasi</Link>
+          <Link href="/syarat-fotografer" className="hover:text-foreground">S&K Mitra Fotografer</Link>
+        </div>
       </div>
     </footer>
   );

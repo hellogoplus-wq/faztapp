@@ -803,6 +803,33 @@ export async function deleteClient(_: FormState, f: FormData): Promise<FormState
   }
 }
 
+/** Aturan mitra fotografer (batas upload, pembatalan, pencairan) + terbitkan versi S&K baru. Khusus Owner. */
+export async function savePartnerRules(_: FormState, f: FormData): Promise<FormState> {
+  try {
+    const u = await requirePerm("records.delete");
+    const { getSetting, saveSetting } = await import("@/lib/settings");
+    const cur = await getSetting("partner");
+    const n = (k: string, min: number, max: number) => {
+      const v = num(f, k);
+      if (v === null || v < min || v > max) throw new Error(`Nilai ${k} harus ${min}–${max}`);
+      return v;
+    };
+    const next = { ...cur, uploadHours: n("uploadHours", 1, 48), cancelNoticeHours: n("cancelNoticeHours", 1, 168), payoutDays: n("payoutDays", 1, 14) };
+    const bump = f.get("bump") === "on";
+    if (bump) {
+      const [major, minor] = cur.termsVersion.split(".").map(Number);
+      next.termsVersion = `${major || 1}.${(minor || 0) + 1}`;
+      next.termsDate = new Date().toISOString().slice(0, 10);
+    }
+    await saveSetting("partner", next);
+    await audit(u.id, "settings.partner", "AppSetting", "partner", next);
+    revalidatePath("/admin/fotografer");
+    return { ok: bump ? `Aturan disimpan. S&K versi ${next.termsVersion} terbit; semua mitra diminta setuju ulang.` : "Aturan mitra disimpan" };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
 // ───────── FAQ ─────────
 
 export async function saveFaq(_: FormState, f: FormData): Promise<FormState> {
@@ -1027,6 +1054,7 @@ export async function saveRawLink(_: FormState, f: FormData): Promise<FormState>
     if (link && !/^https?:\/\/\S+$/i.test(link)) return { error: "Link harus diawali https://" };
     const rawNote = str(f, "rawNote").slice(0, 2000) || null;
     await db.booking.update({ where: { id: b.id }, data: { rawLink: link || null, rawNote } });
+    if (link) await (await import("@/lib/partner")).markFilesDelivered(b.id);
     await audit(u.id, "raw.link", "Booking", b.id, { link });
     revalidatePath(`/admin/bookings/${b.id}`);
     revalidatePath(`/fotografer/sesi/${b.id}`);

@@ -1,6 +1,10 @@
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
-import { AdminPage } from "@/components/admin/page";
+import { AdminPage, Panel } from "@/components/admin/page";
+import { ActionForm } from "@/components/action-form";
+import { Check, F } from "@/components/admin/form-bits";
+import { getSetting } from "@/lib/settings";
+import { savePartnerRules } from "../../actions";
 import { db } from "@/lib/db";
 import { requirePagePerm } from "@/lib/auth";
 
@@ -9,7 +13,12 @@ export const metadata = { title: "Fotografer" };
 export default async function PhotographersPage() {
   await requirePagePerm("records.delete");
   const now = new Date();
-  const [people, cities, done, upcoming, declines, ratings] = await Promise.all([
+  const [rules, delivered, people, cities, done, upcoming, declines, ratings] = await Promise.all([
+    getSetting("partner"),
+    db.booking.findMany({
+      where: { photographerId: { not: null }, shotAt: { not: null }, status: { not: "CANCELLED" } },
+      select: { photographerId: true, shotAt: true, filesDeliveredAt: true },
+    }),
     db.user.findMany({
       where: { OR: [{ takesSessions: true }, { roles: { some: { role: { key: "photographer" } } } }] },
       orderBy: [{ active: "desc" }, { name: "asc" }],
@@ -27,12 +36,35 @@ export default async function PhotographersPage() {
   const upBy = count(upcoming);
   const declBy = Object.fromEntries(declines.map((d) => [d.userId, d._count._all]));
   const rateBy = Object.fromEntries(ratings.map((r) => [r.photographerId, r]));
+  // Ketepatan penyerahan file: file masuk ≤ batas jam setelah sesi selesai.
+  const onTime: Record<string, { ok: number; all: number }> = {};
+  for (const d of delivered) {
+    const k = d.photographerId!;
+    const limit = d.shotAt!.getTime() + rules.uploadHours * 3_600_000;
+    if (!d.filesDeliveredAt && Date.now() < limit) continue; // masih dalam batas
+    onTime[k] ??= { ok: 0, all: 0 };
+    onTime[k].all++;
+    if (d.filesDeliveredAt && d.filesDeliveredAt.getTime() <= limit) onTime[k].ok++;
+  }
 
   return (
     <AdminPage
       title="Fotografer"
       description={`${people.filter((p) => p.active).length} fotografer aktif. Ubah role, kota, dan komisi di Tim & Role. Khusus Owner.`}
     >
+      <Panel title="Aturan mitra & S&K" description={`Syarat & Ketentuan Mitra versi ${rules.termsVersion} (${rules.termsDate}). Angka di bawah otomatis masuk ke teks S&K.`} data-testid="partner-rules">
+        <ActionForm action={savePartnerRules} submitLabel="Simpan aturan" submitSize="default" submitVariant="outline">
+          <div className="grid gap-3 sm:grid-cols-3">
+            <F label="Batas upload file (jam setelah sesi)" name="uploadHours" type="number" min={1} max={48} defaultValue={rules.uploadHours} />
+            <F label="Batal minimal (jam sebelum sesi)" name="cancelNoticeHours" type="number" min={1} max={168} defaultValue={rules.cancelNoticeHours} />
+            <F label="Pencairan diproses maks. (hari kerja)" name="payoutDays" type="number" min={1} max={14} defaultValue={rules.payoutDays} />
+          </div>
+          <Check name="bump" label="Terbitkan sebagai versi S&K baru (semua mitra wajib setuju ulang sebelum menerima sesi)" />
+          <p className="text-xs text-muted-foreground">
+            <Link href="/syarat-fotografer" target="_blank" className="text-primary hover:underline">Lihat teks S&K Mitra</Link>
+          </p>
+        </ActionForm>
+      </Panel>
       <ul className="grid gap-4 md:grid-cols-2" data-testid="photographer-list">
         {people.map((p) => {
           const roleCities = p.roles.filter((r) => r.role.key === "photographer").map((r) => (r.city ? r.city.name : "Semua kota"));
@@ -56,12 +88,13 @@ export default async function PhotographersPage() {
                   {p.takesSessions ? <Badge variant="secondary">Menerima sesi</Badge> : <Badge variant="outline">Tidak menerima sesi</Badge>}
                 </div>
               </div>
-              <dl className="grid grid-cols-4 gap-2 text-center">
+              <dl className="grid grid-cols-5 gap-2 text-center">
                 {[
                   ["Selesai", doneBy[p.id] ?? 0],
                   ["Mendatang", upBy[p.id] ?? 0],
                   ["Rating", rating?._avg.rating ? `★ ${rating._avg.rating.toFixed(1)}` : "–"],
                   ["Menolak", declBy[p.id] ?? 0],
+                  ["Upload tepat", onTime[p.id] ? `${Math.round((onTime[p.id].ok / onTime[p.id].all) * 100)}%` : "–"],
                 ].map(([k, v]) => (
                   <div key={String(k)} className="rounded-xl bg-muted/50 px-2 py-2">
                     <dd className="font-semibold tabular-nums">{v}</dd>
@@ -69,6 +102,14 @@ export default async function PhotographersPage() {
                   </div>
                 ))}
               </dl>
+              <p className="text-sm" data-testid="terms-status">
+                <span className="text-muted-foreground">S&K mitra: </span>
+                {p.termsVersion === rules.termsVersion ? (
+                  <span className="text-emerald-700">disetujui v{p.termsVersion} · {p.termsAcceptedAt?.toLocaleDateString("id-ID", { timeZone: "Asia/Makassar" })}{p.termsAcceptedIp ? ` · IP ${p.termsAcceptedIp}` : ""}</span>
+                ) : (
+                  <span className="font-medium text-amber-700">{p.termsVersion ? `baru v${p.termsVersion}, perlu setuju ulang` : "belum disetujui"}</span>
+                )}
+              </p>
               <p className="text-sm"><span className="text-muted-foreground">Area: </span>{areas.length ? areas.join(", ") : "–"}</p>
               {(p.gear || p.style || p.bio) && (
                 <details className="text-sm">

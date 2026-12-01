@@ -28,6 +28,10 @@ export default async function ClientRegister({ searchParams }: { searchParams: P
         {field("phone", "No. WhatsApp", { type: "tel", inputMode: "tel", autoComplete: "tel", placeholder: "08xx" })}
         {field("email", "Email", { type: "email", autoComplete: "email" })}
         {field("password", "Password (min. 8 karakter)", { type: "password", autoComplete: "new-password", minLength: 8 })}
+        <p className="text-xs text-muted-foreground">
+          Dengan membuat akun, kamu menyetujui <Link href="/syarat" target="_blank" className="underline">Syarat Layanan</Link> dan{" "}
+          <Link href="/privasi" target="_blank" className="underline">Kebijakan Privasi</Link> Fazt.
+        </p>
       </ActionForm>
       <p className="text-center text-sm text-muted-foreground">
         Sudah punya akun?{" "}

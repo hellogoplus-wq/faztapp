@@ -79,6 +79,27 @@ export default async function PanelLayout({ children }: { children: React.ReactN
         take: 20,
       })
     : [];
+  // File foto belum diserahkan fotografer melewati batas (S&K mitra).
+  const lateUploads = userCan(user, "bookings.manage")
+    ? await (async () => {
+        const { getSetting } = await import("@/lib/settings");
+        const { uploadHours } = await getSetting("partner");
+        return db.booking.findMany({
+          where: { ...scope, status: "SHOT", filesDeliveredAt: null, shotAt: { lt: new Date(Date.now() - uploadHours * 3_600_000), gt: new Date(Date.now() - 3 * 86_400_000) } },
+          include: { client: true, photographer: true },
+          orderBy: { shotAt: "desc" },
+          take: 10,
+        });
+      })()
+    : [];
+  alerts.unshift(
+    ...lateUploads.map((b) => ({
+      id: `late-${b.id}`,
+      title: `File belum diupload: ${b.client.name}`,
+      description: `${b.photographer?.name ?? "Fotografer"} melewati batas upload. Hubungi segera supaya galeri tetap jadi besok.`,
+      href: `/admin/bookings/${b.id}`,
+    })),
+  );
   const applicants = userCan(user, "records.delete") ? await db.photographerApplication.count({ where: { status: "NEW" } }) : 0;
   if (applicants)
     alerts.unshift({

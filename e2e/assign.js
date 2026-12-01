@@ -38,7 +38,7 @@ const waitFor = async (fn, ms = 8000) => {
   const hash = bcrypt.hashSync("fotografer88", 10);
   const people = { a: `fa-${RUN}@uji.fazt.photo`, b: `fb-${RUN}@uji.fazt.photo` };
   for (const k of ["a", "b"]) {
-    sql(`insert into "User"(id, email, name, "passwordHash", "takesSessions") values ('u${k}${RUN}', '${people[k]}', 'Foto${k.toUpperCase()} ${RUN}', '${hash}', true)`);
+    sql(`insert into "User"(id, email, name, "passwordHash", "takesSessions", "termsVersion", "termsAcceptedAt") values ('u${k}${RUN}', '${people[k]}', 'Foto${k.toUpperCase()} ${RUN}', '${hash}', true, coalesce((select value->>'termsVersion' from "AppSetting" where key='partner'), '1.0'), now())`);
     sql(`insert into "UserRole"(id, "userId", "roleId", "cityId") values ('r${k}${RUN}', 'u${k}${RUN}', '${role}', '${cityId}')`);
   }
   const browser = await chromium.launch();

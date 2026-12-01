@@ -236,7 +236,8 @@ export async function notifyApplicant(appId: string, kind: ApplicantMail) {
         title: `Selamat, ${name}! Kamu resmi jadi fotografer Fazt`,
         lines: [
           `Akun portal fotografer sudah dibuat dengan email <b>${esc(a.email)}</b>.`,
-          "Langkah pertama: buat password lewat <b>Lupa password</b> (kode OTP dikirim ke email ini), lalu lengkapi profil, gear, dan rekening pencairan.",
+          "Langkah pertama: buat password lewat <b>Lupa password</b> (kode OTP dikirim ke email ini), lalu setujui Syarat & Ketentuan Mitra dan lengkapi profil, gear, serta rekening pencairan.",
+          `Baca S&K Mitra: <a href="${app}/syarat-fotografer">${app}/syarat-fotografer</a>`,
           "Di portal kamu bisa atur jadwal sendiri, terima/tolak sesi, upload foto, dan menarik pendapatan kapan saja.",
         ],
         cta: { label: "Buat password & masuk portal", url: `${app}/admin/lupa-password` },

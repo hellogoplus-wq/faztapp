@@ -144,7 +144,10 @@ export default async function JoinPage({ searchParams }: { searchParams: Promise
                   {field("availability", "Kapan biasanya kamu bisa motret? (opsional)", { placeholder: "mis. Sabtu–Minggu, weekday sore" })}
                   <label className="flex items-start gap-2 text-sm">
                     <input type="checkbox" name="agree" required className="mt-0.5 size-4 accent-[var(--primary)]" />
-                    <span>Saya bersedia dihubungi tim Fazt lewat WhatsApp & email untuk proses rekrutmen.</span>
+                    <span>
+                      Saya bersedia dihubungi tim Fazt lewat WhatsApp & email untuk proses rekrutmen, dan sudah membaca{" "}
+                      <Link href="/syarat-fotografer" target="_blank" className="text-primary underline">Syarat & Ketentuan Mitra Fotografer</Link>.
+                    </span>
                   </label>
                 </ActionForm>
               </>

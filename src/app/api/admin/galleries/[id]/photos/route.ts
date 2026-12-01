@@ -82,5 +82,6 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
       presetId: preset?.id ?? null,
     },
   });
+  await (await import("@/lib/partner")).markFilesDelivered(gallery.bookingId);
   return Response.json({ id: photo.id, filename, width: meta.width, height: meta.height }, { status: 201 });
 }

@@ -52,6 +52,7 @@ export function ActionForm({
   className,
   confirmText,
   footer,
+  "data-testid": testId,
 }: {
   action: (prev: FormState, f: FormData) => Promise<FormState>;
   children?: React.ReactNode;
@@ -62,6 +63,7 @@ export function ActionForm({
   className?: string;
   confirmText?: string;
   footer?: React.ReactNode;
+  "data-testid"?: string;
 }) {
   const [pending, start] = useTransition();
   // Tombol baru aktif setelah halaman siap (hydrated), supaya form tidak terkirim ala browser lama.
@@ -70,6 +72,7 @@ export function ActionForm({
   return (
     <form
       method="post"
+      data-testid={testId}
       className={cn("flex flex-col gap-4", className)}
       // Kirim lewat onSubmit (bukan prop action) supaya isian form TIDAK dikosongkan saat ada error.
       onSubmit={(e) => {

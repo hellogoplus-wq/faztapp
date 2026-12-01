@@ -10,6 +10,8 @@ export async function claimSession(bookingId: string) {
   const me = await requireUser();
   const b = await db.booking.findUnique({ where: { id: bookingId } });
   if (!b || !userCan(me, "gallery.manage", b.cityId)) return;
+  const { termsStatus } = await import("@/lib/partner");
+  if ((await termsStatus(me.id)).needed) return; // wajib setuju S&K mitra dulu
   const busy = await db.timeBlock.findFirst({ where: { userId: me.id, startAt: { lt: b.endAt }, endAt: { gt: b.startAt } } });
   if (busy) return; // jam itu ditandai tidak tersedia
   const res = await db.booking.updateMany({
@@ -100,6 +102,26 @@ export async function respondSession(_: import("@/lib/form").FormState, f: FormD
     revalidatePath(`/fotografer/sesi/${id}`);
     revalidatePath("/fotografer/booking");
     return r.ok ? { ok: r.message } : { error: r.error };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "Terjadi kesalahan" };
+  }
+}
+
+/** Mitra menyetujui S&K Mitra Fotografer versi terbaru (dicatat versi, waktu, IP). */
+export async function acceptPartnerTerms(_: import("@/lib/form").FormState, f: FormData): Promise<import("@/lib/form").FormState> {
+  try {
+    const me = await requireUser();
+    if (f.get("agree") !== "on") return { error: "Centang pernyataan setuju dulu" };
+    const { getSetting } = await import("@/lib/settings");
+    const { headers } = await import("next/headers");
+    const h = await headers();
+    const ip = (h.get("x-forwarded-for")?.split(",")[0] ?? h.get("x-real-ip") ?? "").trim() || null;
+    const rules = await getSetting("partner");
+    await db.user.update({ where: { id: me.id }, data: { termsVersion: rules.termsVersion, termsAcceptedAt: new Date(), termsAcceptedIp: ip } });
+    await audit(me.id, "partner.terms_accept", "User", me.id, { version: rules.termsVersion, ip });
+    revalidatePath("/fotografer");
+    revalidatePath("/fotografer/syarat");
+    return { ok: "Terima kasih! Kamu sudah bisa menerima sesi." };
   } catch (e) {
     return { error: e instanceof Error ? e.message : "Terjadi kesalahan" };
   }

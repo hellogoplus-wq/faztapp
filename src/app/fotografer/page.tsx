@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { termsStatus } from "@/lib/partner";
+import { UploadDue } from "@/components/staff/upload-due";
 import { CalendarDays, CalendarRange, ChevronRight, MapPin, UploadCloud } from "lucide-react";
 import type { Prisma } from "@prisma/client";
 import { Badge } from "@/components/ui/badge";
@@ -62,8 +64,15 @@ export default async function PhotographerHome() {
     db.review.aggregate({ where: { photographerId: me.id }, _avg: { rating: true }, _count: { _all: true } }),
   ]);
 
+  const terms = await termsStatus(me.id);
   return (
     <div className="space-y-10">
+      {terms.needed && (
+        <Link href="/fotografer/syarat" className="block rounded-2xl border-2 border-amber-400 bg-amber-400/10 p-4" data-testid="terms-banner">
+          <p className="font-semibold">Setujui Syarat & Ketentuan Mitra {terms.acceptedAt ? "versi terbaru" : ""}</p>
+          <p className="text-sm text-muted-foreground">Wajib sebelum kamu bisa menerima sesi. Baca & setujui di sini →</p>
+        </Link>
+      )}
       <div>
         <p className="text-sm text-muted-foreground">Halo, {me.name.split(" ")[0]}</p>
         <div className="flex items-end justify-between gap-3">
@@ -105,7 +114,16 @@ export default async function PhotographerHome() {
         <section className="space-y-3">
           <h2 className="flex items-center gap-2 text-2xl"><UploadCloud className="size-5" /> Perlu upload</h2>
           {toUpload.map((b) => (
-            <SessionRow key={b.id} b={b} extra={<SlaBadge shotAt={b.shotAt} publishedAt={b.publishedAt} />} />
+            <SessionRow
+              key={b.id}
+              b={b}
+              extra={
+                <>
+                  <UploadDue shotAt={b.shotAt} deliveredAt={b.filesDeliveredAt} hours={terms.rules.uploadHours} tz={b.city.timezone} />
+                  <SlaBadge shotAt={b.shotAt} publishedAt={b.publishedAt} />
+                </>
+              }
+            />
           ))}
         </section>
       )}

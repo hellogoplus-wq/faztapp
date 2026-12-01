@@ -9,6 +9,8 @@ import { presetForService } from "@/lib/presets";
 import { SlaBadge } from "@/components/SlaBadge";
 import { db } from "@/lib/db";
 import { requirePagePerm } from "@/lib/auth";
+import { getSetting } from "@/lib/settings";
+import { UploadDue } from "@/components/staff/upload-due";
 import { liveState } from "@/lib/session";
 import { STATUS_LABEL } from "@/lib/status";
 import { fmtDateTime, waLink } from "@/lib/util";
@@ -31,6 +33,7 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
   });
   if (!b) notFound();
   const me = await requirePagePerm("gallery.manage", b.cityId);
+  const partnerRules = await getSetting("partner");
   const live = await liveState(b.code);
   if (!live) notFound();
   const photos = b.gallery?.photos ?? [];
@@ -90,6 +93,13 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
         <p className="rounded-2xl border border-dashed p-6 text-center text-sm text-muted-foreground">Menunggu DP klien. QR check-in aktif setelah DP terkonfirmasi.</p>
       ) : null}
 
+      {b.shotAt && b.status !== "CANCELLED" && (
+        <div className="flex flex-wrap items-center gap-2 rounded-2xl border bg-background p-4 text-sm">
+          <span className="font-semibold">Penyerahan file</span>
+          <UploadDue shotAt={b.shotAt} deliveredAt={b.filesDeliveredAt} hours={partnerRules.uploadHours} tz={b.city.timezone} />
+          {!b.filesDeliveredAt && <span className="text-muted-foreground">Upload RAW/JPG atau tempel link Drive di bawah, maks. {partnerRules.uploadHours} jam setelah sesi, supaya galeri klien jadi besok.</span>}
+        </div>
+      )}
       {(b.checkedOutAt || ["SHOT", "PUBLISHED", "COMPLETED"].includes(b.status) || b.rawLink || b.rawFiles.length > 0) && b.status !== "CANCELLED" && (
         <RawFilesPanel
           bookingId={b.id}

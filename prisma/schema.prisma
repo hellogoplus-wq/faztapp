@@ -145,6 +145,10 @@ model User {
   commissionType      String? // PERCENT | FLAT
   commissionValue     Int? // persen (0–100) atau Rupiah per sesi
   payouts             Payout[]            @relation("PayoutUser")
+  // Persetujuan Syarat & Ketentuan Mitra Fotografer (versi terakhir yang disetujui).
+  termsVersion        String?
+  termsAcceptedAt     DateTime?
+  termsAcceptedIp     String?
   payoutsDecided      Payout[]            @relation("PayoutDecider")
 }
 
@@ -247,6 +251,7 @@ model Booking {
   attribution             Json?
   convertedAt             DateTime? // kapan event Purchase dikirim ke Meta/Google (sekali per booking)
   rawLink                 String?
+  filesDeliveredAt        DateTime? // pertama kali file foto (RAW/JPG/link Drive) diserahkan fotografer
   rawNote                 String?       @db.Text
   createdAt               DateTime      @default(now())
   updatedAt               DateTime      @updatedAt

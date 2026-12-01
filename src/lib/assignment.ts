@@ -81,6 +81,8 @@ export async function respondAssignment(bookingId: string, userId: string, accep
   if (!b || b.photographerId !== userId) return { ok: false, error: "Sesi ini tidak ditugaskan ke kamu" };
   if (!["PENDING_DP", "CONFIRMED"].includes(b.status) || b.checkedInAt) return { ok: false, error: "Sesi ini sudah tidak bisa diubah. Hubungi admin." };
   if (accept) {
+    const { termsStatus, TERMS_REQUIRED } = await import("./partner");
+    if ((await termsStatus(userId)).needed) return { ok: false, error: TERMS_REQUIRED };
     await db.booking.update({ where: { id: b.id }, data: { photographerStatus: "ACCEPTED", photographerRespondedAt: new Date() } });
     await db.auditLog.create({ data: { userId, action: "assignment.accept", entity: "Booking", entityId: b.id } });
     return { ok: true, message: "Sesi diterima. Sampai jumpa di lokasi!" };

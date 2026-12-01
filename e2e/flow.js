@@ -169,6 +169,16 @@ async function staffLogin(page, email, password) {
   const confirm = ph.locator("[data-testid=to-confirm]", { hasText: "Keluarga Uji" });
   ok(await seen(confirm), "sesi yang ditugaskan muncul di 'Perlu konfirmasi'");
   await confirm.getByRole("button", { name: "Terima sesi" }).first().click();
+  ok(await seen(ph.locator("[data-sonner-toast]", { hasText: "Setujui dulu Syarat" })), "belum setuju S&K mitra → tidak bisa terima sesi");
+  await ph.locator("[data-testid=terms-banner]").click();
+  await ph.waitForURL(/\/fotografer\/syarat/);
+  const accept = ph.locator("[data-testid=terms-accept]").first();
+  await accept.locator("input[name=agree]").check();
+  await accept.getByRole("button", { name: "Saya setuju" }).click();
+  ok(await seen(ph.locator("[data-sonner-toast]", { hasText: "sudah bisa menerima sesi" })), "fotografer menyetujui S&K mitra");
+  await ph.goto(`${BASE}/fotografer`);
+  ok(!(await seen(ph.locator("[data-testid=terms-banner]"), 2000)), "banner S&K hilang setelah disetujui");
+  await confirm.getByRole("button", { name: "Terima sesi" }).first().click();
   ok(await seen(ph.locator("[data-sonner-toast]", { hasText: "Sesi diterima" })), "fotografer menerima sesi");
   await ph.reload();
   ok(await seen(ph.locator("[data-testid=my-session]", { hasText: "Keluarga Uji" })), "sesi yang diterima tampil di jadwal fotografer");

@@ -32,6 +32,14 @@ export const DEFAULTS = {
     referralReward: true,
     photographerAsk: true,
   },
+  // Aturan mitra fotografer (dipakai di Syarat & Ketentuan + pengingat upload).
+  partner: {
+    termsVersion: "1.0",
+    termsDate: "2026-12-01",
+    uploadHours: 3, // file foto wajib diserahkan maks. N jam setelah sesi selesai
+    cancelNoticeHours: 48, // pembatalan sesi oleh fotografer minimal N jam sebelumnya
+    payoutDays: 2, // pencairan diproses maks. N hari kerja
+  },
   // Email ke tim (bukan klien). recipients kosong = semua Owner aktif.
   team: {
     recipients: "",
@@ -46,6 +54,7 @@ export const DEFAULTS = {
 
 export type Loyalty = typeof DEFAULTS.loyalty;
 export type Finance = typeof DEFAULTS.finance;
+export type Partner = typeof DEFAULTS.partner;
 
 export async function getSetting<K extends keyof typeof DEFAULTS>(key: K): Promise<(typeof DEFAULTS)[K]> {
   const row = await db.appSetting.findUnique({ where: { key } });

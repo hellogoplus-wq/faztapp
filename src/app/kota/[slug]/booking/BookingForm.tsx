@@ -393,6 +393,11 @@ export function BookingForm({ citySlug, me, services, addOns, defaultPackageId, 
             <span className="font-display text-3xl" data-testid="estimate">{rp(est)}</span>
           </div>
           <Submit pending={pending || !ready} />
+          <p className="text-center text-xs text-muted-foreground" data-testid="booking-legal">
+            Dengan mengirim booking, kamu menyetujui{" "}
+            <Link href="/syarat" target="_blank" className="underline hover:text-foreground">Syarat Layanan</Link> dan{" "}
+            <Link href="/privasi" target="_blank" className="underline hover:text-foreground">Kebijakan Privasi</Link> Fazt.
+          </p>
         </div>
       </aside>
     </form>
