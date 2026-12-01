@@ -763,6 +763,46 @@ export async function deleteUser(_: FormState, f: FormData): Promise<FormState> 
   }
 }
 
+/**
+ * Hapus akun klien (khusus Owner). Data pribadi & login dihapus.
+ * Booking yang sudah ada pembayarannya tetap disimpan (catatan keuangan) dengan nama "Klien dihapus";
+ * booking tanpa pembayaran ikut dihapus beserta galerinya.
+ */
+export async function deleteClient(_: FormState, f: FormData): Promise<FormState> {
+  try {
+    const u = await requirePerm("records.delete");
+    const id = str(f, "id");
+    const c = await db.client.findUnique({ where: { id }, include: { bookings: { include: { gallery: true, _count: { select: { payments: true } } } } } });
+    if (!c) return { error: "Klien tidak ditemukan" };
+    const keep = c.bookings.filter((b) => b.paidAmount > 0 || b._count.payments > 0);
+    const drop = c.bookings.filter((b) => !keep.includes(b));
+    for (const b of drop) if (b.gallery) await removePhotoFiles(b.gallery.id);
+    if (c.avatarKey) await storage().remove(c.avatarKey).catch(() => {});
+    await db.$transaction([
+      db.booking.deleteMany({ where: { id: { in: drop.map((b) => b.id) } } }),
+      ...(c.email ? [db.passwordReset.deleteMany({ where: { email: c.email } })] : []),
+      ...(keep.length
+        ? [
+            db.coupon.deleteMany({ where: { clientId: c.id, redemptions: { none: {} } } }),
+            db.client.update({
+              where: { id: c.id },
+              data: { name: "Klien dihapus", phone: "-", email: null, passwordHash: null, birthDate: null, avatarKey: null, referralCode: null, lastLoginAt: null },
+            }),
+          ]
+        : [db.client.delete({ where: { id: c.id } })]),
+    ]);
+    await audit(u.id, "client.delete", "Client", c.id, { name: c.name, email: c.email, bookingsDeleted: drop.length, bookingsKept: keep.length });
+    revalidatePath("/admin/klien");
+    return {
+      ok: keep.length
+        ? `Akun ${c.name} dihapus. ${keep.length} booking berbayar tetap disimpan tanpa data pribadi.`
+        : `Akun ${c.name} beserta ${drop.length} booking-nya dihapus.`,
+    };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
 // ───────── FAQ ─────────
 
 export async function saveFaq(_: FormState, f: FormData): Promise<FormState> {

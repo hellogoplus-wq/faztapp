@@ -34,6 +34,7 @@ export default async function BookingsPage({ searchParams }: { searchParams: Pro
       { client: { name: { contains: sp.q, mode: "insensitive" } } },
       { client: { phone: { contains: sp.q } } },
       { client: { email: { contains: sp.q.toLowerCase() } } },
+      { photographer: { name: { contains: sp.q, mode: "insensitive" } } },
     ];
   }
   const bookings = await db.booking.findMany({

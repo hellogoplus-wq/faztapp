@@ -24,6 +24,8 @@ const NAV: (NavItem & { perm: Permission })[] = [
   { href: "/admin/faq", label: "FAQ", icon: "faq", group: "Pengaturan", perm: "content.manage" },
   { href: "/admin/harga", label: "Harga & Pajak", icon: "pricing", group: "Pengaturan", perm: "pricing.manage" },
   { href: "/admin/kota", label: "Kota", icon: "cities", group: "Pengaturan", perm: "cities.manage" },
+  { href: "/admin/fotografer", label: "Fotografer", icon: "camera", group: "Pengaturan", perm: "records.delete" },
+  { href: "/admin/klien", label: "Klien", icon: "clients", group: "Pengaturan", perm: "records.delete" },
   { href: "/admin/email", label: "Email", icon: "email", group: "Pengaturan", perm: "users.manage" },
   { href: "/admin/tim", label: "Tim & Role", icon: "team", group: "Pengaturan", perm: "users.manage" },
   { href: "/admin/akun", label: "Akun saya", icon: "account", group: "Pengaturan", perm: "bookings.view" },
