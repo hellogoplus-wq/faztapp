@@ -7,7 +7,15 @@ import { cn } from "@/lib/utils";
 import { SafeFigure } from "@/components/site/safe-img";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Portfolio" };
+export async function generateMetadata({ searchParams }: { searchParams: Promise<{ kota?: string }> }) {
+  const { kota } = await searchParams;
+  const city = kota ? await db.city.findFirst({ where: { slug: kota, active: true }, select: { name: true, slug: true } }) : null;
+  return {
+    title: city ? `Portfolio fotografer ${city.name}: wisuda, keluarga & couple` : "Portfolio foto wisuda, keluarga & couple",
+    description: `Hasil foto klien Fazt Photo${city ? ` di ${city.name}` : ""}: wisuda, keluarga, couple, personal & event. Semua di-tone Fazt style, galeri siap 24 jam.`,
+    alternates: { canonical: city ? `/portfolio?kota=${city.slug}` : "/portfolio" },
+  };
+}
 
 export default async function PortfolioPage({ searchParams }: { searchParams: Promise<{ layanan?: string; kota?: string }> }) {
   const { layanan, kota } = await searchParams;

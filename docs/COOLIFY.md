@@ -21,6 +21,8 @@
 | `STORAGE_DRIVER` | ✓ | `s3` untuk produksi. `local` hanya kalau memakai volume (lihat poin 3) |
 | `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_FORCE_PATH_STYLE` | jika `s3` | Dari penyedia S3. Bucket **privat** |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `EMAIL_FROM` | – (disarankan) | Email notifikasi klien & OTP lupa password. Lihat `docs/EMAIL.md` |
+| `GOOGLE_SITE_VERIFICATION`, `BING_SITE_VERIFICATION` | – | Verifikasi Search Console / Bing (lihat `docs/MARKETING.md`) |
+| `META_CAPI_TOKEN`, `GA4_API_SECRET` | – (untuk iklan) | Konversi dari server (Purchase saat DP masuk). Pixel ID & GA4 ID diisi di Panel → Marketing |
 | `RUN_SEED` | – | Default `true`. Isi `false` kalau tidak ingin seed setiap start |
 | `DEMO_DATA` / `DEMO_PASSWORD` | – | `DEMO_DATA=true` membuat akun dan data demo setiap start. **Hanya untuk staging** |
 

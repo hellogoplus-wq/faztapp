@@ -18,6 +18,8 @@ import { googleCalendarUrl } from "@/lib/ics";
 import { AddToCalendar } from "@/components/site/add-to-calendar";
 import { CancelButton, ProofForm, RescheduleButton } from "./client-panels";
 import { ReviewPostcard } from "@/components/review/review-postcard";
+import { TrackEvent } from "@/components/marketing/track-event";
+import { cookies } from "next/headers";
 import { canReview } from "@/lib/review-pure";
 import { submitReview } from "./actions";
 
@@ -46,6 +48,7 @@ export default async function BookingStatus({ params }: { params: Promise<{ code
   if (!b) notFound();
   const me = await currentClient();
   const mine = me?.id === b.clientId;
+  const justBooked = (await cookies()).get("fazt-new-booking")?.value === b.code;
   const tz = b.city.timezone;
   const changeable = clientCanChange(b);
   const pendingRs = b.reschedules.find((r) => r.status === "PENDING");
@@ -62,6 +65,7 @@ export default async function BookingStatus({ params }: { params: Promise<{ code
   return (
     <div className="bg-paper">
       <SiteHeader />
+      {justBooked && <TrackEvent event="Lead" eventId={`lead-${b.code}`} params={{ value: b.total, content_name: `${b.package.service.name} · ${b.package.name}`, content_category: b.city.name }} />}
       <main className="mx-auto max-w-2xl space-y-5 px-4 py-10">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>

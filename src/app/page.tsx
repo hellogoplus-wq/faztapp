@@ -6,6 +6,8 @@ import { SiteHeader } from "@/components/site/site-header";
 import { SiteFooter } from "@/components/site/site-footer";
 import { HeroFolder } from "@/components/site/hero-folder";
 import { CityPicker } from "@/components/site/city-picker";
+import { JsonLd } from "@/components/seo/json-ld";
+import { faqLd, organizationLd, websiteLd } from "@/lib/seo";
 import { Testimonials } from "@/components/site/testimonials";
 import { publicReviews, ratingSummary } from "@/lib/reviews";
 import { PromoPopup } from "@/components/site/promo-popup";
@@ -51,6 +53,7 @@ export default async function Home() {
 
   return (
     <div className="bg-background">
+      <JsonLd data={[organizationLd(cities), websiteLd(), ...(faqs.length ? [faqLd(faqs)] : [])]} />
       <SiteHeader tone="dark" />
 
       {/* Hero */}

@@ -14,6 +14,7 @@ import { SLOT_MESSAGE, photographerFree, slotProblem } from "@/lib/slots";
 import { grantReferralReward, voidReferral } from "@/lib/loyalty";
 import { after } from "next/server";
 import { notifyBooking } from "@/lib/notify";
+import { maybePurchase } from "@/lib/tracking";
 
 import type { FormState } from "@/lib/form";
 export type { FormState };
@@ -77,6 +78,7 @@ export async function addPayment(_: FormState, f: FormData): Promise<FormState> 
     });
     await audit(u.id, "payment.add", "Booking", b.id, { kind, amount, method });
     await grantReferralReward(b.id);
+    after(() => maybePurchase(b.id));
     if (amount > 0) after(() => notifyBooking("paymentReceived", b.id, { amount }));
     revalidatePath(`/admin/bookings/${b.id}`);
     return { ok: "Pembayaran tercatat" };
@@ -97,6 +99,7 @@ export async function setBookingStatus(_: FormState, f: FormData): Promise<FormS
       await db.booking.update({ where: { id: b.id }, data: { status: "CONFIRMED", confirmedAt: now } });
       await audit(u.id, "booking.confirm_manual", "Booking", b.id);
       await grantReferralReward(b.id);
+    after(() => maybePurchase(b.id));
     } else if (to === "SHOT" && b.status === "CONFIRMED") {
       // Jalur manual (tanpa scan QR), mis. HP klien mati.
       const u = await requirePerm("gallery.manage", b.cityId);
@@ -890,6 +893,7 @@ export async function reviewProof(_: FormState, f: FormData): Promise<FormState>
     });
     await audit(u.id, "proof.approve", "Booking", b.id, { proofId: proof.id, amount, kind });
     await grantReferralReward(b.id);
+    after(() => maybePurchase(b.id));
     after(() => notifyBooking("paymentReceived", b.id, { amount }));
     revalidatePath(`/admin/bookings/${b.id}`);
     revalidatePath("/admin");
@@ -1225,6 +1229,35 @@ export async function deletePresetPair(pairId: string): Promise<FormState> {
     await audit(u.id, "preset.pair_delete", "ColorPresetPair", pairId);
     revalidatePath("/admin/preset");
     return { ok: r ? `Pasangan dihapus, preset dilatih ulang (selisih ${r.fitScore.toFixed(1)})` : "Pasangan sudah tidak ada" };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+// ───────── Marketing ─────────
+
+export async function saveMarketing(_: FormState, f: FormData): Promise<FormState> {
+  try {
+    const u = await requirePerm("content.manage");
+    const { saveSetting } = await import("@/lib/settings");
+    const id = (k: string, re: RegExp, label: string) => {
+      const v = str(f, k).replace(/\s+/g, "");
+      if (v && !re.test(v)) throw new Error(`${label} tidak valid`);
+      return v;
+    };
+    const value = {
+      metaPixelId: id("metaPixelId", /^\d{6,20}$/, "Meta Pixel ID (angka)"),
+      ga4Id: id("ga4Id", /^G-[A-Z0-9]{4,15}$/i, "GA4 Measurement ID (G-XXXX)").toUpperCase(),
+      googleAdsId: id("googleAdsId", /^AW-\d{6,15}$/i, "Google Ads ID (AW-XXXX)").toUpperCase(),
+      googleAdsLeadLabel: id("googleAdsLeadLabel", /^[\w-]{4,40}$/, "Label konversi Lead"),
+      googleAdsPurchaseLabel: "",
+      tiktokPixelId: id("tiktokPixelId", /^[A-Z0-9]{10,30}$/i, "TikTok Pixel ID").toUpperCase(),
+      requireConsent: f.get("requireConsent") === "on",
+    };
+    await saveSetting("marketing", value);
+    await audit(u.id, "settings.marketing", "AppSetting", "marketing", value);
+    revalidatePath("/admin/marketing");
+    return { ok: "Pengaturan marketing disimpan. Pixel aktif di halaman publik (setelah pengunjung setuju cookie)." };
   } catch (e) {
     return fail(e);
   }

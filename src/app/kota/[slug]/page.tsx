@@ -13,9 +13,32 @@ import { PromoCard } from "@/components/site/promo-card";
 import { SafeFigure } from "@/components/site/safe-img";
 import { portfolioPhotos } from "@/lib/portfolio";
 import { Testimonials } from "@/components/site/testimonials";
+import type { Metadata } from "next";
+import { JsonLd } from "@/components/seo/json-ld";
+import { TrackEvent } from "@/components/marketing/track-event";
+import { abs, breadcrumbLd, cityBusinessLd } from "@/lib/seo";
 import { publicReviews, ratingSummary } from "@/lib/reviews";
 
 export const dynamic = "force-dynamic";
+
+export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
+  const { slug } = await params;
+  const city = await db.city.findUnique({ where: { slug } });
+  if (!city || !city.active) return { title: "Kota tidak ditemukan", robots: { index: false } };
+  const services = await cityCatalog(city.id);
+  const prices = services.flatMap((s) => s.packages.map((p) => p.price));
+  const from = prices.length ? `mulai ${rupiah(Math.min(...prices))}` : "";
+  const title = `Fotografer ${city.name}: foto wisuda, keluarga & couple ${from}`.trim();
+  const description = `Jasa foto di ${city.name} oleh Fazt Photo${from ? `, ${from}` : ""}. ${services.map((s) => s.name).join(", ")}. DP ${city.depositPercent}%, galeri di-tone Fazt style & siap download dalam 24 jam. Booking online.`;
+  return {
+    title,
+    description,
+    keywords: [`fotografer ${city.name.toLowerCase()}`, `jasa foto ${city.name.toLowerCase()}`, `foto wisuda ${city.name.toLowerCase()}`, `foto keluarga ${city.name.toLowerCase()}`, `prewedding ${city.name.toLowerCase()}`],
+    alternates: { canonical: `/kota/${city.slug}` },
+    openGraph: { title: `Fazt Photo ${city.name} · ${from || "booking online"}`, description, url: `/kota/${city.slug}`, type: "website", locale: "id_ID" },
+    twitter: { card: "summary_large_image", title: `Fazt Photo ${city.name}`, description },
+  };
+}
 
 export default async function CityPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
@@ -35,10 +58,17 @@ export default async function CityPage({ params }: { params: Promise<{ slug: str
 
   return (
     <div className="bg-background">
+      <JsonLd
+        data={[
+          cityBusinessLd({ ...city, services }, abs(`/kota/${city.slug}/opengraph-image`)),
+          breadcrumbLd([{ name: "Fazt Photo", path: "/" }, { name: city.name, path: `/kota/${city.slug}` }]),
+        ]}
+      />
+      <TrackEvent event="ViewContent" params={{ content_name: `Kota ${city.name}`, content_category: "city" }} />
       <SiteHeader />
       <section className="border-b bg-paper">
         <div className="mx-auto max-w-6xl px-4 py-14">
-          <p className="text-sm font-semibold tracking-widest text-primary uppercase">Pricelist</p>
+          <p className="text-sm font-semibold tracking-widest text-primary uppercase">Jasa fotografer {city.name} · Pricelist</p>
           <h1 className="mt-2 text-5xl md:text-6xl">Fazt {city.name}</h1>
           {city.about && <p className="mt-3 max-w-xl text-lg whitespace-pre-line">{city.about}</p>}
           <p className="mt-3 max-w-xl text-muted-foreground">

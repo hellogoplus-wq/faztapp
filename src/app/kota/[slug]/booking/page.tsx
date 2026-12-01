@@ -8,7 +8,7 @@ import { clientCoupons, ensureBirthdayCoupon } from "@/lib/coupons";
 import { BookingForm } from "./BookingForm";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Booking" };
+export const metadata = { title: "Booking sesi foto", robots: { index: false, follow: true } };
 
 export default async function BookingPage({
   params,

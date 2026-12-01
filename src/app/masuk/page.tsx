@@ -8,7 +8,7 @@ import { currentClient } from "@/lib/client-auth";
 import { clientLoginAction } from "../akun/actions";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Masuk" };
+export const metadata = { title: "Masuk", robots: { index: false, follow: true } };
 
 export default async function ClientLogin({ searchParams }: { searchParams: Promise<{ next?: string }> }) {
   const { next } = await searchParams;

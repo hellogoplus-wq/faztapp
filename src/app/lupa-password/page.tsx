@@ -2,7 +2,7 @@ import Link from "next/link";
 import { AuthCard } from "@/components/site/auth-card";
 import { ResetForm } from "./reset-form";
 
-export const metadata = { title: "Lupa password" };
+export const metadata = { title: "Lupa password", robots: { index: false, follow: true } };
 
 export default function ForgotPassword() {
   return (

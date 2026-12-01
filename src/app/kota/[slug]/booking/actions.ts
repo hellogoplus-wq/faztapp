@@ -1,6 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { cookies } from "next/headers";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { quote } from "@/lib/pricing";
@@ -12,6 +13,7 @@ import { evaluateCoupon } from "@/lib/coupons";
 import { evaluateCode } from "@/lib/loyalty";
 import { after } from "next/server";
 import { notifyBooking } from "@/lib/notify";
+import { readAttribution, sendServerEvent } from "@/lib/tracking";
 
 /** Dilempar di dalam transaksi supaya semua perubahan (termasuk akun baru) dibatalkan. */
 class BookingAbort extends Error {}
@@ -63,6 +65,7 @@ export async function createBooking(_prev: BookingFormState, form: FormData): Pr
 
   const city = await db.city.findUnique({ where: { slug: v.citySlug } });
   if (!city || !city.active) return { error: "Kota tidak tersedia" };
+  const attribution = await readAttribution(String(form.get("attribution") ?? ""));
 
   const pkg = await db.package.findFirst({
     where: { id: v.packageId, active: true, service: { active: true } },
@@ -164,6 +167,7 @@ export async function createBooking(_prev: BookingFormState, form: FormData): Pr
         discountAmount: q.discountAmount,
         couponId,
         referralCode: referral?.code ?? null,
+        attribution,
         total: q.total,
         depositAmount: q.depositAmount,
         items: { create: items.map((i) => ({ ...i, qty: 1, amount: i.unitPrice })) },
@@ -193,6 +197,9 @@ export async function createBooking(_prev: BookingFormState, form: FormData): Pr
   if (!me) await startClientSession(result.clientId);
   const bookingId = result.id;
   after(() => notifyBooking("bookingCreated", bookingId));
+  after(() => sendServerEvent("Lead", bookingId));
+  // Penanda singkat "booking baru" → halaman booking mengirim event Lead (sekali) ke pixel.
+  (await cookies()).set("fazt-new-booking", result.code, { maxAge: 60, path: "/", sameSite: "lax", httpOnly: false });
   redirect(`/b/${result.code}`);
 }
 

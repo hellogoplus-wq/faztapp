@@ -7,7 +7,11 @@ import { activePromos, toView } from "@/lib/promo";
 import { cn } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Promo" };
+export const metadata = {
+  title: "Promo & launch deal",
+  description: "Promo terbaru Fazt Photo: diskon sesi foto wisuda, keluarga, couple, dan kode kupon yang sedang berlaku.",
+  alternates: { canonical: "/promo" },
+};
 
 export default async function PromoPage({ searchParams }: { searchParams: Promise<{ kota?: string }> }) {
   const { kota } = await searchParams;

@@ -12,6 +12,15 @@ export const DEFAULTS = {
     referralRewardAmount: 50_000, // kredit (kupon Rp) untuk pemilik kode
     referralRewardDays: 365,
   },
+  marketing: {
+    metaPixelId: "",
+    ga4Id: "", // G-XXXXXXX
+    googleAdsId: "", // AW-XXXXXXX
+    googleAdsLeadLabel: "",
+    googleAdsPurchaseLabel: "",
+    tiktokPixelId: "",
+    requireConsent: true, // pixel baru aktif setelah pengunjung setuju (UU PDP)
+  },
   email: {
     bookingCreated: true,
     paymentReceived: true,

@@ -229,6 +229,9 @@ model Booking {
   rescheduleCount Int           @default(0) // jatah reschedule klien: 1x
   // File mentah dari fotografer: link (Google Drive, dll.) dan/atau file yang diupload.
   referralCode    String? // kode teman yang dipakai saat booking
+  // Sumber booking untuk laporan iklan: utm_*, fbclid/gclid/ttclid, referrer, landing, consent.
+  attribution     Json?
+  convertedAt     DateTime? // kapan event Purchase dikirim ke Meta/Google (sekali per booking)
   rawLink         String?
   rawNote         String?       @db.Text
   createdAt       DateTime      @default(now())

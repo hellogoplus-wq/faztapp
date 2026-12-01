@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
+import { attributionPayload, track } from "@/lib/track-client";
 import { AlertCircle, Loader2, TicketPercent, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -89,6 +90,7 @@ export function BookingForm({ citySlug, me, services, addOns, defaultPackageId, 
   // Diisi setelah halaman siap: tanggal dari jam browser bisa beda dengan server saat lewat tengah malam.
   const [today, setToday] = useState<string | undefined>(undefined);
   useEffect(() => setToday(new Date().toISOString().slice(0, 10)), []);
+  useEffect(() => track("InitiateCheckout", { content_name: `Booking ${citySlug}` }), [citySlug]);
   // Datang dari link ajak teman (?ref=KODE): kode langsung terisi di kolom kupon.
   useEffect(() => {
     try {
@@ -114,6 +116,7 @@ export function BookingForm({ citySlug, me, services, addOns, defaultPackageId, 
       onSubmit={(e) => {
         e.preventDefault();
         const data = new FormData(e.currentTarget);
+        data.set("attribution", attributionPayload()); // sumber kunjungan (iklan/UTM) untuk laporan marketing
         startTransition(() => action(data));
       }}
     >
@@ -171,10 +174,10 @@ export function BookingForm({ citySlug, me, services, addOns, defaultPackageId, 
         <Section title="Jadwal & lokasi">
           <div className="grid gap-4 sm:grid-cols-2">
             <Field id="date" label="Tanggal">
-              <Input id="date" name="date" type="date" min={today} required className="h-10" />
+              <Input id="date" name="date" type="date" min={today} required className="h-10" defaultValue={/^\d{4}-\d{2}-\d{2}$/.test(search.get("tanggal") ?? "") ? search.get("tanggal")! : undefined} />
             </Field>
             <Field id="time" label="Jam mulai">
-              <Input id="time" name="time" type="time" step={900} required className="h-10" />
+              <Input id="time" name="time" type="time" step={900} required className="h-10" defaultValue={/^\d{2}:\d{2}$/.test(search.get("jam") ?? "") ? search.get("jam")! : undefined} />
             </Field>
           </div>
           <Field id="location" label="Lokasi" hint="Satu lokasi per sesi. Lokasi kedua dikenakan biaya tambahan.">
