@@ -13,7 +13,7 @@ export async function ogFonts() {
 }
 
 /** Kartu OpenGraph 1200×630 bergaya brand Fazt (dipakai next/og ImageResponse). */
-export async function ogCard({ title, subtitle, badge }: { title: string; subtitle: string; badge?: string }) {
+export async function ogCard({ title, subtitle, badge, footer }: { title: string; subtitle: string; badge?: string; footer?: string }) {
   const logo = await readFile(path.join(process.cwd(), "public/icons/icon-192.png"));
   const src = `data:image/png;base64,${logo.toString("base64")}`;
   const dots = "radial-gradient(rgba(255,255,255,0.14) 2px, transparent 2px)";
@@ -28,7 +28,7 @@ export async function ogCard({ title, subtitle, badge }: { title: string; subtit
         <span style={{ fontSize: 84, fontWeight: 800, lineHeight: 1.05, letterSpacing: -2 }}>{title}</span>
         <span style={{ fontSize: 34, opacity: 0.85 }}>{subtitle}</span>
       </div>
-      <span style={{ fontSize: 28, opacity: 0.7 }}>Fazt jadinya, abadi kenangannya · galeri siap 24 jam</span>
+      <span style={{ fontSize: 28, opacity: 0.7 }}>{footer ?? "Fazt jadinya, abadi kenangannya · galeri siap 24 jam"}</span>
     </div>
   );
 }

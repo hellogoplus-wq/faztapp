@@ -15,6 +15,17 @@ export const metadata = {
   title: "Jadi Fotografer Fazt: extra income dari foto",
   description: "Gabung jadi fotografer Fazt Photo. Jadwal atur sendiri, klien dari kami, pendapatan bisa ditarik kapan saja dan 100% bisa ditracking.",
   alternates: { canonical: "/jadi-fotografer" },
+  openGraph: {
+    title: "Jadi Fotografer Fazt – Dapatkan extra income dari foto",
+    description: "Jadwal atur sendiri, klien dari Fazt, pendapatan bisa ditarik kapan saja & 100% bisa ditracking. Daftar sekarang!",
+    url: "/jadi-fotografer",
+    type: "website",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Jadi Fotografer Fazt – Dapatkan extra income dari foto",
+    description: "Jadwal atur sendiri, klien dari Fazt, pendapatan bisa ditarik kapan saja & 100% bisa ditracking.",
+  },
 };
 
 const BENEFITS = [
