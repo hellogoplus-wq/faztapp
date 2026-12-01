@@ -217,7 +217,7 @@ async function staffLogin(page, email, password) {
   ok(await seen(cp.locator("[data-phase=running]")), "HP klien otomatis berubah ke timer sesi");
 
   // ── 6. Waktu habis → tambah waktu / selesai ──
-  await owner.goto(`${BASE}/admin/harga`);
+  await owner.goto(`${BASE}/admin/harga?kota=manado`);
   await owner.locator("[data-testid='addon-Extra 30 menit'] input").fill("200000");
   await owner.getByRole("button", { name: "Simpan harga Manado" }).click();
   await owner.waitForSelector("text=Harga & pajak disimpan");
@@ -308,7 +308,7 @@ async function staffLogin(page, email, password) {
   ok((await cp.request.get(`${BASE}/g/token-ngawur-123`)).status() === 404, "token galeri asal → 404");
 
   // ── 9. Pajak per kota ──
-  await owner.goto(`${BASE}/admin/harga`);
+  await owner.goto(`${BASE}/admin/harga?kota=manado`);
   await owner.check("input[name=taxEnabled]");
   await owner.fill("input[name=taxRate]", "11");
   await owner.selectOption("select[name=pricesIncludeTax]", "0");
@@ -318,7 +318,7 @@ async function staffLogin(page, email, password) {
   ok(await seen(cp.locator("text=Harga belum termasuk PPN 11%")), "catatan pajak tampil di pricelist");
   await book(cp, { date: day(5), time: "15:00", pkgText: "Personal 30 menit" });
   ok(await seen(cp.locator("[data-testid=invoice]", { hasText: "Rp399.600" })), "pajak eksklusif: 360.000 + 11% = Rp399.600");
-  await owner.goto(`${BASE}/admin/harga`);
+  await owner.goto(`${BASE}/admin/harga?kota=manado`);
   await owner.uncheck("input[name=taxEnabled]");
   await owner.getByRole("button", { name: "Simpan harga Manado" }).click();
   await owner.waitForSelector("text=Harga & pajak disimpan");

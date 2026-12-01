@@ -72,7 +72,7 @@ const ld = async (page) => (await page.locator('script[type="application/ld+json
   ok(full.includes("## Pricelist Manado") && full.includes("## FAQ") && /Rp\d/.test(full), "llms-full.txt: pricelist & FAQ lengkap");
   const cat = await req("/api/public/catalog");
   const json = await cat.json();
-  ok(cat.headers()["access-control-allow-origin"] === "*" && json.cities[0].services[0].packages[0].priceIDR > 0, "katalog JSON publik untuk agent (CORS)");
+  ok(cat.headers()["access-control-allow-origin"] === "*" && json.cities.find((c) => c.slug === "manado").services[0].packages[0].priceIDR > 0, "katalog JSON publik untuk agent (CORS)");
   ok(!JSON.stringify(json).includes("@uji.fazt.photo"), "katalog JSON tidak memuat data pribadi");
   const pkg = json.cities.find((c) => c.slug === "manado").services[1].packages[0];
   await page.goto(`${pkg.bookingUrl}&tanggal=${day(1)}&jam=16:00`);
