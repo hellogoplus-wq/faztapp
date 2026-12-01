@@ -1181,9 +1181,10 @@ export async function diagnoseSmtp(_: FormState, f: FormData): Promise<FormState
     const typed = String(f.get("pass") ?? "");
     const { probeSmtp, emailStatus } = await import("@/lib/email");
     if (emailStatus().mode !== "smtp") return { error: "SMTP belum diatur di environment Coolify" };
-    const { envMatches, results } = await probeSmtp(typed || undefined);
+    const { envMatches, results, advertised } = await probeSmtp(typed || undefined);
     const okOnes = results.filter((r) => r.ok);
-    const lines = results.map((r) => `${r.ok ? "✅" : "❌"} port ${r.port} · ${r.method}${r.ok ? "" : ` (${r.error})`}`);
+    const lines = results.map((r) => `${r.ok ? "✅" : "❌"} port ${r.port} · ${r.method}${r.ok ? "" : ` (${r.error?.replace(/^Invalid login: /, "").slice(0, 60)})`}`);
+    if (advertised.length) lines.unshift(`Server menerima metode: ${[...new Set(advertised.join(" ").split(/\s+/))].join(", ")}`);
     const head =
       envMatches === false
         ? "Password yang kamu ketik BEDA dengan SMTP_PASS di Coolify. "
@@ -1196,7 +1197,8 @@ export async function diagnoseSmtp(_: FormState, f: FormData): Promise<FormState
         envMatches === false
           ? "Login berhasil dengan password yang diketik: perbarui SMTP_PASS di Coolify (centang Is Literal), lalu redeploy."
           : `Login berhasil. Pakai SMTP_PORT=${best.port}${best.method === "LOGIN" ? " dan SMTP_AUTH_METHOD=LOGIN" : ""} di Coolify, lalu redeploy.`;
-      return { ok: `${head}${tip}\n${lines.join("\n")}` };
+      const m = best.method === "PLAIN" ? "" : ` dan SMTP_AUTH_METHOD=${best.method}`;
+      return { ok: `${head}${tip.replace(" dan SMTP_AUTH_METHOD=LOGIN", m)}\n${lines.join("\n")}` };
     }
     return {
       error: `${head}Semua kombinasi ditolak server. Password benar tapi tetap 535 biasanya berarti akses SMTP/aplikasi lain belum aktif di akun email (cek panel Titan), atau paket email tidak mendukung SMTP.\n${lines.join("\n")}`,

@@ -44,7 +44,9 @@ export function ResetForm({ kind }: { kind: "CLIENT" | "STAFF" }) {
   return (
     <div className="space-y-4">
       <p className="flex items-start gap-2 rounded-xl bg-primary/5 p-3 text-sm">
-        <MailCheck className="mt-0.5 size-4 shrink-0 text-primary" /> Kode dikirim ke <b>{email}</b> (berlaku 10 menit).
+        <MailCheck className="mt-0.5 size-4 shrink-0 text-primary" /> <span className="min-w-0">
+          Kode dikirim ke <b className="break-all">{email}</b> (berlaku 10 menit).
+        </span>
       </p>
       <ActionForm action={resetPassword.bind(null, kind)} submitLabel="Simpan password baru" submitClassName="h-11 w-full rounded-full">
         <input type="hidden" name="email" value={email} />

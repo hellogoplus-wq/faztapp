@@ -110,13 +110,29 @@ export async function verifySmtp(timeoutMs = 6000): Promise<{ ok: boolean; error
 export async function probeSmtp(typedPass?: string) {
   const host = process.env.SMTP_HOST;
   const user = process.env.SMTP_USER;
-  if (!host || !user) return { envMatches: null, results: [] as { port: number; method: string; ok: boolean; error?: string }[] };
+  if (!host || !user) return { envMatches: null, results: [] as { port: number; method: string; ok: boolean; error?: string }[], advertised: [] as string[] };
   const pass = typedPass || process.env.SMTP_PASS || "";
   const envMatches = typedPass ? typedPass === (process.env.SMTP_PASS ?? "") : null;
-  const combos = [465, 587].flatMap((port) => ["PLAIN", "LOGIN"].map((method) => ({ port, method })));
+  const methods = ["PLAIN", "LOGIN", "CRAM-MD5"];
+  const combos = [465, 587].flatMap((port) => methods.map((method) => ({ port, method })));
+  // Catat metode login yang diumumkan server (baris "AUTH ..." dari EHLO).
+  const advertised = new Set<string>();
+  const logger = {
+    level: () => {},
+    trace: () => {},
+    info: () => {},
+    warn: () => {},
+    error: () => {},
+    fatal: () => {},
+    debug: (_: unknown, msg: string, ...args: unknown[]) => {
+      const line = typeof msg === "string" ? msg.replace(/%s/g, () => String(args.shift() ?? "")) : "";
+      const m = line.match(/250[ -]AUTH[ =]([^\r\n]+)/i);
+      if (m) advertised.add(m[1].trim().toUpperCase());
+    },
+  };
   const results = await Promise.all(
     combos.map(async ({ port, method }) => {
-      const t = nodemailer.createTransport({ host, port, secure: port === 465, auth: { user, pass }, authMethod: method, connectionTimeout: 8000, greetingTimeout: 8000, socketTimeout: 10000 });
+      const t = nodemailer.createTransport({ host, port, secure: port === 465, auth: { user, pass }, authMethod: method, connectionTimeout: 8000, greetingTimeout: 8000, socketTimeout: 10000, logger, debug: true });
       try {
         await t.verify();
         return { port, method, ok: true };
@@ -127,5 +143,5 @@ export async function probeSmtp(typedPass?: string) {
       }
     }),
   );
-  return { envMatches, results };
+  return { envMatches, results, advertised: [...advertised] };
 }
