@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowRight, Clock, Users } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import { SiteHeader } from "@/components/site/site-header";
 import { SiteFooter } from "@/components/site/site-footer";
 import { db } from "@/lib/db";
@@ -92,22 +91,27 @@ export default async function CityPage({ params }: { params: Promise<{ slug: str
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
               {s.packages.map((p) => (
-                <div key={p.id} data-testid="package" className="group flex flex-col justify-between gap-6 rounded-2xl border p-5 transition-colors hover:border-primary/40 hover:bg-primary/[0.03]">
-                  <div>
-                    <p className="font-semibold">{p.name}</p>
-                    <div className="mt-2 flex flex-wrap gap-3 text-xs text-muted-foreground">
-                      <span className="flex items-center gap-1"><Clock className="size-3.5" /> {durationLabel(p.durationMin)}</span>
-                      {p.maxPeople && <span className="flex items-center gap-1"><Users className="size-3.5" /> maks. {p.maxPeople} orang</span>}
+                <div key={p.id} data-testid="package">
+                  {/* Seluruh kartu bisa diklik (bukan hanya tombol), supaya pengunjung tidak bingung. */}
+                  <Link
+                    href={`/kota/${city.slug}/booking?paket=${p.id}`}
+                    aria-label={`Booking ${s.name} ${p.name}, ${rupiah(p.price)}`}
+                    className="group flex h-full flex-col justify-between gap-6 rounded-2xl border p-5 transition-all hover:-translate-y-0.5 hover:border-primary/50 hover:bg-primary/[0.04] hover:shadow-md focus-visible:ring-3 focus-visible:ring-primary/40 focus-visible:outline-none active:translate-y-0"
+                  >
+                    <div>
+                      <p className="font-semibold">{p.name}</p>
+                      <div className="mt-2 flex flex-wrap gap-3 text-xs text-muted-foreground">
+                        <span className="flex items-center gap-1"><Clock className="size-3.5" /> {durationLabel(p.durationMin)}</span>
+                        {p.maxPeople && <span className="flex items-center gap-1"><Users className="size-3.5" /> maks. {p.maxPeople} orang</span>}
+                      </div>
                     </div>
-                  </div>
-                  <div className="flex items-end justify-between gap-3">
-                    <p className="font-display text-2xl">{rupiah(p.price)}</p>
-                    <Button asChild size="lg" className="rounded-full">
-                      <Link href={`/kota/${city.slug}/booking?paket=${p.id}`}>
-                        Booking <ArrowRight />
-                      </Link>
-                    </Button>
-                  </div>
+                    <div className="flex items-end justify-between gap-3">
+                      <p className="font-display text-2xl">{rupiah(p.price)}</p>
+                      <span aria-hidden className="inline-flex h-10 items-center gap-1.5 rounded-full bg-primary px-5 text-sm font-medium text-primary-foreground transition-colors group-hover:bg-primary/90">
+                        Booking <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" />
+                      </span>
+                    </div>
+                  </Link>
                 </div>
               ))}
             </div>
