@@ -35,3 +35,27 @@ Untuk uji/dev tanpa SMTP: `EMAIL_TRANSPORT=log` (email hanya dicatat di log, tid
   - Titan: cek pengaturan mailbox/akses aplikasi pihak ketiga (IMAP/SMTP) aktif; akun Titan dari hosting tertentu perlu diaktifkan dulu di panel hosting.
 - **Timeout / connection refused**: coba `SMTP_PORT=587` (STARTTLS) bila 465 diblokir.
 - Titan: `SMTP_HOST=smtp.titan.email`, port **465** (SSL) atau **587**.
+
+## Pakai Brevo (disarankan bila SMTP Titan menolak login)
+
+Kotak masuk tetap di Titan; Brevo hanya untuk **mengirim** email otomatis (OTP, invoice, galeri).
+
+1. Daftar di brevo.com (paket Free ±300 email/hari).
+2. **Senders, Domains & Dedicated IPs → Domains → Add a domain** → `fazt.photo` → pilih autentikasi manual.
+   Tambahkan semua record DNS yang ditampilkan Brevo di pengelola DNS domain (Cloudflare / registrar), persis apa adanya:
+   - TXT `brevo-code:...` (verifikasi kepemilikan)
+   - DKIM (CNAME `brevo1._domainkey` & `brevo2._domainkey`, atau TXT `mail._domainkey` pada akun lama)
+   - DMARC: TXT `_dmarc` → `v=DMARC1; p=none; rua=mailto:hello@fazt.photo`
+   - SPF (jika diminta): **gabungkan** dengan SPF Titan dalam SATU record, mis. `v=spf1 include:spf.titan.email include:spf.brevo.com ~all`
+   Di Cloudflare, CNAME DKIM harus **DNS only** (awan abu-abu). Klik **Authenticate** sampai semua centang hijau.
+3. **Senders → Add a sender**: `Fazt Photo` / `hello@fazt.photo` (pastikan alamat ini ada di Titan supaya balasan klien masuk).
+4. **SMTP & API → SMTP → Generate a new SMTP key**. Catat *Login* (bentuknya `xxxx@smtp-brevo.com`) dan key-nya (hanya tampil sekali).
+5. Environment Coolify:
+   ```
+   SMTP_HOST=smtp-relay.brevo.com
+   SMTP_PORT=587
+   SMTP_USER=<Login SMTP dari Brevo, bukan email kamu>
+   SMTP_PASS=<SMTP key>            # centang Is Literal
+   EMAIL_FROM=Fazt Photo <hello@fazt.photo>
+   ```
+   Hapus `SMTP_AUTH_METHOD` & `SMTP_SECURE` bila ada. Redeploy → Admin → Email → **Kirim email tes**.

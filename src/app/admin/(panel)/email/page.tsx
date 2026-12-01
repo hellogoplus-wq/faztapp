@@ -42,7 +42,7 @@ export default async function EmailSettings() {
           <div className="mt-3 rounded-xl bg-muted/50 p-3 text-xs" data-testid="smtp-diagnose">
             <p className="font-semibold">Diagnosa login SMTP</p>
             <ul className="mt-1 space-y-0.5 text-muted-foreground">
-              <li>Username: <b className="text-foreground">{status.user ?? "(kosong)"}</b>{status.user && !status.from.includes(status.user) ? " · beda dengan alamat pengirim, Titan/Gmail biasanya menolak" : ""}</li>
+              <li>Username: <b className="text-foreground">{status.user ?? "(kosong)"}</b>{status.user && !status.from.includes(status.user) && !/brevo|sendinblue|resend|mailgun|sendgrid|amazonaws|postmark|mailjet/i.test(status.host ?? "") ? " · beda dengan alamat pengirim, Titan/Gmail biasanya menolak" : ""}</li>
               <li>Password: {status.passLength} karakter{status.passTrimmed ? " · ada spasi di awal/akhir!" : ""}{status.passQuoted ? " · diapit tanda kutip, hapus kutipnya!" : ""}</li>
               <li>Error 535 = username/password ditolak server. Cocokkan panjang password di atas dengan password asli. Jika password mengandung <code>$</code>, di Coolify centang <b>Is Literal</b> (tanda $ dianggap variabel dan terpotong).</li>
             </ul>
