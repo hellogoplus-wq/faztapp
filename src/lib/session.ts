@@ -2,6 +2,7 @@ import "server-only";
 import { db } from "./db";
 import { quote } from "./pricing";
 import { findConflict, SLA_HOURS } from "./schedule";
+import { cityPhotographers } from "./availability";
 import {
   canExtend,
   checkinOpen,
@@ -110,10 +111,12 @@ export async function extendSession(code: string, addOnId: string) {
 
     const currentEnd = sessionEndsAt(b.checkedInAt!, b.package.durationMin, b.extraMinutes);
     const newEnd = new Date(currentEnd.getTime() + addOn.extraMinutes! * 60_000);
-    // Bentrok dihitung per fotografer (sesi berikutnya miliknya, di kota mana pun); tanpa fotografer: per kota.
+    // Kota dengan fotografer terdaftar: bentrok dihitung per fotografer (sesi berikutnya miliknya, di kota mana pun).
+    // Kota tanpa fotografer terdaftar (1 sesi sekaligus): bentrok dengan sesi mana pun di kota itu.
+    const perPhotographer = !!b.photographerId && (await cityPhotographers(b.cityId, tx)).some((p) => p.id === b.photographerId);
     const others = await tx.booking.findMany({
       where: {
-        ...(b.photographerId ? { photographerId: b.photographerId } : { cityId: b.cityId }),
+        ...(perPhotographer ? { photographerId: b.photographerId } : { cityId: b.cityId }),
         id: { not: b.id },
         status: { not: "CANCELLED" },
         startAt: { lte: new Date(newEnd.getTime() + b.city.bufferMinutes * 60_000) },
@@ -121,7 +124,7 @@ export async function extendSession(code: string, addOnId: string) {
       },
       select: { id: true, startAt: true, endAt: true },
     });
-    const blocked = b.photographerId
+    const blocked = perPhotographer
       ? await tx.timeBlock.findFirst({ where: { userId: b.photographerId, startAt: { lt: newEnd }, endAt: { gt: currentEnd } } })
       : null;
     if (blocked || findConflict({ startAt: currentEnd, endAt: newEnd }, others, b.city.bufferMinutes)) {
