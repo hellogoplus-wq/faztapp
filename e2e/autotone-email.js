@@ -111,6 +111,7 @@ const waitFor = async (fn, ms = 8000) => {
 
   // ── Auto-tone preset ──
   await owner.goto(`${BASE}/admin/preset`);
+  await owner.getByText("Cara 2 (lanjutan): HALD").click();
   const [dl] = await Promise.all([owner.waitForEvent("download"), owner.getByRole("link", { name: /Download HALD/ }).click()]);
   const haldPath = path.join(OUT, `hald-${RUN}.png`);
   await dl.saveAs(haldPath);

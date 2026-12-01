@@ -62,7 +62,7 @@ export default async function BookingDetail({ params }: { params: Promise<{ id: 
   const tz = b.city.timezone;
   const photos = b.gallery?.photos ?? [];
   const [presets, defaultPreset] = await Promise.all([
-    db.colorPreset.findMany({ where: { active: true }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
+    db.colorPreset.findMany({ where: { active: true }, orderBy: { name: "asc" }, select: { id: true, name: true, sourceType: true } }),
     presetForService(b.package.serviceId),
   ]);
   const loved = photos.filter((p) => p.loved).length;

@@ -14,7 +14,7 @@ export function GalleryUploader({
 }: {
   galleryId: string;
   startSort: number;
-  presets: { id: string; name: string }[];
+  presets: { id: string; name: string; sourceType?: string | null }[];
   defaultPresetId: string | null;
 }) {
   const [preset, setPreset] = useState(defaultPresetId ?? "");
@@ -22,7 +22,9 @@ export function GalleryUploader({
   useEffect(() => {
     ref.current = preset;
   }, [preset]);
-  const name = presets.find((p) => p.id === preset)?.name;
+  const chosen = presets.find((p) => p.id === preset);
+  const name = chosen?.name;
+  const source = chosen?.sourceType === "CAMERA_JPG" ? "JPG langsung dari kamera" : chosen?.sourceType === "LR_EXPORT" ? "export Lightroom TANPA preset" : null;
   return (
     <div className="space-y-3">
       {presets.length > 0 && (
@@ -41,7 +43,11 @@ export function GalleryUploader({
         galleryId={galleryId}
         startSort={startSort}
         title={name ? `Upload foto · auto-tone ${name}` : "Upload foto hasil edit"}
-        hint={name ? "JPG langsung dari kamera. Warna preset diterapkan otomatis di server. Cek hasilnya sebelum terbit." : "JPG export Lightroom (Fazt style). Bisa pilih banyak sekaligus."}
+        hint={
+          name
+            ? `Upload ${source ?? "foto yang belum diedit"}. Warna preset diterapkan otomatis di server. Cek hasilnya sebelum terbit.`
+            : "JPG export Lightroom (Fazt style). Bisa pilih banyak sekaligus."
+        }
         fields={(): Record<string, string> => (ref.current ? { presetId: ref.current } : {})}
         parallel={name ? 2 : 3}
       />

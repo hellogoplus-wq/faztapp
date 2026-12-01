@@ -34,7 +34,7 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
   if (!live) notFound();
   const photos = b.gallery?.photos ?? [];
   const [presets, defaultPreset] = await Promise.all([
-    db.colorPreset.findMany({ where: { active: true }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
+    db.colorPreset.findMany({ where: { active: true }, orderBy: { name: "asc" }, select: { id: true, name: true, sourceType: true } }),
     presetForService(b.package.serviceId),
   ]);
   const canUpload = b.status === "SHOT" || (b.status === "CONFIRMED" && !!b.checkedOutAt);

@@ -1171,14 +1171,17 @@ export async function savePreset(_: FormState, f: FormData): Promise<FormState> 
       active: id ? f.get("active") === "on" : true,
     };
     const file = f.get("file");
-    let lutPart: { lutKey: string; size: number } | null = null;
+    let lutPart: { lutKey: string; size: number; method: string; warnings: string | null } | null = null;
     if (file instanceof File && file.size > 0) {
       if (file.size > 9 * 1024 * 1024) return { error: "File maksimal 9 MB" };
       const buf = Buffer.from(await file.arrayBuffer());
-      const lut = file.name.toLowerCase().endsWith(".cube") ? lutFromCube(buf.toString("utf8")) : await lutFromHald(buf);
+      const isCube = file.name.toLowerCase().endsWith(".cube");
+      const lut = isCube ? lutFromCube(buf.toString("utf8")) : await lutFromHald(buf);
       const key = `presets/${crypto.randomUUID()}.lut`;
       await storage().put(key, serializeLut(lut), "application/octet-stream");
-      lutPart = { lutKey: key, size: lut.size };
+      const { lutWarnings } = await import("@/lib/lut-fit");
+      const warn = await lutWarnings(lut, { jpeg: !isCube && (file.type === "image/jpeg" || /\.jpe?g$/i.test(file.name)) });
+      lutPart = { lutKey: key, size: lut.size, method: isCube ? "CUBE" : "HALD", warnings: warn.length ? warn.join("\n") : null };
     } else if (!id) {
       return { error: "Upload file HALD hasil export Lightroom (atau .cube)" };
     }
@@ -1196,6 +1199,7 @@ export async function savePreset(_: FormState, f: FormData): Promise<FormState> 
     await db.colorPreset.update({ where: { id: saved.id }, data: { previewKey } });
     await audit(u.id, id ? "preset.update" : "preset.create", "ColorPreset", saved.id, data);
     revalidatePath("/admin/preset");
+    if (lutPart?.warnings) return { error: `Preset disimpan, tapi ada masalah: ${lutPart.warnings.split("\n")[0]}` };
     return { ok: id ? "Preset disimpan" : `Preset "${name}" dibuat. Foto yang diupload bisa langsung di-auto-tone.` };
   } catch (e) {
     return fail(e);
@@ -1204,10 +1208,24 @@ export async function savePreset(_: FormState, f: FormData): Promise<FormState> 
 
 export async function deletePreset(id: string) {
   const u = await requirePerm("gallery.publish");
-  const p = await db.colorPreset.findUnique({ where: { id } });
+  const p = await db.colorPreset.findUnique({ where: { id }, include: { pairs: true } });
   if (!p) return;
   await db.colorPreset.delete({ where: { id } });
-  await Promise.all([p.lutKey, p.previewKey].filter(Boolean).map((k) => storage().remove(k!).catch(() => {})));
+  const keys = [p.lutKey, p.previewKey, ...p.pairs.flatMap((x) => [x.beforeKey, x.afterKey])].filter(Boolean) as string[];
+  await Promise.all(keys.map((k) => storage().remove(k).catch(() => {})));
   await audit(u.id, "preset.delete", "ColorPreset", id, { name: p.name });
   revalidatePath("/admin/preset");
+}
+
+export async function deletePresetPair(pairId: string): Promise<FormState> {
+  try {
+    const u = await requirePerm("gallery.publish");
+    const { removePair } = await import("@/lib/presets");
+    const r = await removePair(pairId);
+    await audit(u.id, "preset.pair_delete", "ColorPresetPair", pairId);
+    revalidatePath("/admin/preset");
+    return { ok: r ? `Pasangan dihapus, preset dilatih ulang (selisih ${r.fitScore.toFixed(1)})` : "Pasangan sudah tidak ada" };
+  } catch (e) {
+    return fail(e);
+  }
 }

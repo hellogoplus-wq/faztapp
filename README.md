@@ -35,7 +35,7 @@ Aplikasi booking dan galeri klien Fazt Photo. Ini **Tahap 1 (MVP)** dari bluepri
 | Keuangan | Menu **Keuangan**: uang masuk, refund, komisi, estimasi laba kotor, sisa tagihan, diskon, per kota & metode, ekspor CSV. Komisi fotografer (default % atau Rp/sesi, bisa per orang) dari nilai sesi tanpa pajak, dihitung saat galeri terbit. Fotografer: menu **Pendapatan** → ajukan pencairan ke rekening di profil; admin tandai sudah ditransfer (no. referensi) atau bayar langsung |
 | PWA | Bisa dipasang di layar utama (Android/iPhone): manifest, ikon, service worker, halaman offline, ajakan "Pasang" di akun klien & portal fotografer. Data pribadi tidak disimpan di cache |
 | Email & OTP | Notifikasi email ke klien (booking + DP, pembayaran, bukti ditolak, reschedule, galeri terbit, batal, kredit referral) via SMTP; menu **Email** (status, kirim tes, pilih notifikasi, log). **Lupa password** dengan kode OTP untuk klien & tim. Lihat `docs/EMAIL.md` |
-| Auto-tone | Menu **Preset warna**: download HALD → terapkan preset Lightroom Fazt → upload hasil export (atau file `.cube`). Saat upload galeri pilih "Auto-tone: preset" → warna diterapkan di server (resolusi penuh, ±3 detik/foto 24 MP), opsional auto-exposure ringan & kekuatan %. Preset per layanan + default, pratinjau sebelum/sesudah, "coba di foto kamu" |
+| Auto-tone | Menu **Preset warna**. **Cara 1 (disarankan): kalibrasi dari pasangan foto**: upload 3–5 pasang foto "sebelum" (export Lightroom tanpa preset, atau JPG kamera) dan "sesudah" (hasil preset Fazt); sistem melatih 3D LUT 33³ dan memberi skor kemiripan jujur (uji silang leave-one-out). Menangkap WB, profile, HSL, dan sebagian besar Highlights/Shadows. Pasangan bisa ditambah/dihapus lalu dilatih ulang. **Cara 2: HALD/.cube** untuk preset sederhana; ada pemeriksaan otomatis (file JPG, putih jadi ungu, highlight terpotong). Saat upload galeri pilih "Auto-tone: preset" (±3 detik/foto 24 MP), kekuatan %, preset per layanan + default |
 | Keamanan | Password min. 8 untuk semua akun, bcrypt, sesi JWT httpOnly terpisah untuk tim dan klien, izin per aksi & per kota, RLS di semua tabel, audit log |
 
 **Belum (tahap berikutnya):** penugasan otomatis yang adil (rotasi), auto-tone di server, payment gateway, notifikasi WA otomatis, toko cetak.
@@ -133,4 +133,7 @@ BASE_URL=http://localhost:3000 node e2e/features.js  # kupon, kalender, portfoli
 BASE_URL=http://localhost:3000 node e2e/v3.js        # GPS kota, kalender, bukti bayar, reschedule, cancel, portal fotografer
 BASE_URL=http://localhost:3000 node e2e/review.js    # review kartu pos → globe, moderasi, testimoni
 BASE_URL=http://localhost:3000 node e2e/loyalty.js   # tab akun, kupon review, referral, keuangan & pencairan
+EMAIL_TRANSPORT=log (di server uji) lalu:
+BASE_URL=http://localhost:3000 node e2e/autotone-email.js  # email, OTP, auto-tone HALD
+BASE_URL=http://localhost:3000 node e2e/calibrate.js       # kalibrasi preset dari pasangan foto
 ```

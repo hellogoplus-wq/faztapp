@@ -638,17 +638,38 @@ model EmailLog {
 
 // Preset warna (LUT dari preset Lightroom) untuk auto-tone foto saat upload.
 model ColorPreset {
-  id           String   @id @default(cuid())
+  id           String            @id @default(cuid())
   name         String
   lutKey       String // file LUT di storage
   size         Int // ukuran kubus LUT (mis. 64)
-  strength     Int      @default(100) // 0–100
-  autoExposure Boolean  @default(true)
+  strength     Int               @default(100) // 0–100
+  autoExposure Boolean           @default(true)
   serviceId    String? // kosong = semua layanan
-  isDefault    Boolean  @default(false)
-  active       Boolean  @default(true)
+  isDefault    Boolean           @default(false)
+  active       Boolean           @default(true)
   previewKey   String?
-  createdAt    DateTime @default(now())
-  service      Service? @relation(fields: [serviceId], references: [id], onDelete: SetNull)
+  // Cara membuat: HALD | CUBE | PAIRS (kalibrasi dari pasangan foto sebelum → sesudah)
+  method       String            @default("HALD")
+  sourceType   String? // PAIRS: LR_EXPORT (export Lightroom tanpa preset) | CAMERA_JPG
+  fitScore     Float? // selisih rata-rata uji silang (0–255, makin kecil makin mirip Lightroom)
+  coverage     Float? // persen sel warna yang punya data
+  warnings     String?           @db.Text
+  createdAt    DateTime          @default(now())
+  service      Service?          @relation(fields: [serviceId], references: [id], onDelete: SetNull)
   photos       Photo[]
+  pairs        ColorPresetPair[]
+}
+
+// Pasangan foto untuk kalibrasi preset (disimpan kecil, ±1600 px, agar bisa dilatih ulang).
+model ColorPresetPair {
+  id        String      @id @default(cuid())
+  presetId  String
+  name      String
+  beforeKey String
+  afterKey  String
+  score     Float? // selisih uji silang pasangan ini
+  createdAt DateTime    @default(now())
+  preset    ColorPreset @relation(fields: [presetId], references: [id], onDelete: Cascade)
+
+  @@index([presetId])
 }
