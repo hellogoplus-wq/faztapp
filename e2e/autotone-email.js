@@ -49,6 +49,14 @@ const waitFor = async (fn, ms = 8000) => {
   await owner.click("button[type=submit]");
   await owner.waitForURL(`${BASE}/admin`);
 
+  // ── Status sistem (owner) ──
+  const health = owner.locator("[data-testid=system-health]");
+  ok(await seen(health.locator("[data-testid=health-database]", { hasText: "Online" }), 20000), "dashboard owner: database online");
+  ok(await seen(health.locator("[data-testid=health-email]", { hasText: "Mode uji" })), "dashboard owner: status email (SMTP)");
+  ok(await seen(health.locator("[data-testid=health-storage]", { hasText: "Online" })), "dashboard owner: storage online (tulis/baca)");
+  ok(await seen(health.locator("[data-testid=storage-capacity]", { hasText: "terpakai" })), "dashboard owner: kapasitas storage");
+  await owner.screenshot({ path: path.join(OUT, "status-sistem.png") });
+
   // ── Email ──
   await owner.goto(`${BASE}/admin/email`);
   ok(await seen(owner.locator("[data-testid=email-status]", { hasText: "Aktif" })), "menu Email: status pengiriman aktif");

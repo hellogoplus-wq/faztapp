@@ -88,7 +88,8 @@ export default async function PhotographerHome() {
           {toConfirm.map((b) => (
             <div key={b.id} className="space-y-3 rounded-2xl border-2 border-amber-400/60 bg-amber-400/5 p-4">
               <Link href={`/fotografer/sesi/${b.id}`} className="block">
-                <p className="font-semibold">{b.package.service.name} · {b.package.name}</p>
+                <p className="font-semibold">{b.client.name}</p>
+                <p className="text-sm text-muted-foreground">{b.package.service.name} · {b.package.name}</p>
                 <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-sm text-muted-foreground">
                   <span className="flex items-center gap-1"><CalendarDays className="size-3.5" /> {fmtDateTime(b.startAt, b.city.timezone)}</span>
                   <span className="flex items-center gap-1"><MapPin className="size-3.5" /> {b.location}</span>

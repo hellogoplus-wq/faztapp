@@ -12,6 +12,8 @@ import { fmtDateTime } from "@/lib/util";
 import { storage } from "@/lib/storage";
 import { userCan } from "@/lib/auth";
 import { AlertTriangle, Star } from "lucide-react";
+import { Suspense } from "react";
+import { SystemHealth } from "@/components/admin/system-health";
 
 /** Cek apakah file foto terbaru masih ada di storage (deteksi storage tidak persisten). */
 async function storageCheck() {
@@ -57,6 +59,11 @@ export default async function Dashboard() {
 
   return (
     <AdminPage title="Dashboard" description="Ringkasan operasional bulan ini.">
+      {userCan(user, "users.manage") && (
+        <Suspense fallback={<div className="h-28 animate-pulse rounded-2xl border bg-muted/40" />}>
+          <SystemHealth />
+        </Suspense>
+      )}
       {store && store.missing > 0 && (
         <div role="alert" className="flex gap-4 rounded-2xl border-2 border-destructive/40 bg-destructive/5 p-5" data-testid="storage-warning">
           <AlertTriangle className="mt-0.5 size-6 shrink-0 text-destructive" />
@@ -95,7 +102,7 @@ export default async function Dashboard() {
             </div>
             <div className="space-y-1">
               <p className="text-sm text-muted-foreground">{k.label}</p>
-              <p className="font-display text-3xl leading-none">{k.value}</p>
+              <p className="font-display truncate text-[clamp(1.25rem,2.2vw,1.875rem)] leading-none">{k.value}</p>
               <p className="text-xs text-muted-foreground">{k.note}</p>
             </div>
           </div>

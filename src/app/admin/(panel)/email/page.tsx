@@ -9,7 +9,7 @@ import { emailStatus } from "@/lib/email";
 import { NOTIFY_LABEL, type NotifyKind } from "@/lib/notify";
 import { getSetting } from "@/lib/settings";
 import { cn } from "@/lib/utils";
-import { saveEmailSettings, sendTestEmail } from "../../actions";
+import { diagnoseSmtp, saveEmailSettings, sendTestEmail } from "../../actions";
 
 export const metadata = { title: "Email" };
 
@@ -46,6 +46,12 @@ export default async function EmailSettings() {
               <li>Password: {status.passLength} karakter{status.passTrimmed ? " · ada spasi di awal/akhir!" : ""}{status.passQuoted ? " · diapit tanda kutip, hapus kutipnya!" : ""}</li>
               <li>Error 535 = username/password ditolak server. Cocokkan panjang password di atas dengan password asli. Jika password mengandung <code>$</code>, di Coolify centang <b>Is Literal</b> (tanda $ dianggap variabel dan terpotong).</li>
             </ul>
+            <ActionForm action={diagnoseSmtp} submitLabel="Tes login SMTP" submitSize="sm" submitVariant="outline" className="mt-3 flex-row flex-wrap items-end gap-2">
+              <Input name="pass" type="password" autoComplete="off" placeholder="Ketik password email (opsional)" className="h-8 w-64 bg-background" aria-label="Password email untuk dites" />
+            </ActionForm>
+            <p className="mt-1.5 text-muted-foreground">
+              Mencoba port 465 &amp; 587 dengan metode PLAIN &amp; LOGIN. Jika password diketik, dicek juga apakah sama dengan yang di Coolify. Password tidak disimpan.
+            </p>
           </div>
         )}
         <ActionForm action={sendTestEmail} submitLabel="Kirim email tes" submitSize="default" submitVariant="outline" className="mt-4 flex-row items-end gap-2">

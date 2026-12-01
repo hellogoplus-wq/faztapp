@@ -79,8 +79,10 @@ export function ActionForm({
         start(async () => {
           const r = await action({}, data);
           // Popup dipicu langsung dari hasil aksi: tetap muncul walau elemen form hilang (mis. setelah dihapus).
-          if (r?.error) toast.error(r.error);
-          else if (r?.ok) toast.success(r.ok);
+          // Pesan banyak baris (mis. hasil diagnosa) tampil per baris & lebih lama.
+          const opts = (m: string) => (m.includes("\n") ? { style: { whiteSpace: "pre-line" as const }, duration: 30000 } : undefined);
+          if (r?.error) toast.error(r.error, opts(r.error));
+          else if (r?.ok) toast.success(r.ok, opts(r.ok));
         });
       }}
     >

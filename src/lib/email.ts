@@ -38,6 +38,8 @@ function getTransport(): Transporter | null {
       port,
       secure: process.env.SMTP_SECURE ? process.env.SMTP_SECURE === "true" : port === 465,
       auth: process.env.SMTP_USER ? { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS } : undefined,
+      // Beberapa server (mis. Titan) hanya menerima AUTH LOGIN: SMTP_AUTH_METHOD=LOGIN.
+      ...(process.env.SMTP_AUTH_METHOD ? { authMethod: process.env.SMTP_AUTH_METHOD.toUpperCase() } : {}),
     });
   }
   return transport;
@@ -87,3 +89,43 @@ export function layout(opts: { title: string; lines: string[]; cta?: { label: st
 }
 
 export { esc };
+
+/** Cek login SMTP (tanpa mengirim email). */
+export async function verifySmtp(timeoutMs = 6000): Promise<{ ok: boolean; error?: string }> {
+  if (logMode()) return { ok: true };
+  const t = getTransport();
+  if (!t) return { ok: false, error: "SMTP belum diatur" };
+  try {
+    await Promise.race([t.verify(), new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), timeoutMs))]);
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: (e as Error).message.slice(0, 160) };
+  }
+}
+
+/**
+ * Diagnosa 535: coba login SMTP dengan kombinasi port (465 SSL / 587 STARTTLS) dan metode (PLAIN / LOGIN),
+ * memakai password yang diketik owner (tidak disimpan) atau password di environment.
+ */
+export async function probeSmtp(typedPass?: string) {
+  const host = process.env.SMTP_HOST;
+  const user = process.env.SMTP_USER;
+  if (!host || !user) return { envMatches: null, results: [] as { port: number; method: string; ok: boolean; error?: string }[] };
+  const pass = typedPass || process.env.SMTP_PASS || "";
+  const envMatches = typedPass ? typedPass === (process.env.SMTP_PASS ?? "") : null;
+  const combos = [465, 587].flatMap((port) => ["PLAIN", "LOGIN"].map((method) => ({ port, method })));
+  const results = await Promise.all(
+    combos.map(async ({ port, method }) => {
+      const t = nodemailer.createTransport({ host, port, secure: port === 465, auth: { user, pass }, authMethod: method, connectionTimeout: 8000, greetingTimeout: 8000, socketTimeout: 10000 });
+      try {
+        await t.verify();
+        return { port, method, ok: true };
+      } catch (e) {
+        return { port, method, ok: false, error: (e as Error).message.slice(0, 120) };
+      } finally {
+        t.close();
+      }
+    }),
+  );
+  return { envMatches, results };
+}
