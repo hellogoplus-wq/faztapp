@@ -25,11 +25,11 @@ export async function cityPhotographers(cityId: string, tx: Tx = db) {
 const iv = (s: Date, e: Date): Iv => ({ start: s.getTime(), end: e.getTime() });
 
 /** Muat semua data jadwal yang relevan untuk rentang waktu [from, to]. */
-async function loadWindow(city: CityLike, from: Date, to: Date, tx: Tx, excludeBookingId?: string) {
+async function loadWindow(city: CityLike, from: Date, to: Date, tx: Tx, excludeBookingId?: string, excludePeople: string[] = []) {
   const pad = (city.bufferMinutes + 60) * 60_000;
   const wFrom = new Date(from.getTime() - pad);
   const wTo = new Date(to.getTime() + pad);
-  const people = await cityPhotographers(city.id, tx);
+  const people = (await cityPhotographers(city.id, tx)).filter((p) => !excludePeople.includes(p.id));
   const ids = people.map((p) => p.id);
   const monthStart = new Date(from.getTime() - 15 * 86_400_000);
   const monthEnd = new Date(from.getTime() + 15 * 86_400_000);
@@ -67,9 +67,9 @@ export async function checkSlot(
   city: CityLike,
   startAt: Date,
   endAt: Date,
-  opts: { excludeBookingId?: string; enforceHours?: boolean; enforceNotice?: boolean } = {},
+  opts: { excludeBookingId?: string; enforceHours?: boolean; enforceNotice?: boolean; excludePhotographerIds?: string[] } = {},
 ): Promise<SlotCheck> {
-  const data = await loadWindow(city, startAt, endAt, tx, opts.excludeBookingId);
+  const data = await loadWindow(city, startAt, endAt, tx, opts.excludeBookingId, opts.excludePhotographerIds);
   const date = startAt.toLocaleDateString("en-CA", { timeZone: city.timezone });
   return checkSlotPure({
     slot: iv(startAt, endAt),

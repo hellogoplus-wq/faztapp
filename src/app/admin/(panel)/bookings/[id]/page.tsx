@@ -40,6 +40,7 @@ export default async function BookingDetail({ params }: { params: Promise<{ id: 
       proofs: { orderBy: { createdAt: "desc" }, include: { reviewedBy: true } },
       reschedules: { orderBy: { createdAt: "desc" }, include: { decidedBy: true } },
       rawFiles: { orderBy: { createdAt: "asc" }, include: { uploadedBy: true } },
+      declines: { orderBy: { createdAt: "asc" } },
       gallery: { include: { photos: { orderBy: [{ sort: "asc" }, { createdAt: "asc" }] } } },
     },
   });
@@ -56,6 +57,9 @@ export default async function BookingDetail({ params }: { params: Promise<{ id: 
       })
     : [];
 
+  const photographerNames = Object.fromEntries(
+    (await db.user.findMany({ where: { id: { in: b.declines.map((d) => d.userId) } }, select: { id: true, name: true } })).map((u) => [u.id, u.name]),
+  );
   const appUrl = process.env.APP_URL ?? "";
   const galleryUrl = b.gallery ? `${appUrl}/g/${b.gallery.token}` : "";
   const due = b.total - b.paidAmount;
@@ -250,7 +254,22 @@ export default async function BookingDetail({ params }: { params: Promise<{ id: 
       )}
 
       <div className="grid gap-4 lg:grid-cols-2">
-        <Panel title="Fotografer" description={b.photographer ? `Ditugaskan: ${b.photographer.name}` : "Belum ada fotografer"}>
+        <Panel
+          title="Fotografer"
+          description={
+            b.photographer
+              ? `Ditugaskan: ${b.photographer.name} · ${b.photographerStatus === "ACCEPTED" ? "sudah menerima ✓" : b.status === "PENDING_DP" ? "menunggu DP klien sebelum diminta konfirmasi" : "menunggu konfirmasi fotografer"}`
+              : b.status === "CONFIRMED" ? "Butuh fotografer: belum ada yang bebas / semua menolak" : "Belum ada fotografer"
+          }
+          data-testid="photographer-panel"
+        >
+          {b.declines.length > 0 && (
+            <ul className="mb-3 space-y-1 text-xs text-muted-foreground" data-testid="declines">
+              {b.declines.map((d) => (
+                <li key={d.id}>✗ Ditolak {photographerNames[d.userId] ?? "fotografer"}{d.reason ? `: ${d.reason}` : ""} · {fmtDateTime(d.createdAt, tz)}</li>
+              ))}
+            </ul>
+          )}
           {can("bookings.manage") ? (
             <ActionForm action={assignPhotographer} submitLabel="Simpan penugasan" submitVariant="outline">
               <input type="hidden" name="bookingId" value={b.id} />

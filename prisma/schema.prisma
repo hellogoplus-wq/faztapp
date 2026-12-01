@@ -200,51 +200,55 @@ enum BookingStatus {
 }
 
 model Booking {
-  id              String        @id @default(cuid())
-  code            String        @unique // kode pendek untuk klien, mis. FZ-7K3Q9
-  cityId          String
-  clientId        String
-  packageId       String
-  startAt         DateTime
-  endAt           DateTime
-  location        String
-  people          Int?
-  notes           String?       @db.Text
-  status          BookingStatus @default(PENDING_DP)
+  id                      String        @id @default(cuid())
+  code                    String        @unique // kode pendek untuk klien, mis. FZ-7K3Q9
+  cityId                  String
+  clientId                String
+  packageId               String
+  startAt                 DateTime
+  endAt                   DateTime
+  location                String
+  people                  Int?
+  notes                   String?       @db.Text
+  status                  BookingStatus @default(PENDING_DP)
   // Harga dibekukan saat booking dibuat.
-  subtotal        Int
-  taxName         String?
-  taxRateBp       Int           @default(0)
-  taxInclusive    Boolean       @default(true)
-  taxAmount       Int           @default(0)
-  couponId        String?
-  discountAmount  Int           @default(0) // potongan kupon (sebelum pajak), dibekukan saat booking
-  total           Int
-  depositAmount   Int
-  paidAmount      Int           @default(0)
+  subtotal                Int
+  taxName                 String?
+  taxRateBp               Int           @default(0)
+  taxInclusive            Boolean       @default(true)
+  taxAmount               Int           @default(0)
+  couponId                String?
+  discountAmount          Int           @default(0) // potongan kupon (sebelum pajak), dibekukan saat booking
+  total                   Int
+  depositAmount           Int
+  paidAmount              Int           @default(0)
   // Jejak SLA
-  confirmedAt     DateTime?
+  confirmedAt             DateTime?
   // Check-in QR: sesi resmi dimulai saat fotografer scan QR di HP klien.
-  checkedInAt     DateTime?
-  checkedInById   String?
-  extraMinutes    Int           @default(0)
-  checkedOutAt    DateTime?
-  checkoutBy      String? // CLIENT | STAFF
-  shotAt          DateTime?
-  publishedAt     DateTime?
-  cancelledAt     DateTime?
-  cancelReason    String?       @db.Text
-  cancelledBy     String? // CLIENT | STAFF
-  rescheduleCount Int           @default(0) // jatah reschedule klien: 1x
+  checkedInAt             DateTime?
+  checkedInById           String?
+  extraMinutes            Int           @default(0)
+  checkedOutAt            DateTime?
+  checkoutBy              String? // CLIENT | STAFF
+  shotAt                  DateTime?
+  publishedAt             DateTime?
+  cancelledAt             DateTime?
+  cancelReason            String?       @db.Text
+  cancelledBy             String? // CLIENT | STAFF
+  rescheduleCount         Int           @default(0) // jatah reschedule klien: 1x
   // File mentah dari fotografer: link (Google Drive, dll.) dan/atau file yang diupload.
-  referralCode    String? // kode teman yang dipakai saat booking
+  referralCode            String? // kode teman yang dipakai saat booking
   // Sumber booking untuk laporan iklan: utm_*, fbclid/gclid/ttclid, referrer, landing, consent.
-  attribution     Json?
-  convertedAt     DateTime? // kapan event Purchase dikirim ke Meta/Google (sekali per booking)
-  rawLink         String?
-  rawNote         String?       @db.Text
-  createdAt       DateTime      @default(now())
-  updatedAt       DateTime      @updatedAt
+  // Konfirmasi fotografer: PENDING (menunggu jawaban) | ACCEPTED. Diminta saat DP masuk.
+  photographerStatus      String?
+  photographerAskedAt     DateTime?
+  photographerRespondedAt DateTime?
+  attribution             Json?
+  convertedAt             DateTime? // kapan event Purchase dikirim ke Meta/Google (sekali per booking)
+  rawLink                 String?
+  rawNote                 String?       @db.Text
+  createdAt               DateTime      @default(now())
+  updatedAt               DateTime      @updatedAt
 
   city             City                @relation(fields: [cityId], references: [id])
   client           Client              @relation(fields: [clientId], references: [id])
@@ -263,6 +267,7 @@ model Booking {
   reschedules      RescheduleRequest[]
   rawFiles         RawFile[]
   review           Review?
+  declines         AssignmentDecline[]
   referral         Referral?
   payoutItem       PayoutItem?
 
@@ -684,4 +689,16 @@ model ColorPresetPair {
   preset    ColorPreset @relation(fields: [presetId], references: [id], onDelete: Cascade)
 
   @@index([presetId])
+}
+
+// Fotografer yang menolak sebuah sesi (tidak ditawari sesi itu lagi).
+model AssignmentDecline {
+  id        String   @id @default(cuid())
+  bookingId String
+  userId    String
+  reason    String?
+  createdAt DateTime @default(now())
+  booking   Booking  @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+
+  @@unique([bookingId, userId])
 }

@@ -30,6 +30,7 @@ export const DEFAULTS = {
     galleryReady: true,
     cancelled: true,
     referralReward: true,
+    photographerAsk: true,
   },
   finance: {
     commissionType: "PERCENT" as "PERCENT" | "FLAT",

@@ -13,6 +13,7 @@ import { evaluateCoupon } from "@/lib/coupons";
 import { evaluateCode } from "@/lib/loyalty";
 import { after } from "next/server";
 import { notifyBooking } from "@/lib/notify";
+import { assignedData } from "@/lib/assignment";
 import { readAttribution, sendServerEvent } from "@/lib/tracking";
 
 /** Dilempar di dalam transaksi supaya semua perubahan (termasuk akun baru) dibatalkan. */
@@ -173,7 +174,8 @@ export async function createBooking(_prev: BookingFormState, form: FormData): Pr
         taxAmount: q.taxAmount,
         discountAmount: q.discountAmount,
         couponId,
-        photographerId: slot.photographerId, // otomatis: fotografer bebas dengan beban paling sedikit
+        // Otomatis: fotografer bebas dengan beban paling sedikit; diminta konfirmasi saat DP masuk.
+        ...assignedData(slot.photographerId),
         referralCode: referral?.code ?? null,
         attribution,
         total: q.total,

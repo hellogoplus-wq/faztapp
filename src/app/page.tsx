@@ -7,7 +7,25 @@ import { SiteFooter } from "@/components/site/site-footer";
 import { HeroFolder } from "@/components/site/hero-folder";
 import { CityPicker } from "@/components/site/city-picker";
 import { JsonLd } from "@/components/seo/json-ld";
-import { faqLd, organizationLd, websiteLd } from "@/lib/seo";
+import { HOME_TITLE, SLOGAN, areaPhrase, faqLd, homeDescription, organizationLd, websiteLd } from "@/lib/seo";
+import type { Metadata } from "next";
+
+export async function generateMetadata(): Promise<Metadata> {
+  const [cities, cheapest] = await Promise.all([
+    db.city.findMany({ where: { active: true }, select: { name: true } }),
+    db.price.findFirst({ where: { active: true, packageId: { not: null }, city: { active: true } }, orderBy: { amount: "asc" }, select: { amount: true } }),
+  ]);
+  const description = homeDescription(cities, cheapest?.amount);
+  const kw = cities.flatMap((c) => [`fotografer ${c.name.toLowerCase()}`, `foto wisuda ${c.name.toLowerCase()}`]);
+  return {
+    title: { absolute: HOME_TITLE },
+    description,
+    keywords: ["jasa fotografer", "foto jadi besok", "Fazt Photo", ...kw],
+    alternates: { canonical: "/" },
+    openGraph: { title: HOME_TITLE, description: `Jasa fotografer ${areaPhrase(cities)}. ${SLOGAN} Galeri siap 24 jam.`, url: "/", type: "website", locale: "id_ID" },
+    twitter: { card: "summary_large_image", title: HOME_TITLE, description },
+  };
+}
 import { Testimonials } from "@/components/site/testimonials";
 import { publicReviews, ratingSummary } from "@/lib/reviews";
 import { PromoPopup } from "@/components/site/promo-popup";

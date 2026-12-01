@@ -41,6 +41,8 @@ export async function cancelMyBooking(_: FormState, f: FormData): Promise<FormSt
     const { notifyBooking } = await import("@/lib/notify");
     const { after } = await import("next/server");
     after(() => notifyBooking("cancelled", b.id));
+    const { tellPhotographerCancelled } = await import("@/lib/assignment");
+    after(() => tellPhotographerCancelled(b.id));
     revalidatePath(`/b/${b.code}`);
     revalidatePath("/akun");
     return { ok: "Booking dibatalkan." };

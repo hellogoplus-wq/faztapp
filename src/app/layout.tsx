@@ -7,18 +7,18 @@ import { Toaster } from "@/components/ui/sonner";
 import { RefCapture } from "@/components/site/ref-capture";
 import { Tracking } from "@/components/marketing/tracking";
 import { PwaRegister } from "@/components/site/pwa";
-import { DEFAULT_DESCRIPTION, SITE_NAME, siteUrl } from "@/lib/seo";
+import { DEFAULT_DESCRIPTION, HOME_TITLE, SITE_NAME, siteUrl } from "@/lib/seo";
 
 const montserrat = Montserrat({ subsets: ["latin"], variable: "--font-sans", display: "swap" });
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl()),
-  title: { default: "Fazt Photo · Fotografer Manado, galeri siap 24 jam", template: "%s · Fazt Photo" },
+  title: { default: HOME_TITLE, template: "%s · Fazt Photo" },
   description: DEFAULT_DESCRIPTION,
-  keywords: ["fotografer manado", "jasa foto manado", "foto wisuda manado", "foto keluarga manado", "prewedding manado", "foto couple manado", "fotografer murah manado", "Fazt Photo"],
+  keywords: ["jasa fotografer", "fotografer wisuda", "foto keluarga", "foto couple", "prewedding", "fotografer murah", "foto jadi besok", "Fazt Photo"],
   alternates: { canonical: "/" },
-  openGraph: { type: "website", locale: "id_ID", siteName: SITE_NAME, title: "Fazt Photo · Fotografer Manado", description: DEFAULT_DESCRIPTION, url: "/" },
-  twitter: { card: "summary_large_image", title: "Fazt Photo · Fotografer Manado", description: DEFAULT_DESCRIPTION },
+  openGraph: { type: "website", locale: "id_ID", siteName: SITE_NAME, title: HOME_TITLE, description: DEFAULT_DESCRIPTION, url: "/" },
+  twitter: { card: "summary_large_image", title: HOME_TITLE, description: DEFAULT_DESCRIPTION },
   robots: { index: true, follow: true, googleBot: { index: true, follow: true, "max-image-preview": "large", "max-snippet": -1 } },
   verification: {
     google: process.env.GOOGLE_SITE_VERIFICATION || undefined,

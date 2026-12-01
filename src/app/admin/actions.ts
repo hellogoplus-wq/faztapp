@@ -15,6 +15,7 @@ import { grantReferralReward, voidReferral } from "@/lib/loyalty";
 import { after } from "next/server";
 import { notifyBooking } from "@/lib/notify";
 import { maybePurchase } from "@/lib/tracking";
+import { askPhotographer, assignedData, tellPhotographerCancelled } from "@/lib/assignment";
 
 import type { FormState } from "@/lib/form";
 export type { FormState };
@@ -79,6 +80,7 @@ export async function addPayment(_: FormState, f: FormData): Promise<FormState> 
     await audit(u.id, "payment.add", "Booking", b.id, { kind, amount, method });
     await grantReferralReward(b.id);
     after(() => maybePurchase(b.id));
+    after(() => askPhotographer(b.id));
     if (amount > 0) after(() => notifyBooking("paymentReceived", b.id, { amount }));
     revalidatePath(`/admin/bookings/${b.id}`);
     return { ok: "Pembayaran tercatat" };
@@ -100,6 +102,7 @@ export async function setBookingStatus(_: FormState, f: FormData): Promise<FormS
       await audit(u.id, "booking.confirm_manual", "Booking", b.id);
       await grantReferralReward(b.id);
     after(() => maybePurchase(b.id));
+    after(() => askPhotographer(b.id));
     } else if (to === "SHOT" && b.status === "CONFIRMED") {
       // Jalur manual (tanpa scan QR), mis. HP klien mati.
       const u = await requirePerm("gallery.manage", b.cityId);
@@ -129,6 +132,7 @@ export async function setBookingStatus(_: FormState, f: FormData): Promise<FormS
       await audit(u.id, "booking.cancel", "Booking", b.id);
       await voidReferral(b.id);
       after(() => notifyBooking("cancelled", b.id));
+      after(() => tellPhotographerCancelled(b.id));
     } else {
       return { error: "Perubahan status tidak valid" };
     }
@@ -464,8 +468,12 @@ export async function assignPhotographer(_: FormState, f: FormData): Promise<For
       const busy = await db.timeBlock.findFirst({ where: { userId: photographerId, startAt: { lt: b.endAt }, endAt: { gt: b.startAt } } });
       if (busy) return { error: `${p.name} menandai jam itu tidak tersedia (${busy.reason ?? "blok jadwal"}).` };
     }
-    await db.booking.update({ where: { id: b.id }, data: { photographerId } });
+    if (photographerId === b.photographerId) return { ok: "Fotografer tidak berubah" };
+    await db.booking.update({ where: { id: b.id }, data: assignedData(photographerId) });
     await audit(u.id, "booking.assign", "Booking", b.id, { photographerId });
+    const prev = b.photographerId;
+    if (prev && b.photographerAskedAt) after(() => tellPhotographerCancelled(b.id, prev)); // fotografer lama: sesi dicabut
+    if (photographerId) after(() => askPhotographer(b.id, { force: true }));
     revalidatePath(`/admin/bookings/${b.id}`);
     return { ok: photographerId ? "Fotografer ditugaskan" : "Penugasan dilepas" };
   } catch (e) {
@@ -903,6 +911,7 @@ export async function reviewProof(_: FormState, f: FormData): Promise<FormState>
     await audit(u.id, "proof.approve", "Booking", b.id, { proofId: proof.id, amount, kind });
     await grantReferralReward(b.id);
     after(() => maybePurchase(b.id));
+    after(() => askPhotographer(b.id));
     after(() => notifyBooking("paymentReceived", b.id, { amount }));
     revalidatePath(`/admin/bookings/${b.id}`);
     revalidatePath("/admin");
@@ -944,7 +953,8 @@ export async function decideReschedule(_: FormState, f: FormData): Promise<FormS
       const photographerId = keepPhotographer ? b.photographerId : slot.photographerId;
       await tx.booking.update({
         where: { id: b.id },
-        data: { startAt, endAt, rescheduleCount: { increment: 1 }, photographerId },
+        // Jam berubah → fotografer diminta konfirmasi ulang.
+        data: { startAt, endAt, rescheduleCount: { increment: 1 }, ...assignedData(photographerId) },
       });
       await tx.rescheduleRequest.update({ where: { id: req.id }, data: { status: "APPROVED", decisionNote: note, decidedById: u.id, decidedAt: new Date() } });
       return { keepPhotographer };
@@ -952,6 +962,7 @@ export async function decideReschedule(_: FormState, f: FormData): Promise<FormS
     if ("problem" in result && result.problem) return { error: SLOT_REASON[result.problem] };
     await audit(u.id, "reschedule.approve", "Booking", b.id, { from: b.startAt, to: startAt });
     after(() => notifyBooking("rescheduleApproved", b.id));
+    after(() => askPhotographer(b.id, { force: true }));
     revalidatePath(`/admin/bookings/${b.id}`);
     revalidatePath("/admin");
     return {

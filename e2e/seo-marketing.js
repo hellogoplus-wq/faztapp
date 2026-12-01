@@ -39,8 +39,9 @@ const ld = async (page) => (await page.locator('script[type="application/ld+json
   ok(sitemap.includes("/kota/manado") && sitemap.includes("/faq") && sitemap.includes("/portfolio"), "sitemap.xml berisi kota, portfolio, FAQ");
 
   await page.goto(`${BASE}/`);
-  ok((await page.title()).includes("Fotografer Manado"), "judul beranda memuat kata kunci");
-  ok(!!(await page.locator('meta[name="description"]').getAttribute("content"))?.includes("galeri siap download dalam 24 jam"), "meta description beranda");
+  ok((await page.title()) === "Fazt Photo – Foto Sekarang, Besok Jadi!", "judul beranda: Fazt Photo – Foto Sekarang, Besok Jadi!");
+  ok(/^Jasa fotografer di (Manado|\d+ kota di Indonesia):/.test((await page.locator('meta[name="description"]').getAttribute("content")) ?? ""), "deskripsi beranda menyebut kota / jumlah kota");
+  ok(!!(await page.locator('meta[name="description"]').getAttribute("content"))?.includes("galeri siap download besok"), "meta description beranda");
   ok(!!(await page.locator('meta[property="og:image"]').getAttribute("content")), "OpenGraph image beranda");
   ok(/^https?:\/\/[^/]+\/?$/.test((await page.locator('link[rel="canonical"]').getAttribute("href")) ?? ""), "canonical beranda");
   const homeLd = await ld(page);

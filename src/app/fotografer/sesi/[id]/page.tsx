@@ -14,6 +14,7 @@ import { STATUS_LABEL } from "@/lib/status";
 import { fmtDateTime, waLink } from "@/lib/util";
 import { finishSessionAction } from "@/app/admin/actions";
 import { RawFilesPanel } from "@/components/staff/raw-files";
+import { AssignmentRespond } from "@/components/staff/assignment-respond";
 
 export default async function SessionPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -29,7 +30,7 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
     },
   });
   if (!b) notFound();
-  await requirePagePerm("gallery.manage", b.cityId);
+  const me = await requirePagePerm("gallery.manage", b.cityId);
   const live = await liveState(b.code);
   if (!live) notFound();
   const photos = b.gallery?.photos ?? [];
@@ -51,6 +52,15 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
         </div>
         <Badge variant="secondary">{STATUS_LABEL[b.status]}</Badge>
       </div>
+      {b.photographerId === me.id && b.photographerStatus === "PENDING" && ["PENDING_DP", "CONFIRMED"].includes(b.status) && (
+        <div className="space-y-3 rounded-2xl border-2 border-amber-400/60 bg-amber-400/5 p-4" data-testid="session-confirm">
+          <p className="font-semibold">{b.status === "CONFIRMED" ? "Kamu ditugaskan ke sesi ini. Terima?" : "Jadwal sementara: klien belum bayar DP. Kamu tetap bisa menerima atau menolak."}</p>
+          <AssignmentRespond bookingId={b.id} />
+        </div>
+      )}
+      {b.photographerId === me.id && b.photographerStatus === "ACCEPTED" && (
+        <p className="rounded-xl bg-emerald-500/10 px-3 py-2 text-sm text-emerald-700" data-testid="session-accepted">✓ Kamu sudah menerima sesi ini.</p>
+      )}
       <div className="space-y-1.5 rounded-2xl border bg-background p-4 text-sm">
         <p className="flex items-center gap-2"><CalendarDays className="size-4 text-muted-foreground" /> {fmtDateTime(b.startAt, b.city.timezone)}</p>
         <p className="flex items-center gap-2"><MapPin className="size-4 text-muted-foreground" /> {b.location}</p>

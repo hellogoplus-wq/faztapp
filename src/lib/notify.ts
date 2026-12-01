@@ -5,7 +5,7 @@ import { getSetting } from "./settings";
 import { rupiah } from "./pricing";
 import { fmtDateTime } from "./util";
 
-export type NotifyKind = "bookingCreated" | "paymentReceived" | "proofRejected" | "rescheduleApproved" | "rescheduleRejected" | "galleryReady" | "cancelled" | "referralReward";
+export type NotifyKind = "bookingCreated" | "paymentReceived" | "proofRejected" | "rescheduleApproved" | "rescheduleRejected" | "galleryReady" | "cancelled" | "referralReward" | "photographerAsk";
 
 export const NOTIFY_LABEL: Record<NotifyKind, string> = {
   bookingCreated: "Booking dibuat (invoice & instruksi DP)",
@@ -16,6 +16,7 @@ export const NOTIFY_LABEL: Record<NotifyKind, string> = {
   galleryReady: "Galeri terbit (link + ajakan review)",
   cancelled: "Booking dibatalkan",
   referralReward: "Kredit ajak teman masuk",
+  photographerAsk: "Ke fotografer: sesi baru (terima/tolak) & sesi dibatalkan",
 };
 
 /** Kirim notifikasi email ke klien pemilik booking. Aman dipanggil di mana saja (tidak melempar error). */

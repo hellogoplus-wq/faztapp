@@ -9,6 +9,7 @@ import { cityScope, requirePagePerm } from "@/lib/auth";
 import { STATUS_LABEL } from "@/lib/status";
 import { fmtDateTime } from "@/lib/util";
 import { claimSession } from "./actions";
+import { AssignmentRespond } from "@/components/staff/assignment-respond";
 
 const include = { client: true, city: true, package: { include: { service: true } } } satisfies Prisma.BookingInclude;
 type Row = Prisma.BookingGetPayload<{ include: typeof include }>;
@@ -29,7 +30,7 @@ function SessionRow({ b, extra }: { b: Row; extra?: React.ReactNode }) {
         </div>
       </div>
       <div className="flex shrink-0 flex-col items-end gap-1.5">
-        {extra ?? <Badge variant="secondary">{STATUS_LABEL[b.status]}</Badge>}
+        {extra ?? <Badge variant="secondary">{b.status === "PENDING_DP" ? "Menunggu DP klien" : b.photographerStatus === "PENDING" ? "Perlu konfirmasi" : STATUS_LABEL[b.status]}</Badge>}
         <ChevronRight className="size-4 text-muted-foreground" />
       </div>
     </Link>
@@ -40,9 +41,14 @@ export default async function PhotographerHome() {
   const me = await requirePagePerm("gallery.manage");
   const scope = cityScope(me, "gallery.manage");
   const dayStart = new Date(Date.now() - 12 * 3_600_000);
-  const [mine, toUpload, open, rating] = await Promise.all([
+  const [toConfirm, mine, toUpload, open, rating] = await Promise.all([
     db.booking.findMany({
-      where: { photographerId: me.id, status: { in: ["PENDING_DP", "CONFIRMED"] }, endAt: { gte: dayStart } },
+      where: { photographerId: me.id, photographerStatus: "PENDING", status: "CONFIRMED", startAt: { gte: dayStart } },
+      orderBy: { startAt: "asc" },
+      include,
+    }),
+    db.booking.findMany({
+      where: { photographerId: me.id, status: { in: ["PENDING_DP", "CONFIRMED"] }, endAt: { gte: dayStart }, NOT: { status: "CONFIRMED", photographerStatus: "PENDING" } },
       orderBy: { startAt: "asc" },
       include,
     }),
@@ -72,6 +78,27 @@ export default async function PhotographerHome() {
           </p>
         )}
       </div>
+
+      {toConfirm.length > 0 && (
+        <section className="space-y-3" data-testid="to-confirm">
+          <h2 className="flex items-center gap-2 text-2xl">
+            <span className="grid size-7 place-items-center rounded-full bg-amber-400 text-sm font-bold text-black">{toConfirm.length}</span> Perlu konfirmasi
+          </h2>
+          <p className="text-sm text-muted-foreground">DP klien sudah masuk. Terima atau tolak; jika ditolak, sesi otomatis dialihkan ke fotografer lain.</p>
+          {toConfirm.map((b) => (
+            <div key={b.id} className="space-y-3 rounded-2xl border-2 border-amber-400/60 bg-amber-400/5 p-4">
+              <Link href={`/fotografer/sesi/${b.id}`} className="block">
+                <p className="font-semibold">{b.package.service.name} · {b.package.name}</p>
+                <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-sm text-muted-foreground">
+                  <span className="flex items-center gap-1"><CalendarDays className="size-3.5" /> {fmtDateTime(b.startAt, b.city.timezone)}</span>
+                  <span className="flex items-center gap-1"><MapPin className="size-3.5" /> {b.location}</span>
+                </div>
+              </Link>
+              <AssignmentRespond bookingId={b.id} compact />
+            </div>
+          ))}
+        </section>
+      )}
 
       {toUpload.length > 0 && (
         <section className="space-y-3">

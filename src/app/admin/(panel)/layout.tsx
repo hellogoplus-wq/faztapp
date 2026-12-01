@@ -63,7 +63,26 @@ export default async function PanelLayout({ children }: { children: React.ReactN
         db.review.findMany({ where: { rating: { lte: 3 }, reply: null, booking: scope }, include: { booking: { include: { client: true } } }, orderBy: { createdAt: "desc" }, take: 10 }),
       ])
     : [[], [], []];
+  const staffing = userCan(user, "bookings.manage")
+    ? await db.booking.findMany({
+        where: {
+          ...scope,
+          status: "CONFIRMED",
+          startAt: { gte: new Date() },
+          OR: [{ photographerId: null }, { photographerStatus: "PENDING", photographerAskedAt: { lt: new Date(Date.now() - 12 * 3_600_000) } }],
+        },
+        include: { client: true, photographer: true },
+        orderBy: { startAt: "asc" },
+        take: 20,
+      })
+    : [];
   alerts.unshift(
+    ...staffing.map((b) => ({
+      id: `staff-${b.id}`,
+      title: b.photographerId ? `${b.photographer?.name ?? "Fotografer"} belum konfirmasi` : `Butuh fotografer: ${b.client.name}`,
+      description: b.photographerId ? "Lebih dari 12 jam belum menjawab. Hubungi atau ganti fotografer." : "Belum ada fotografer yang bebas / semua menolak. Tugaskan manual.",
+      href: `/admin/bookings/${b.id}`,
+    })),
     ...proofs.map((p) => ({
       id: `proof-${p.id}`,
       title: `Bukti bayar ${p.booking.client.name}`,

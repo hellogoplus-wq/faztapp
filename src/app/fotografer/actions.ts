@@ -14,7 +14,7 @@ export async function claimSession(bookingId: string) {
   if (busy) return; // jam itu ditandai tidak tersedia
   const res = await db.booking.updateMany({
     where: { id: b.id, photographerId: null, status: { in: ["PENDING_DP", "CONFIRMED"] } },
-    data: { photographerId: me.id },
+    data: { photographerId: me.id, photographerStatus: "ACCEPTED", photographerRespondedAt: new Date() }, // ambil sendiri = langsung diterima
   });
   if (res.count) await audit(me.id, "booking.claim", "Booking", b.id);
   revalidatePath("/fotografer");
@@ -84,6 +84,22 @@ export async function saveMyArea(_: import("@/lib/form").FormState, f: FormData)
     await audit(me.id, "profile.area", "User", me.id, { cityIds: allowed });
     revalidatePath("/fotografer/profil");
     return { ok: f.get("takesSessions") === "on" ? "Area disimpan. Jadwal kosong kamu dihitung untuk booking klien." : "Kamu tidak menerima sesi baru." };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "Terjadi kesalahan" };
+  }
+}
+
+/** Fotografer menerima / menolak sesi yang ditugaskan. */
+export async function respondSession(_: import("@/lib/form").FormState, f: FormData): Promise<import("@/lib/form").FormState> {
+  try {
+    const me = await requireUser();
+    const { respondAssignment } = await import("@/lib/assignment");
+    const id = str(f, "bookingId");
+    const r = await respondAssignment(id, me.id, str(f, "decision") === "accept", str(f, "reason"));
+    revalidatePath("/fotografer");
+    revalidatePath(`/fotografer/sesi/${id}`);
+    revalidatePath("/fotografer/booking");
+    return r.ok ? { ok: r.message } : { error: r.error };
   } catch (e) {
     return { error: e instanceof Error ? e.message : "Terjadi kesalahan" };
   }

@@ -1,8 +1,22 @@
 // SEO & data terstruktur (schema.org JSON-LD). Dibaca Google, Bing, dan AI agent (ChatGPT, Claude, Perplexity).
 export const SITE_NAME = "Fazt Photo";
 export const TAGLINE = "Fazt jadinya, abadi kenangannya";
+export const SLOGAN = "Foto Sekarang, Besok Jadi!";
+export const HOME_TITLE = `${"Fazt Photo"} – ${SLOGAN}`;
+
+/** "di Manado" (1 kota) atau "di 5 kota di Indonesia" (banyak kota). */
+export function areaPhrase(cities: { name: string }[]) {
+  if (cities.length === 0) return "di Indonesia";
+  if (cities.length === 1) return `di ${cities[0].name}`;
+  return `di ${cities.length} kota di Indonesia`;
+}
+
+export function homeDescription(cities: { name: string }[], fromPrice?: number | null) {
+  return `Jasa fotografer ${areaPhrase(cities)}: foto wisuda, keluarga, couple, prewedding santai, personal & event.${fromPrice ? ` Harga jelas mulai Rp${fromPrice.toLocaleString("id-ID")}.` : ""} Semua foto di-tone Fazt style, galeri siap download besok (24 jam).`;
+}
+
 export const DEFAULT_DESCRIPTION =
-  "Jasa fotografer di Manado: foto wisuda, keluarga, couple, prewedding santai, personal & event. Harga jelas mulai Rp360 ribu, semua foto di-tone Fazt style dan galeri siap download dalam 24 jam.";
+  "Jasa fotografer: foto wisuda, keluarga, couple, prewedding santai, personal & event. Harga jelas, semua foto di-tone Fazt style dan galeri siap download dalam 24 jam.";
 export const INSTAGRAM = "https://www.instagram.com/fazt.photo";
 
 export function siteUrl(): string {
@@ -21,8 +35,8 @@ export function organizationLd(cities: { name: string; slug: string }[]) {
     alternateName: "Fazt",
     url: abs("/"),
     logo: abs("/icons/icon-512.png"),
-    slogan: TAGLINE,
-    description: DEFAULT_DESCRIPTION,
+    slogan: SLOGAN,
+    description: homeDescription(cities),
     sameAs: [INSTAGRAM],
     areaServed: cities.map((c) => ({ "@type": "City", name: c.name })),
     subOrganization: cities.map((c) => ({ "@id": abs(`/kota/${c.slug}#business`) })),

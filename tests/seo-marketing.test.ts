@@ -40,3 +40,12 @@ describe("Marketing: sumber booking", () => {
     expect(sourceOf(null).source).toBe("langsung");
   });
 });
+
+import { areaPhrase, homeDescription } from "../src/lib/seo";
+describe("SEO: cakupan kota", () => {
+  it("1 kota = nama kota, banyak kota = jumlah kota", () => {
+    expect(areaPhrase([{ name: "Manado" }])).toBe("di Manado");
+    expect(areaPhrase(["A", "B", "C", "D", "E"].map((name) => ({ name })))).toBe("di 5 kota di Indonesia");
+    expect(homeDescription([{ name: "Manado" }, { name: "Bitung" }], 360000)).toMatch(/^Jasa fotografer di 2 kota di Indonesia: .* mulai Rp360\.000/);
+  });
+});
