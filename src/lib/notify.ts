@@ -23,9 +23,13 @@ export const NOTIFY_LABEL: Record<NotifyKind, string> = {
 export async function notifyBooking(kind: NotifyKind, bookingId: string, extra: { note?: string; amount?: number } = {}) {
   try {
     const cfg = await getSetting("email");
-    if (!cfg[kind]) return;
     const b = await db.booking.findUnique({ where: { id: bookingId }, include: { client: true, city: true, package: { include: { service: true } }, gallery: true } });
-    if (!b?.client.email) return;
+    if (!b) return;
+    // Catat alasan email tidak dikirim supaya terlihat di log email panel.
+    const skip = (why: string) =>
+      db.emailLog.create({ data: { to: b.client.email ?? `(tanpa email) ${b.client.name}`, subject: `${kind} · ${b.code}`, kind, status: "SKIPPED", error: why } }).catch(() => {});
+    if (!cfg[kind]) return skip("Notifikasi ini dimatikan di Admin → Email");
+    if (!b.client.email) return skip("Klien tidak punya email");
     const app = process.env.APP_URL ?? "";
     const link = `${app}/b/${b.code}`;
     const when = fmtDateTime(b.startAt, b.city.timezone);

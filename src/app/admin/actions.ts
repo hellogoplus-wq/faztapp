@@ -78,10 +78,10 @@ export async function addPayment(_: FormState, f: FormData): Promise<FormState> 
       });
     });
     await audit(u.id, "payment.add", "Booking", b.id, { kind, amount, method });
-    await grantReferralReward(b.id);
+    if (amount > 0) after(() => notifyBooking("paymentReceived", b.id, { amount }));
     after(() => maybePurchase(b.id));
     after(() => askPhotographer(b.id));
-    if (amount > 0) after(() => notifyBooking("paymentReceived", b.id, { amount }));
+    await grantReferralReward(b.id).catch((e) => console.error("[referral]", (e as Error).message));
     revalidatePath(`/admin/bookings/${b.id}`);
     return { ok: "Pembayaran tercatat" };
   } catch (e) {
@@ -100,7 +100,7 @@ export async function setBookingStatus(_: FormState, f: FormData): Promise<FormS
       const u = await requirePerm("bookings.manage", b.cityId);
       await db.booking.update({ where: { id: b.id }, data: { status: "CONFIRMED", confirmedAt: now } });
       await audit(u.id, "booking.confirm_manual", "Booking", b.id);
-      await grantReferralReward(b.id);
+      await grantReferralReward(b.id).catch((e) => console.error("[referral]", (e as Error).message));
     after(() => maybePurchase(b.id));
     after(() => askPhotographer(b.id));
     } else if (to === "SHOT" && b.status === "CONFIRMED") {
@@ -949,11 +949,13 @@ export async function reviewProof(_: FormState, f: FormData): Promise<FormState>
       await tx.booking.update({ where: { id: b.id }, data: { paidAmount: paid, ...(confirm ? { status: "CONFIRMED", confirmedAt: new Date() } : {}) } });
     });
     await audit(u.id, "proof.approve", "Booking", b.id, { proofId: proof.id, amount, kind });
-    await grantReferralReward(b.id);
+    // Email ke klien dikirim lebih dulu; langkah lain berjalan terpisah agar error di sana tidak menghentikannya.
+    after(() => notifyBooking("paymentReceived", b.id, { amount }));
+    after(() => grantReferralReward(b.id).catch((e) => console.error("[referral]", (e as Error).message)));
     after(() => maybePurchase(b.id));
     after(() => askPhotographer(b.id));
-    after(() => notifyBooking("paymentReceived", b.id, { amount }));
     revalidatePath(`/admin/bookings/${b.id}`);
+    revalidatePath(`/b/${b.code}`);
     revalidatePath("/admin");
     return { ok: `Pembayaran ${kind} Rp${amount.toLocaleString("id-ID")} dikonfirmasi` };
   } catch (e) {

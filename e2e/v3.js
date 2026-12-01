@@ -131,8 +131,8 @@ async function book(page, { date, time, email, password }) {
   ok(await toast(owner, "Pembayaran DP"), "admin konfirmasi bukti → pembayaran DP tercatat");
   await owner.reload();
   ok(await seen(owner.locator("text=Terkonfirmasi")), "booking otomatis terkonfirmasi");
-  await client.reload();
-  ok(await seen(client.locator("[data-testid=proofs]", { hasText: "Diterima" })), "klien melihat bukti diterima");
+  ok(await seen(client.locator("[data-testid=proofs]", { hasText: "Diterima" }), 25000), "halaman klien ikut berubah 'Diterima' tanpa reload manual");
+  ok(sql(`select count(*) from "EmailLog" where "to"='${email}' and kind='paymentReceived' and status='SENT'`) === "1", "email 'Pembayaran diterima' terkirim ke klien");
 
   // ── Reschedule ──
   const other = await ctx();

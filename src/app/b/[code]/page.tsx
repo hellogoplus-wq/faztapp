@@ -22,6 +22,7 @@ import { TrackEvent } from "@/components/marketing/track-event";
 import { cookies } from "next/headers";
 import { canReview } from "@/lib/review-pure";
 import { submitReview } from "./actions";
+import { AutoRefresh } from "@/components/site/auto-refresh";
 
 const PROOF_LABEL = { PENDING: "Sedang dicek", APPROVED: "Diterima", REJECTED: "Ditolak" } as const;
 const PROOF_CLASS = { PENDING: "bg-amber-500/15 text-amber-700", APPROVED: "bg-emerald-500/15 text-emerald-700", REJECTED: "bg-destructive/10 text-destructive" } as const;
@@ -65,6 +66,8 @@ export default async function BookingStatus({ params }: { params: Promise<{ code
   return (
     <div className="bg-paper">
       <SiteHeader />
+      {/* Menunggu tim mengecek bukti bayar / reschedule → halaman ikut berubah tanpa reload manual. */}
+      {(pendingProof > 0 || !!pendingRs) && <AutoRefresh seconds={15} />}
       {justBooked && <TrackEvent event="Lead" eventId={`lead-${b.code}`} params={{ value: b.total, content_name: `${b.package.service.name} · ${b.package.name}`, content_category: b.city.name }} />}
       <main className="mx-auto max-w-2xl space-y-5 px-4 py-10">
         <div className="flex flex-wrap items-center justify-between gap-3">
