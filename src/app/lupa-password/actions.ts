@@ -3,7 +3,8 @@
 import { redirect } from "next/navigation";
 import { requestReset, resetWithCode, type ResetKind } from "@/lib/otp";
 import { startClientSession } from "@/lib/client-auth";
-import { login } from "@/lib/auth";
+import { homeFor, login } from "@/lib/auth";
+import { db } from "@/lib/db";
 import type { FormState } from "@/lib/form";
 
 export async function sendOtp(kind: ResetKind, email: string): Promise<FormState> {
@@ -22,5 +23,11 @@ export async function resetPassword(kind: ResetKind, _: FormState, f: FormData):
     redirect("/akun");
   }
   await login(email, password);
-  redirect("/admin");
+  // Arahkan ke beranda sesuai role (fotografer → portal fotografer).
+  const u = await db.user.findUnique({ where: { id: r.id }, include: { roles: { include: { role: true } } } });
+  redirect(
+    u
+      ? homeFor({ id: u.id, name: u.name, email: u.email, grants: u.roles.map((x) => ({ permissions: x.role.permissions, cityId: x.cityId })), roleNames: u.roles.map((x) => x.role.name) })
+      : "/admin",
+  );
 }

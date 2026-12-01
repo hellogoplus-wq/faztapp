@@ -1199,6 +1199,26 @@ export async function saveEmailSettings(_: FormState, f: FormData): Promise<Form
   }
 }
 
+export async function saveTeamEmailSettings(_: FormState, f: FormData): Promise<FormState> {
+  try {
+    const u = await requirePerm("users.manage");
+    const { saveSetting } = await import("@/lib/settings");
+    const list = str(f, "recipients")
+      .split(/[\s,;]+/)
+      .map((e) => e.trim().toLowerCase())
+      .filter(Boolean);
+    const bad = list.find((e) => !z.string().email().safeParse(e).success);
+    if (bad) return { error: `Email tidak valid: ${bad}` };
+    const value = { recipients: list.join(", "), newBooking: f.get("newBooking") === "on", newApplication: f.get("newApplication") === "on" };
+    await saveSetting("team", value);
+    await audit(u.id, "settings.team_email", "AppSetting", "team", value);
+    revalidatePath("/admin/email");
+    return { ok: "Notifikasi ke tim disimpan" };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
 export async function sendTestEmail(_: FormState, f: FormData): Promise<FormState> {
   try {
     const u = await requirePerm("users.manage");

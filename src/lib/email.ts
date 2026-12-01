@@ -84,7 +84,14 @@ export function layout(opts: { title: string; lines: string[]; cta?: { label: st
 </td></tr>
 <tr><td style="padding:18px 28px;background:#fafafa;color:#888;font-size:12px">${opts.footer ?? "Fazt jadinya, abadi kenangannya. Email ini dikirim otomatis, balas via WhatsApp admin jika ada pertanyaan."}</td></tr>
 </table></td></tr></table></body></html>`;
-  const text = [opts.title, "", ...opts.lines.map((l) => l.replace(/<[^>]+>/g, "")), opts.cta ? `\n${opts.cta.label}: ${opts.cta.url}` : ""].join("\n");
+  const text = [opts.title, "", ...opts.lines.map((l) =>
+      l
+        // Versi teks: link tetap terbaca ("label: url").
+        .replace(/<a [^>]*href="([^"]+)"[^>]*>(.*?)<\/a>/gi, (_, url: string, label: string) => (label.replace(/<[^>]+>/g, "") === url ? url : `${label.replace(/<[^>]+>/g, "")}: ${url}`))
+        .replace(/<br\s*\/?>/gi, "\n")
+        .replace(/<[^>]+>/g, "")
+        .replace(/&amp;/g, "&"),
+    ), opts.cta ? `\n${opts.cta.label}: ${opts.cta.url}` : ""].join("\n");
   return { html, text };
 }
 

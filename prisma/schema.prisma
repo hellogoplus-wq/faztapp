@@ -46,6 +46,7 @@ model City {
   bookings  Booking[]
   userRoles UserRole[]
   portfolio PortfolioItem[]
+  applications PhotographerApplication[]
 }
 
 // ───────────── Katalog ─────────────
@@ -701,4 +702,30 @@ model AssignmentDecline {
   booking   Booking  @relation(fields: [bookingId], references: [id], onDelete: Cascade)
 
   @@unique([bookingId, userId])
+}
+
+// Pendaftaran fotografer dari halaman /jadi-fotografer, diproses Owner (chat WA → interview Zoom → terima/tolak).
+model PhotographerApplication {
+  id           String    @id @default(cuid())
+  name         String
+  email        String
+  phone        String
+  cityId       String?
+  city         City?     @relation(fields: [cityId], references: [id], onDelete: SetNull)
+  cityOther    String? // kota yang belum ada di daftar
+  instagram    String?
+  portfolioUrl String?
+  gear         String    @db.Text
+  experience   String    @db.Text
+  availability String?
+  status       String    @default("NEW") // NEW | CONTACTED | INTERVIEW | APPROVED | REJECTED
+  interviewAt  DateTime?
+  meetingUrl   String?
+  notes        String?   @db.Text
+  userId       String? // akun tim yang dibuat saat diterima
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  @@index([status, createdAt])
+  @@index([email])
 }

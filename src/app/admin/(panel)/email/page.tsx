@@ -9,13 +9,20 @@ import { emailStatus } from "@/lib/email";
 import { NOTIFY_LABEL, type NotifyKind } from "@/lib/notify";
 import { getSetting } from "@/lib/settings";
 import { cn } from "@/lib/utils";
-import { diagnoseSmtp, saveEmailSettings, sendTestEmail } from "../../actions";
+import { diagnoseSmtp, saveEmailSettings, saveTeamEmailSettings, sendTestEmail } from "../../actions";
+import { teamRecipients } from "@/lib/notify";
 
 export const metadata = { title: "Email" };
 
 export default async function EmailSettings() {
   const me = await requirePagePerm("users.manage");
-  const [status, cfg, logs] = await Promise.all([Promise.resolve(emailStatus()), getSetting("email"), db.emailLog.findMany({ orderBy: { createdAt: "desc" }, take: 40 })]);
+  const [status, cfg, logs, team, teamTo] = await Promise.all([
+    Promise.resolve(emailStatus()),
+    getSetting("email"),
+    db.emailLog.findMany({ orderBy: { createdAt: "desc" }, take: 40 }),
+    getSetting("team"),
+    teamRecipients(),
+  ]);
 
   return (
     <AdminPage title="Email" description="Notifikasi email ke klien & kode OTP lupa password.">
@@ -56,6 +63,20 @@ export default async function EmailSettings() {
         )}
         <ActionForm action={sendTestEmail} submitLabel="Kirim email tes" submitSize="default" submitVariant="outline" className="mt-4 flex-row items-end gap-2">
           <Input name="to" type="email" defaultValue={me.email} className="h-9 w-72" aria-label="Email tujuan tes" />
+        </ActionForm>
+      </Panel>
+
+      <Panel title="Notifikasi ke tim" description="Email otomatis ke owner/admin saat ada kejadian penting." data-testid="team-email">
+        <ActionForm action={saveTeamEmailSettings} submitLabel="Simpan" submitSize="default" submitVariant="outline">
+          <div className="space-y-1.5">
+            <label htmlFor="team-recipients" className="text-sm font-medium">Penerima (pisahkan dengan koma)</label>
+            <Input id="team-recipients" name="recipients" defaultValue={team.recipients} placeholder="kosongkan = semua Owner" className="max-w-xl" />
+            <p className="text-xs text-muted-foreground">Saat ini dikirim ke: {teamTo.length ? teamTo.join(", ") : "belum ada"}</p>
+          </div>
+          <div className="grid gap-2 sm:grid-cols-2">
+            <Check label="Booking baru masuk dari website" name="newBooking" defaultChecked={team.newBooking} />
+            <Check label="Pendaftar fotografer baru" name="newApplication" defaultChecked={team.newApplication} />
+          </div>
         </ActionForm>
       </Panel>
 

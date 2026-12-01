@@ -32,6 +32,12 @@ export const DEFAULTS = {
     referralReward: true,
     photographerAsk: true,
   },
+  // Email ke tim (bukan klien). recipients kosong = semua Owner aktif.
+  team: {
+    recipients: "",
+    newBooking: true,
+    newApplication: true,
+  },
   finance: {
     commissionType: "PERCENT" as "PERCENT" | "FLAT",
     commissionValue: 40, // 40% dari nilai sesi tanpa pajak (asumsi awal, ubah di panel)

@@ -12,7 +12,7 @@ import { PASSWORD_MIN } from "@/lib/permissions";
 import { evaluateCoupon } from "@/lib/coupons";
 import { evaluateCode } from "@/lib/loyalty";
 import { after } from "next/server";
-import { notifyBooking } from "@/lib/notify";
+import { notifyBooking, notifyTeamNewBooking } from "@/lib/notify";
 import { assignedData } from "@/lib/assignment";
 import { readAttribution, sendServerEvent } from "@/lib/tracking";
 
@@ -206,6 +206,7 @@ export async function createBooking(_prev: BookingFormState, form: FormData): Pr
   if (!me) await startClientSession(result.clientId);
   const bookingId = result.id;
   after(() => notifyBooking("bookingCreated", bookingId));
+  after(() => notifyTeamNewBooking(bookingId));
   after(() => sendServerEvent("Lead", bookingId));
   // Penanda singkat "booking baru" → halaman booking mengirim event Lead (sekali) ke pixel.
   (await cookies()).set("fazt-new-booking", result.code, { maxAge: 60, path: "/", sameSite: "lax", httpOnly: false });
