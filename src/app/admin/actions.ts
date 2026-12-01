@@ -1200,6 +1200,11 @@ export async function diagnoseSmtp(_: FormState, f: FormData): Promise<FormState
       const m = best.method === "PLAIN" ? "" : ` dan SMTP_AUTH_METHOD=${best.method}`;
       return { ok: `${head}${tip.replace(" dan SMTP_AUTH_METHOD=LOGIN", m)}\n${lines.join("\n")}` };
     }
+    if (results.some((r) => /Unauthori[sz]ed IP/i.test(r.error ?? ""))) {
+      return {
+        error: `Login diterima, tapi IP server ini belum diizinkan. Di Brevo: menu profil → Security → Authorised IPs → izinkan IP server (atau klik link "authorise" di email peringatan dari Brevo), atau matikan pemblokiran IP. Lalu tes lagi.\n${lines.join("\n")}`,
+      };
+    }
     return {
       error: `${head}Semua kombinasi ditolak server. Password benar tapi tetap 535 biasanya berarti akses SMTP/aplikasi lain belum aktif di akun email (cek panel Titan), atau paket email tidak mendukung SMTP.\n${lines.join("\n")}`,
     };
