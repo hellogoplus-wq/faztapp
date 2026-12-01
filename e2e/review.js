@@ -40,7 +40,7 @@ const toast = (page, text) => seen(page.locator("[data-sonner-toast]", { hasText
   await client.locator("[data-testid=package]", { hasText: "1 jam" }).first().getByRole("link", { name: "Booking" }).click();
   await client.waitForURL(/\/booking/);
   await client.fill("#date", day(1));
-  await client.fill("#time", "10:00");
+  await client.locator(`[data-slot="10:00"]`).click();
   await client.fill("#location", "Pantai Malalayang");
   await client.fill("#name", name);
   await client.fill("#phone", "081234567890");

@@ -28,7 +28,7 @@ async function book(page, { date, time, email, password }) {
   await page.locator("[data-testid=package]", { hasText: "1 jam" }).first().getByRole("link", { name: "Booking" }).click();
   await page.waitForURL(/\/booking/);
   await page.fill("#date", date);
-  await page.fill("#time", time);
+  await page.locator(`[data-slot="${time}"]`).click();
   await page.fill("#location", "Taman Kesatuan Bangsa");
   await page.fill("#name", "Klien V3");
   await page.fill("#phone", "081234567890");
@@ -51,6 +51,7 @@ async function book(page, { date, time, email, password }) {
 
   // Sisa kota uji dari run yang gagal (tanpa booking) dibersihkan supaya "kota terdekat" konsisten.
   sql(`delete from "City" c where c.slug like 'bitung-%' and not exists (select 1 from "Booking" b where b."cityId" = c.id)`);
+  sql(`UPDATE "User" SET "takesSessions" = false`); // mode 1 sesi sekaligus (kapasitas diuji di e2e/slots.js)
   const browser = await chromium.launch();
   const errors = [];
   const ctx = async (opts = {}) => {
@@ -138,12 +139,11 @@ async function book(page, { date, time, email, password }) {
   await book(other, { date: day(5), time: "10:00", email: `v3b-${RUN.toLowerCase()}@uji.fazt.photo`, password: "rahasia88" });
   await client.getByRole("button", { name: "Reschedule" }).click();
   await client.fill("#rs-date", day(5));
-  await client.fill("#rs-time", "10:30");
+  await client.locator('[role=dialog] [data-slot="10:30"]').waitFor();
+  ok(await client.locator('[role=dialog] [data-slot="10:30"]').isDisabled(), "reschedule: jam yang sudah terisi tidak bisa dipilih");
   await client.fill("#rs-reason", "Ada acara keluarga");
-  await client.getByRole("button", { name: "Kirim permintaan" }).click();
-  ok(await toast(client, "Jadwal itu sudah terisi"), "reschedule ke jam yang sudah terisi ditolak");
   await client.fill("#rs-date", day(6));
-  await client.fill("#rs-time", "15:00");
+  await client.locator('[role=dialog] [data-slot="15:00"]').click();
   await client.getByRole("button", { name: "Kirim permintaan" }).click();
   ok(await toast(client, "Permintaan reschedule terkirim"), "klien mengajukan reschedule dengan alasan");
   await client.reload();

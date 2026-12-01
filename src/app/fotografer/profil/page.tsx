@@ -5,7 +5,9 @@ import { F } from "@/components/admin/form-bits";
 import { AvatarUpload } from "@/app/akun/avatar";
 import { db } from "@/lib/db";
 import { requirePagePerm } from "@/lib/auth";
-import { saveMyProfile } from "../actions";
+import { saveMyArea, saveMyProfile } from "../actions";
+import { Check } from "@/components/admin/form-bits";
+import { userCan } from "@/lib/auth";
 
 export const metadata = { title: "Profil fotografer" };
 
@@ -21,6 +23,7 @@ function Area({ label, name, value, placeholder, rows = 3 }: { label: string; na
 export default async function PhotographerProfile() {
   const me = await requirePagePerm("gallery.manage");
   const u = await db.user.findUniqueOrThrow({ where: { id: me.id } });
+  const cities = (await db.city.findMany({ where: { active: true }, orderBy: { name: "asc" } })).filter((c) => userCan(me, "gallery.manage", c.id));
   const initials = u.name.split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase();
   return (
     <div className="mx-auto max-w-2xl space-y-8">
@@ -30,6 +33,25 @@ export default async function PhotographerProfile() {
         <p className="mt-1 text-sm text-muted-foreground">Dipakai tim Fazt untuk mencocokkan kamu dengan klien. Data pribadi & rekening hanya terlihat oleh Owner/admin.</p>
       </div>
       <AvatarUpload hasAvatar={!!u.avatarKey} initials={initials} endpoint="/api/staff/avatar" viewUrl={`/api/staff/avatar/${u.id}`} />
+
+      <section className="space-y-3 rounded-3xl border bg-background p-5" data-testid="my-area">
+        <h2 className="text-2xl">Area & jadwal</h2>
+        <p className="text-sm text-muted-foreground">
+          Klien hanya bisa memilih jam saat minimal satu fotografer bebas. Tandai jam tidak tersedia di <a href="/fotografer/kalender" className="font-medium text-primary hover:underline">Kalender</a>.
+        </p>
+        <ActionForm action={saveMyArea} submitLabel="Simpan area" submitVariant="outline" submitSize="default" className="gap-3">
+          <Check label="Saya menerima sesi foto (masuk hitungan jadwal booking)" name="takesSessions" defaultChecked={u.takesSessions} />
+          <div className="flex flex-wrap gap-2">
+            {cities.map((c) => (
+              <label key={c.id} className="flex items-center gap-2 rounded-full border px-3 py-1.5 text-sm has-[:checked]:border-primary has-[:checked]:bg-primary/5">
+                <input type="checkbox" name="serviceCityIds" value={c.id} defaultChecked={u.serviceCityIds.includes(c.id)} className="size-4 accent-[var(--primary)]" />
+                {c.name}
+              </label>
+            ))}
+          </div>
+          <p className="text-xs text-muted-foreground">Tidak dicentang semua = melayani semua kota yang diizinkan untukmu.</p>
+        </ActionForm>
+      </section>
 
       <ActionForm action={saveMyProfile} submitLabel="Simpan profil" submitClassName="rounded-full" className="gap-8">
         <section className="space-y-3">

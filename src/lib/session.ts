@@ -97,7 +97,7 @@ export async function extendSession(code: string, addOnId: string) {
   return db.$transaction(async (tx) => {
     const b = await tx.booking.findUnique({ where: { code }, include: { package: true, city: true, items: true } });
     if (!b) throw new Error("Booking tidak ditemukan");
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${b.cityId}))`;
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('fazt-schedule'))`;
     const now = Date.now();
     if (b.status !== "CONFIRMED" || !canExtend(b, b.package.durationMin, now)) {
       throw new Error("Tambah waktu hanya bisa saat sesi hampir/sudah berakhir");
@@ -110,9 +110,10 @@ export async function extendSession(code: string, addOnId: string) {
 
     const currentEnd = sessionEndsAt(b.checkedInAt!, b.package.durationMin, b.extraMinutes);
     const newEnd = new Date(currentEnd.getTime() + addOn.extraMinutes! * 60_000);
+    // Bentrok dihitung per fotografer (sesi berikutnya miliknya, di kota mana pun); tanpa fotografer: per kota.
     const others = await tx.booking.findMany({
       where: {
-        cityId: b.cityId,
+        ...(b.photographerId ? { photographerId: b.photographerId } : { cityId: b.cityId }),
         id: { not: b.id },
         status: { not: "CANCELLED" },
         startAt: { lte: new Date(newEnd.getTime() + b.city.bufferMinutes * 60_000) },
@@ -120,7 +121,10 @@ export async function extendSession(code: string, addOnId: string) {
       },
       select: { id: true, startAt: true, endAt: true },
     });
-    if (findConflict({ startAt: currentEnd, endAt: newEnd }, others, b.city.bufferMinutes)) {
+    const blocked = b.photographerId
+      ? await tx.timeBlock.findFirst({ where: { userId: b.photographerId, startAt: { lt: newEnd }, endAt: { gt: currentEnd } } })
+      : null;
+    if (blocked || findConflict({ startAt: currentEnd, endAt: newEnd }, others, b.city.bufferMinutes)) {
       throw new Error("Maaf, waktu tambahan bentrok dengan jadwal sesi berikutnya.");
     }
 

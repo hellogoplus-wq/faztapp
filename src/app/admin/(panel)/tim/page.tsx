@@ -8,7 +8,7 @@ import { Check, F } from "@/components/admin/form-bits";
 import { db } from "@/lib/db";
 import { requirePagePerm } from "@/lib/auth";
 import { PERMISSIONS } from "@/lib/permissions";
-import { addUserRole, createUser, deleteUser, removeUserRole, saveRole, toggleUser } from "../../actions";
+import { addUserRole, createUser, deleteUser, removeUserRole, saveRole, saveUserArea, toggleUser } from "../../actions";
 import { userCan } from "@/lib/auth";
 
 export default async function TeamPage() {
@@ -59,6 +59,25 @@ export default async function TeamPage() {
                       <p className="text-xs text-muted-foreground">{u.email}{u.phone ? ` · ${u.phone}` : ""}</p>
                     </div>
                   </div>
+                  {u.roles.some((r) => r.role.permissions.includes("gallery.manage")) && (
+                    <details className="mt-1 max-w-sm text-xs" data-testid="staff-area">
+                      <summary className="cursor-pointer font-medium text-primary">
+                        Jadwal & area {u.takesSessions ? `· menerima sesi${u.serviceCityIds.length ? ` (${cities.filter((c) => u.serviceCityIds.includes(c.id)).map((c) => c.name).join(", ")})` : ""}` : "· tidak menerima sesi"}
+                      </summary>
+                      <ActionForm action={saveUserArea} submitLabel="Simpan" submitSize="sm" submitVariant="outline" className="mt-2 gap-2">
+                        <input type="hidden" name="userId" value={u.id} />
+                        <Check label="Menerima sesi foto" name="takesSessions" defaultChecked={u.takesSessions} />
+                        <div className="flex flex-wrap gap-1.5">
+                          {cities.map((c) => (
+                            <label key={c.id} className="flex items-center gap-1.5 rounded-full border px-2 py-0.5">
+                              <input type="checkbox" name="serviceCityIds" value={c.id} defaultChecked={u.serviceCityIds.includes(c.id)} className="size-3.5" />
+                              {c.name}
+                            </label>
+                          ))}
+                        </div>
+                      </ActionForm>
+                    </details>
+                  )}
                   {(u.gear || u.style || u.bio || u.instagram || u.bankAccount || u.address) && (
                     <details className="mt-1 max-w-sm text-xs" data-testid="staff-profile">
                       <summary className="cursor-pointer font-medium text-primary">Profil</summary>

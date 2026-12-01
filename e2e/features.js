@@ -25,7 +25,7 @@ async function fillBooking(page, { date, time, pkgText = "1 jam", email, passwor
   await page.locator("[data-testid=package]", { hasText: pkgText }).first().getByRole("link", { name: "Booking" }).click();
   await page.waitForURL(/\/booking/);
   await page.fill("#date", date);
-  await page.fill("#time", time);
+  if (time) await page.locator(`[data-slot="${time}"]`).click(); // pilih jam dari daftar jam tersedia
   await page.fill("#location", "Pantai Malalayang");
   await page.fill("#name", "Klien Fitur");
   await page.fill("#phone", "081234567890");
@@ -54,6 +54,8 @@ async function staffLogin(page, email, password) {
 }
 
 (async () => {
+  // Mode 1 sesi sekaligus (kapasitas fotografer diuji di e2e/slots.js).
+  require("child_process").execFileSync("psql", [process.env.TEST_DATABASE_URL || "postgresql://fazt:fazt@localhost:5432/fazt", "-qtAc", 'UPDATE "User" SET "takesSessions" = false']);
   const browser = await chromium.launch();
   const errors = [];
   const ctx = async (vp) => {
@@ -120,9 +122,10 @@ async function staffLogin(page, email, password) {
   ok(await toast(owner, "Libur disimpan"), "owner menyimpan hari libur di kalender");
   await owner.goto(`${BASE}/admin/kalender?kota=manado&bulan=${day(3).slice(0, 7)}`);
   ok(await seen(owner.locator("[data-testid=agenda]", { hasText: `Libur uji ${RUN}` })), "hari libur tampil di kalender owner");
-  await fillBooking(client, { date: day(3), time: "10:00" });
+  await fillBooking(client, { date: day(3) });
+  ok(await seen(client.locator("text=Fazt sedang libur di tanggal ini")), "hari libur: tidak ada jam yang bisa dipilih");
   await submitBooking(client);
-  ok(await toast(client, "sedang libur"), "booking di hari libur ditolak (popup)");
+  ok(await toast(client, "Pilih jam mulai"), "kirim tanpa jam ditolak (popup)");
   ok((await client.inputValue("#location")) === "Pantai Malalayang", "isian form tetap ada setelah popup error");
 
   // ── Fotografer: blok jam tidak tersedia ──

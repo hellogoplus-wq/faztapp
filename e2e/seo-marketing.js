@@ -75,7 +75,7 @@ const ld = async (page) => (await page.locator('script[type="application/ld+json
   ok(!JSON.stringify(json).includes("@uji.fazt.photo"), "katalog JSON tidak memuat data pribadi");
   const pkg = json.cities.find((c) => c.slug === "manado").services[1].packages[0];
   await page.goto(`${pkg.bookingUrl}&tanggal=${day(1)}&jam=16:00`);
-  ok((await page.locator("#date").inputValue()) === day(1) && (await page.locator("#time").inputValue()) === "16:00", "link booking dari agent terisi otomatis (tanggal & jam)");
+  ok((await page.locator("#date").inputValue()) === day(1) && (await page.locator('[data-slot="16:00"]').getAttribute("aria-checked")) === "true", "link booking dari agent terisi otomatis (tanggal & jam)");
 
   // ── Marketing ──
   const owner = await (await browser.newContext({ viewport: { width: 1440, height: 1000 } })).newPage();
@@ -108,7 +108,7 @@ const ld = async (page) => (await page.locator('script[type="application/ld+json
     await v.locator("[data-testid=package]", { hasText: "1 jam" }).first().getByRole("link", { name: "Booking" }).click();
     await v.waitForURL(/\/booking/);
     await v.fill("#date", day(2));
-    await v.fill("#time", "09:00");
+    await v.locator(`[data-slot="09:00"]`).click();
     await v.fill("#location", "Malalayang");
     await v.fill("#name", `Iklan ${RUN}`);
     await v.fill("#phone", "081234567890");

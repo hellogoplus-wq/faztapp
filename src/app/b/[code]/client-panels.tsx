@@ -9,7 +9,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import type { FormState } from "@/lib/form";
-import { cancelMyBooking, requestReschedule, uploadPaymentProof } from "./actions";
+import { cancelMyBooking, getRescheduleSlots, requestReschedule, uploadPaymentProof } from "./actions";
+import { SlotPicker } from "@/components/site/slot-picker";
 
 /** Jalankan aksi lalu tutup dialog bila berhasil. */
 function closing(action: (p: FormState, f: FormData) => Promise<FormState>, close: () => void) {
@@ -38,16 +39,7 @@ export function RescheduleButton({ code, minDate, current }: { code: string; min
         </DialogHeader>
         <ActionForm action={closing(requestReschedule, () => setOpen(false))} submitLabel="Kirim permintaan" submitClassName="rounded-full">
           <input type="hidden" name="code" value={code} />
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1.5">
-              <Label htmlFor="rs-date">Tanggal baru</Label>
-              <Input id="rs-date" name="date" type="date" min={minDate} required />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="rs-time">Jam</Label>
-              <Input id="rs-time" name="time" type="time" step={900} required />
-            </div>
-          </div>
+          <SlotPicker idPrefix="rs" minDate={minDate} load={(d) => getRescheduleSlots(code, d)} />
           <div className="space-y-1.5">
             <Label htmlFor="rs-reason">Alasan reschedule</Label>
             <Textarea id="rs-reason" name="reason" rows={3} required minLength={5} placeholder="mis. Cuaca / ada acara keluarga mendadak" />

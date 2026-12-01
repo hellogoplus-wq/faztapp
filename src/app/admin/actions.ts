@@ -10,7 +10,7 @@ import { ALL_PERMISSIONS, PASSWORD_MIN } from "@/lib/permissions";
 import { checkIn, finishSession } from "@/lib/session";
 import { storage } from "@/lib/storage";
 import { audit } from "@/lib/util";
-import { SLOT_MESSAGE, photographerFree, slotProblem } from "@/lib/slots";
+import { SLOT_REASON, checkSlot, lockSchedule } from "@/lib/availability";
 import { grantReferralReward, voidReferral } from "@/lib/loyalty";
 import { after } from "next/server";
 import { notifyBooking } from "@/lib/notify";
@@ -220,6 +220,8 @@ export async function saveAddOn(_: FormState, f: FormData): Promise<FormState> {
       description: str(f, "description") || null,
       active: f.get("active") === "on",
       extraMinutes: extra && extra > 0 ? extra : null,
+      maxQty: Math.min(50, Math.max(1, num(f, "maxQty") ?? 1)),
+      unitLabel: str(f, "unitLabel").slice(0, 20) || null,
     };
     if (id) await db.addOn.update({ where: { id }, data });
     else await db.addOn.create({ data });
@@ -293,6 +295,12 @@ export async function saveCity(_: FormState, f: FormData): Promise<FormState> {
     const name = str(f, "name");
     if (!name) return { error: "Isi nama kota" };
     const dp = num(f, "depositPercent") ?? 50;
+    const openTime = str(f, "openTime") || "07:00";
+    const closeTime = str(f, "closeTime") || "18:00";
+    if (!/^\d{2}:\d{2}$/.test(openTime) || !/^\d{2}:\d{2}$/.test(closeTime) || openTime >= closeTime) return { error: "Jam operasional tidak valid (buka harus sebelum tutup)" };
+    const step = num(f, "slotStepMin") ?? 30;
+    if (![15, 30, 45, 60, 90, 120].includes(step)) return { error: "Interval slot harus 15, 30, 45, 60, 90, atau 120 menit" };
+    const hours = { openTime, closeTime, slotStepMin: step };
     if (dp < 0 || dp > 100) return { error: "DP harus 0–100%" };
     const lat = str(f, "latitude").replace(",", ".");
     const lng = str(f, "longitude").replace(",", ".");
@@ -309,7 +317,8 @@ export async function saveCity(_: FormState, f: FormData): Promise<FormState> {
       whatsapp: str(f, "whatsapp") || null,
       paymentInstructions: str(f, "paymentInstructions") || null,
       depositPercent: dp,
-      bufferMinutes: num(f, "bufferMinutes") ?? 60,
+      bufferMinutes: Math.min(600, Math.max(0, num(f, "bufferMinutes") ?? 60)),
+      ...hours,
       active: f.get("active") === "on",
     };
     if (id) {
@@ -927,18 +936,20 @@ export async function decideReschedule(_: FormState, f: FormData): Promise<FormS
     const startAt = req.toStartAt;
     const endAt = new Date(startAt.getTime() + (b.endAt.getTime() - b.startAt.getTime()));
     const result = await db.$transaction(async (tx) => {
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${b.cityId}))`;
-      const problem = await slotProblem(tx, b.city, startAt, endAt, b.id);
-      if (problem) return { problem };
-      const keepPhotographer = b.photographerId ? await photographerFree(tx, b.photographerId, startAt, endAt, b.city.bufferMinutes, b.id) : true;
+      await lockSchedule(tx);
+      const slot = await checkSlot(tx, b.city, startAt, endAt, { excludeBookingId: b.id, enforceHours: false });
+      if (!slot.ok) return { problem: slot.reason };
+      // Fotografer lama tetap bila bebas di jam baru; kalau tidak, diganti fotografer lain yang bebas.
+      const keepPhotographer = !b.photographerId || slot.freeIds.includes(b.photographerId) || slot.freeIds.length === 0;
+      const photographerId = keepPhotographer ? b.photographerId : slot.photographerId;
       await tx.booking.update({
         where: { id: b.id },
-        data: { startAt, endAt, rescheduleCount: { increment: 1 }, ...(keepPhotographer ? {} : { photographerId: null }) },
+        data: { startAt, endAt, rescheduleCount: { increment: 1 }, photographerId },
       });
       await tx.rescheduleRequest.update({ where: { id: req.id }, data: { status: "APPROVED", decisionNote: note, decidedById: u.id, decidedAt: new Date() } });
       return { keepPhotographer };
     });
-    if ("problem" in result && result.problem) return { error: SLOT_MESSAGE[result.problem] };
+    if ("problem" in result && result.problem) return { error: SLOT_REASON[result.problem] };
     await audit(u.id, "reschedule.approve", "Booking", b.id, { from: b.startAt, to: startAt });
     after(() => notifyBooking("rescheduleApproved", b.id));
     revalidatePath(`/admin/bookings/${b.id}`);
@@ -946,7 +957,7 @@ export async function decideReschedule(_: FormState, f: FormData): Promise<FormS
     return {
       ok: result.keepPhotographer
         ? "Jadwal dipindah"
-        : "Jadwal dipindah. Fotografer sebelumnya bentrok di jam baru, jadi penugasannya dilepas. Tugaskan ulang.",
+        : "Jadwal dipindah. Fotografer sebelumnya bentrok di jam baru, jadi otomatis diganti fotografer lain yang bebas.",
     };
   } catch (e) {
     return fail(e);
@@ -1258,6 +1269,22 @@ export async function saveMarketing(_: FormState, f: FormData): Promise<FormStat
     await audit(u.id, "settings.marketing", "AppSetting", "marketing", value);
     revalidatePath("/admin/marketing");
     return { ok: "Pengaturan marketing disimpan. Pixel aktif di halaman publik (setelah pengunjung setuju cookie)." };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+// ───────── Area & jadwal fotografer ─────────
+
+export async function saveUserArea(_: FormState, f: FormData): Promise<FormState> {
+  try {
+    const u = await requirePerm("users.manage");
+    const userId = str(f, "userId");
+    const cityIds = f.getAll("serviceCityIds").map(String);
+    await db.user.update({ where: { id: userId }, data: { takesSessions: f.get("takesSessions") === "on", serviceCityIds: cityIds } });
+    await audit(u.id, "user.area", "User", userId, { takesSessions: f.get("takesSessions") === "on", cityIds });
+    revalidatePath("/admin/tim");
+    return { ok: "Area & jadwal fotografer disimpan" };
   } catch (e) {
     return fail(e);
   }

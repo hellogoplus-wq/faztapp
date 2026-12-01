@@ -85,7 +85,7 @@ export default async function CatalogPage() {
 
       <div className="space-y-3">
         <h2 className="text-2xl">Add-on</h2>
-        <p className="text-sm text-muted-foreground">Add-on dengan &ldquo;tambah waktu sesi&rdquo; muncul sebagai pilihan klien saat sesi berakhir (harganya diisi per kota).</p>
+        <p className="text-sm text-muted-foreground">Add-on dengan &ldquo;tambah waktu sesi&rdquo; muncul sebagai pilihan klien saat sesi berakhir (harganya diisi per kota). &ldquo;Maks. jumlah&rdquo; &gt; 1 = klien bisa memilih beberapa (mis. tambahan orang × 3), harga dikali jumlahnya.</p>
         <div className="grid gap-4 md:grid-cols-2">
           {addOns.map((a) => (
             <Panel key={a.id}>
@@ -94,6 +94,10 @@ export default async function CatalogPage() {
                 <F label="Nama" name="name" defaultValue={a.name} />
                 <F label="Deskripsi" name="description" defaultValue={a.description ?? ""} />
                 <F label="Tambah waktu sesi (menit)" name="extraMinutes" type="number" min={0} defaultValue={a.extraMinutes ?? ""} placeholder="kosong = bukan tambah waktu" />
+                <div className="grid grid-cols-2 gap-3">
+                  <F label="Maks. jumlah per booking" name="maxQty" type="number" min={1} max={50} defaultValue={a.maxQty} />
+                  <F label="Satuan (opsional)" name="unitLabel" defaultValue={a.unitLabel ?? ""} placeholder="mis. orang" />
+                </div>
                 <Check label="Aktif" name="active" defaultChecked={a.active} />
               </ActionForm>
             </Panel>
@@ -103,6 +107,10 @@ export default async function CatalogPage() {
               <F label="Nama add-on baru" name="name" placeholder="mis. Tambahan 1 orang" required />
               <F label="Deskripsi" name="description" />
               <F label="Tambah waktu sesi (menit)" name="extraMinutes" type="number" min={0} placeholder="kosong = bukan tambah waktu" />
+              <div className="grid grid-cols-2 gap-3">
+                <F label="Maks. jumlah per booking" name="maxQty" type="number" min={1} max={50} defaultValue={1} />
+                <F label="Satuan (opsional)" name="unitLabel" placeholder="mis. orang" />
+              </div>
               <Check label="Aktif" name="active" defaultChecked />
             </ActionForm>
           </Panel>

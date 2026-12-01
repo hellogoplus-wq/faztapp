@@ -53,7 +53,7 @@ async function book(page, { date, time, pkgText, email, password }) {
   await page.locator("[data-testid=package]", { hasText: pkgText }).first().getByRole("link", { name: "Booking" }).click();
   await page.waitForURL(/\/booking/);
   await page.fill("#date", date);
-  await page.fill("#time", time);
+  await page.locator(`[data-slot="${time}"]`).click(); // pilih jam dari daftar jam tersedia
   await page.fill("#location", "Pantai Malalayang");
   await page.fill("#people", "4");
   await page.fill("#name", "Keluarga Uji");
@@ -74,6 +74,8 @@ async function staffLogin(page, email, password) {
 }
 
 (async () => {
+  // Uji ini memakai mode "1 sesi sekaligus" (kapasitas fotografer diuji di e2e/slots.js).
+  sql(`UPDATE "User" SET "takesSessions" = false`);
   const PHOTOS = await makePhotos();
   const browser = await chromium.launch();
   const errors = [];
@@ -98,9 +100,12 @@ async function staffLogin(page, email, password) {
   ok(await seen(cp.locator("header a[href='/akun']")), "klien otomatis login setelah booking");
 
   // bentrok jadwal, lalu jam yang aman (sudah login: tanpa isi email/password)
-  await book(cp, { date: day(3), time: "10:00", pkgText: "30 menit" });
-  ok(await seen(cp.locator("text=Jadwal itu sudah terisi")), "bentrok jadwal ditolak");
-  ok((await cp.inputValue("#location")) === "Pantai Malalayang", "isian form booking tetap ada setelah ditolak");
+  await cp.goto(`${BASE}/kota/manado`);
+  await cp.locator("[data-testid=package]", { hasText: "30 menit" }).first().getByRole("link", { name: "Booking" }).click();
+  await cp.fill("#date", day(3));
+  await cp.locator('[data-slot="10:00"]').waitFor();
+  ok(await cp.locator('[data-slot="10:00"]').isDisabled(), "jam yang bentrok (termasuk jeda antar sesi) tidak bisa dipilih");
+  ok(!(await cp.locator('[data-slot="11:00"]').isDisabled()), "jam setelah jeda tetap bisa dipilih");
   await book(cp, { date: day(3), time: "11:00", pkgText: "30 menit" });
   ok(cp.url().includes("/b/FZ-"), "booking jam 11:00 (setelah jeda) diterima, masuk akun yang sama");
   const code2 = cp.url().split("/b/")[1];

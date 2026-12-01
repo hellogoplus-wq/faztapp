@@ -38,6 +38,8 @@ Aplikasi booking dan galeri klien Fazt Photo. Ini **Tahap 1 (MVP)** dari bluepri
 | Auto-tone | Menu **Preset warna**. **Cara 1 (disarankan): kalibrasi dari pasangan foto**: upload 3–5 pasang foto "sebelum" (export Lightroom tanpa preset, atau JPG kamera) dan "sesudah" (hasil preset Fazt); sistem melatih 3D LUT 33³ dan memberi skor kemiripan jujur (uji silang leave-one-out). Menangkap WB, profile, HSL, dan sebagian besar Highlights/Shadows. Pasangan bisa ditambah/dihapus lalu dilatih ulang. **Cara 2: HALD/.cube** untuk preset sederhana; ada pemeriksaan otomatis (file JPG, putih jadi ungu, highlight terpotong). Saat upload galeri pilih "Auto-tone: preset" (±3 detik/foto 24 MP), kekuatan %, preset per layanan + default |
 | SEO & AI agent | sitemap.xml, robots.txt (crawler AI diizinkan, area pribadi ditutup), judul/deskripsi/canonical per halaman, gambar share 1200×630 otomatis, JSON-LD (Organization, ProfessionalService per kota dengan geo & harga, FAQPage, Breadcrumb), `/llms.txt`, `/llms-full.txt`, `/api/public/catalog`, link booking prefill `?paket=&tanggal=&jam=` |
 | Marketing | Menu **Marketing**: Meta Pixel, GA4, Google Ads, TikTok Pixel (setelah persetujuan cookie), event PageView/ViewContent/InitiateCheckout/Contact/Lead, **Purchase dari server** saat DP masuk (Meta Conversions API & GA4), atribusi UTM/fbclid/gclid per booking, pembuat link kampanye, laporan sumber booking & konversi. Lihat `docs/MARKETING.md` |
+| Jadwal & slot jam | Form booking menampilkan **pilihan jam** per tanggal (jam penuh dicoret). Kapasitas = fotografer yang melayani kota itu & bebas (tidak diblok, tidak ada sesi lain + **jeda antar sesi**); jam hanya tertutup bila semua fotografer tidak bisa. Booking otomatis ditugaskan ke fotografer bebas dengan beban paling sedikit (bisa diganti admin). Per kota: jam buka/tutup, interval slot (15–120 mnt), jeda antar sesi. Fotografer mengatur **area kota** & "menerima sesi" di Profil (admin juga di Tim). Kota tanpa fotografer terdaftar = 1 sesi sekaligus. API `/api/public/slots` untuk AI agent |
+| Add-on berjumlah | Add-on bisa dipilih beberapa kali (mis. tambahan orang × 3) dengan maks. & satuan per add-on; harga dikali jumlah |
 | Keamanan | Password min. 8 untuk semua akun, bcrypt, sesi JWT httpOnly terpisah untuk tim dan klien, izin per aksi & per kota, RLS di semua tabel, audit log |
 
 **Belum (tahap berikutnya):** penugasan otomatis yang adil (rotasi), auto-tone di server, payment gateway, notifikasi WA otomatis, toko cetak.
@@ -138,4 +140,5 @@ BASE_URL=http://localhost:3000 node e2e/loyalty.js   # tab akun, kupon review, r
 EMAIL_TRANSPORT=log (di server uji) lalu:
 BASE_URL=http://localhost:3000 node e2e/autotone-email.js  # email, OTP, auto-tone HALD
 BASE_URL=http://localhost:3000 node e2e/calibrate.js       # kalibrasi preset dari pasangan foto
+BASE_URL=http://localhost:3000 node e2e/slots.js           # pilihan jam, kapasitas fotografer, jeda, area, add-on berjumlah
 ```

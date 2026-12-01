@@ -7,7 +7,8 @@ import { db } from "@/lib/db";
 import { currentClient } from "@/lib/client-auth";
 import type { FormState } from "@/lib/form";
 import { localToUtc } from "@/lib/util";
-import { RESCHEDULE_LIMIT, SLOT_MESSAGE, clientCanChange, slotProblem } from "@/lib/slots";
+import { RESCHEDULE_LIMIT, clientCanChange } from "@/lib/slots";
+import { SLOT_REASON, checkSlot } from "@/lib/availability";
 import { storage } from "@/lib/storage";
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
@@ -67,8 +68,9 @@ export async function requestReschedule(_: FormState, f: FormData): Promise<Form
     if (toStart.getTime() === b.startAt.getTime()) return { error: "Jadwal baru sama dengan jadwal sekarang" };
     const toEnd = new Date(toStart.getTime() + (b.endAt.getTime() - b.startAt.getTime()));
     // Cek awal supaya klien langsung tahu jika jadwalnya penuh; dicek ulang saat tim konfirmasi.
-    const problem = await db.$transaction((tx) => slotProblem(tx, b.city, toStart, toEnd, b.id));
-    if (problem) return { error: SLOT_MESSAGE[problem] };
+    // Cek awal (kapasitas fotografer, libur, jam operasional); dicek ulang saat tim menyetujui.
+    const slot = await checkSlot(db, b.city, toStart, toEnd, { excludeBookingId: b.id });
+    if (!slot.ok) return { error: SLOT_REASON[slot.reason] };
     await db.rescheduleRequest.create({ data: { bookingId: b.id, fromStartAt: b.startAt, toStartAt: toStart, reason: reason.slice(0, 1000) } });
     revalidatePath(`/b/${b.code}`);
     return { ok: "Permintaan reschedule terkirim. Tim Fazt akan konfirmasi dulu." };
@@ -162,5 +164,17 @@ export async function submitReview(input: { code: string; rating: number; messag
     return { ok: "Review terkirim. Terima kasih!" };
   } catch (e) {
     return fail(e);
+  }
+}
+
+/** Pilihan jam untuk reschedule (jadwal booking ini sendiri tidak dihitung sebagai bentrok). */
+export async function getRescheduleSlots(code: string, date: string): Promise<{ slots: { time: string; available: boolean; reason?: string }[]; offDay: boolean; error?: string }> {
+  try {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return { slots: [], offDay: false, error: "Tanggal tidak valid" };
+    const b = await myBooking(code);
+    const { daySlots } = await import("@/lib/availability");
+    return daySlots(b.city, date, Math.round((b.endAt.getTime() - b.startAt.getTime()) / 60_000), b.id);
+  } catch (e) {
+    return { slots: [], offDay: false, error: e instanceof Error ? e.message : "Gagal memuat jadwal" };
   }
 }

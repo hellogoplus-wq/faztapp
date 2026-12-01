@@ -73,3 +73,18 @@ export async function requestPayout(_: import("@/lib/form").FormState): Promise<
     return { error: e instanceof Error ? e.message : "Terjadi kesalahan" };
   }
 }
+
+/** Fotografer mengatur sendiri: menerima sesi atau tidak, dan kota/area yang dilayani. */
+export async function saveMyArea(_: import("@/lib/form").FormState, f: FormData): Promise<import("@/lib/form").FormState> {
+  try {
+    const me = await requireUser();
+    const cityIds = f.getAll("serviceCityIds").map(String);
+    const allowed = cityIds.filter((id) => userCan(me, "gallery.manage", id));
+    await db.user.update({ where: { id: me.id }, data: { takesSessions: f.get("takesSessions") === "on", serviceCityIds: allowed } });
+    await audit(me.id, "profile.area", "User", me.id, { cityIds: allowed });
+    revalidatePath("/fotografer/profil");
+    return { ok: f.get("takesSessions") === "on" ? "Area disimpan. Jadwal kosong kamu dihitung untuk booking klien." : "Kamu tidak menerima sesi baru." };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "Terjadi kesalahan" };
+  }
+}

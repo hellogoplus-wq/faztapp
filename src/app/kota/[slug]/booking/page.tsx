@@ -41,7 +41,7 @@ export default async function BookingPage({
               name: s.name,
               packages: s.packages.map((p) => ({ id: p.id, name: p.name, price: p.price, maxPeople: p.maxPeople })),
             }))}
-            addOns={addOns.map((a) => ({ id: a.id, name: a.name, price: a.price }))}
+            addOns={addOns.map((a) => ({ id: a.id, name: a.name, price: a.price, maxQty: a.maxQty, unitLabel: a.unitLabel }))}
             defaultPackageId={paket}
             myCoupons={coupons.map((c) => ({ code: c.code, name: c.name }))}
           />

@@ -25,7 +25,7 @@ async function openBooking(page, { date, time, name, email, password, code }) {
   await page.locator("[data-testid=package]", { hasText: "1 jam" }).first().getByRole("link", { name: "Booking" }).click();
   await page.waitForURL(/\/booking/);
   await page.fill("#date", date);
-  await page.fill("#time", time);
+  await page.locator(`[data-slot="${time}"]`).click();
   await page.fill("#location", "Megamas");
   await page.fill("#name", name);
   await page.fill("#phone", "081234567890");

@@ -5,7 +5,7 @@ import { cookies } from "next/headers";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { quote } from "@/lib/pricing";
-import { findConflict } from "@/lib/schedule";
+import { MIN_NOTICE_MS, SLOT_REASON, checkSlot, daySlots, lockSchedule } from "@/lib/availability";
 import { bookingCode, galleryToken, localToUtc } from "@/lib/util";
 import { currentClient, hashClientPassword, normEmail, startClientSession } from "@/lib/client-auth";
 import { PASSWORD_MIN } from "@/lib/permissions";
@@ -30,8 +30,20 @@ const schema = z.object({
   name: z.string().trim().min(2, "Isi nama").max(120),
   phone: z.string().trim().regex(/^[0-9+ \-]{8,20}$/, "Nomor WhatsApp tidak valid"),
   notes: z.string().trim().max(2000).optional(),
-  addOnIds: z.array(z.string()).default([]),
 });
+
+/** Add-on terpilih dari form: field `addon_<id>` = jumlah (0 = tidak dipilih). */
+function pickedAddOns(form: FormData): { id: string; qty: number }[] {
+  const out: { id: string; qty: number }[] = [];
+  for (const [k, v] of form.entries()) {
+    const m = /^addon_(.+)$/.exec(k);
+    const qty = Number(v);
+    if (m && Number.isInteger(qty) && qty > 0) out.push({ id: m[1], qty: Math.min(qty, 50) });
+  }
+  // Kompatibel dengan form lama (checkbox addOnIds).
+  for (const id of form.getAll("addOnIds").map(String)) if (!out.some((x) => x.id === id)) out.push({ id, qty: 1 });
+  return out;
+}
 
 export async function createBooking(_prev: BookingFormState, form: FormData): Promise<BookingFormState> {
   const parsed = schema.safeParse({
@@ -44,7 +56,6 @@ export async function createBooking(_prev: BookingFormState, form: FormData): Pr
     name: form.get("name"),
     phone: form.get("phone"),
     notes: form.get("notes") || undefined,
-    addOnIds: form.getAll("addOnIds").map(String),
   });
   if (!parsed.success) return { error: parsed.error.issues[0].message };
   const v = parsed.data;
@@ -76,24 +87,32 @@ export async function createBooking(_prev: BookingFormState, form: FormData): Pr
     return { error: `Paket ini maksimal ${pkg.maxPeople} orang` };
   }
 
-  const addOns = v.addOnIds.length
+  const wanted = pickedAddOns(form);
+  const addOns = wanted.length
     ? await db.addOn.findMany({
-        where: { id: { in: v.addOnIds }, active: true },
+        where: { id: { in: wanted.map((w) => w.id) }, active: true },
         include: { prices: { where: { cityId: city.id, active: true } } },
       })
     : [];
   const validAddOns = addOns.filter((a) => a.prices.length > 0);
+  for (const a of validAddOns) {
+    const q = wanted.find((w) => w.id === a.id)!.qty;
+    if (q > a.maxQty) return { error: `${a.name} maksimal ${a.maxQty}${a.unitLabel ? ` ${a.unitLabel}` : "x"}` };
+  }
 
   const startAt = localToUtc(v.date, v.time, city.timezone);
   if (Number.isNaN(startAt.getTime())) return { error: "Tanggal/jam tidak valid" };
-  if (startAt.getTime() < Date.now() + 2 * 3_600_000) return { error: "Booking minimal 2 jam dari sekarang" };
+  if (startAt.getTime() < Date.now() + MIN_NOTICE_MS) return { error: "Booking minimal 2 jam dari sekarang" };
   const endAt = new Date(startAt.getTime() + pkg.durationMin * 60_000);
 
   const items = [
-    { kind: "PACKAGE", refId: pkg.id, name: `${pkg.service.name} · ${pkg.name}`, unitPrice: pkg.prices[0].amount },
-    ...validAddOns.map((a) => ({ kind: "ADDON", refId: a.id, name: a.name, unitPrice: a.prices[0].amount })),
+    { kind: "PACKAGE", refId: pkg.id, name: `${pkg.service.name} · ${pkg.name}`, unitPrice: pkg.prices[0].amount, qty: 1 },
+    ...validAddOns.map((a) => {
+      const qty = wanted.find((w) => w.id === a.id)!.qty;
+      return { kind: "ADDON", refId: a.id, name: qty > 1 ? `${a.name} × ${qty}${a.unitLabel ? ` ${a.unitLabel}` : ""}` : a.name, unitPrice: a.prices[0].amount, qty };
+    }),
   ];
-  const gross = items.reduce((s, i) => s + i.unitPrice, 0);
+  const gross = items.reduce((s, i) => s + i.unitPrice * i.qty, 0);
   const couponCode = String(form.get("coupon") ?? "").trim();
   let discount = 0;
   let referral: { referrerId: string; code: string } | null = null;
@@ -104,7 +123,7 @@ export async function createBooking(_prev: BookingFormState, form: FormData): Pr
     if (c.kind === "referral") referral = { referrerId: c.referrerId, code: c.code };
   }
   const q = quote(
-    items.map((i) => i.unitPrice),
+    items.map((i) => i.unitPrice * i.qty),
     { enabled: city.taxEnabled, name: city.taxName, rateBp: city.taxRateBp, inclusive: city.pricesIncludeTax },
     city.depositPercent,
     discount,
@@ -112,23 +131,11 @@ export async function createBooking(_prev: BookingFormState, form: FormData): Pr
 
   const result = await db
     .$transaction(async (tx) => {
-    // Kunci per kota agar dua booking bersamaan tidak lolos cek bentrok.
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${city.id}))`;
-    const windowMs = (city.bufferMinutes + 24 * 60) * 60_000;
-    const nearby = await tx.booking.findMany({
-      where: {
-        cityId: city.id,
-        status: { not: "CANCELLED" },
-        startAt: { gte: new Date(startAt.getTime() - windowMs), lte: new Date(endAt.getTime() + windowMs) },
-      },
-      select: { id: true, startAt: true, endAt: true },
-    });
-    // Hari libur dicek lebih dulu: pesannya lebih jelas daripada "jadwal penuh".
-    const offDay = await tx.timeBlock.findFirst({
-      where: { cityId: city.id, userId: null, startAt: { lt: endAt }, endAt: { gt: startAt } },
-    });
-    if (offDay) return "OFF_DAY" as const;
-    if (findConflict({ startAt, endAt }, nearby, city.bufferMinutes)) return null;
+    // Kunci jadwal agar dua booking bersamaan tidak sama-sama lolos.
+    await lockSchedule(tx);
+    // Ketersediaan: jam operasional, hari libur, dan kapasitas fotografer (termasuk jeda antar sesi).
+    const slot = await checkSlot(tx, city, startAt, endAt, { enforceHours: true });
+    if (!slot.ok) return slot.reason;
 
     const client = me
       ? await tx.client.update({ where: { id: me.id }, data: { name: v.name, phone: v.phone } })
@@ -166,11 +173,12 @@ export async function createBooking(_prev: BookingFormState, form: FormData): Pr
         taxAmount: q.taxAmount,
         discountAmount: q.discountAmount,
         couponId,
+        photographerId: slot.photographerId, // otomatis: fotografer bebas dengan beban paling sedikit
         referralCode: referral?.code ?? null,
         attribution,
         total: q.total,
         depositAmount: q.depositAmount,
-        items: { create: items.map((i) => ({ ...i, qty: 1, amount: i.unitPrice })) },
+        items: { create: items.map((i) => ({ ...i, amount: i.unitPrice * i.qty })) },
         gallery: { create: { token: galleryToken() } },
       },
     });
@@ -191,9 +199,8 @@ export async function createBooking(_prev: BookingFormState, form: FormData): Pr
     });
 
   if (result && typeof result === "object" && "abort" in result) return { error: `Kupon: ${result.abort}` };
-  if (result === "OFF_DAY") return { error: "Tanggal/jam itu Fazt sedang libur. Pilih waktu lain ya." };
   if (result === "EMAIL_TAKEN") return { error: "Email sudah terdaftar. Masuk dulu dengan akun itu.", needLogin: true };
-  if (!result) return { error: "Jadwal itu sudah terisi. Coba jam lain atau hubungi kami via WhatsApp." };
+  if (typeof result === "string") return { error: result === "TAKEN" ? "Jadwal itu sudah terisi. Coba jam lain atau hubungi kami via WhatsApp." : SLOT_REASON[result] };
   if (!me) await startClientSession(result.clientId);
   const bookingId = result.id;
   after(() => notifyBooking("bookingCreated", bookingId));
@@ -206,14 +213,26 @@ export async function createBooking(_prev: BookingFormState, form: FormData): Pr
 export type CouponPreview = { ok: true; code: string; discount: number; name: string } | { ok: false; reason: string };
 
 /** Pratinjau kupon di form booking (nilai akhir tetap dihitung ulang saat booking dikirim). */
-export async function previewCoupon(input: { citySlug: string; packageId: string; addOnIds: string[]; code: string }): Promise<CouponPreview> {
+export async function previewCoupon(input: { citySlug: string; packageId: string; addOns: { id: string; qty: number }[]; code: string }): Promise<CouponPreview> {
   const city = await db.city.findUnique({ where: { slug: input.citySlug } });
   if (!city) return { ok: false, reason: "Kota tidak ditemukan" };
+  const ids = input.addOns.map((a) => a.id);
   const prices = await db.price.findMany({
-    where: { cityId: city.id, active: true, OR: [{ packageId: input.packageId }, { addOnId: { in: input.addOnIds } }] },
+    where: { cityId: city.id, active: true, OR: [{ packageId: input.packageId }, { addOnId: { in: ids } }] },
   });
-  const subtotal = prices.reduce((s, p) => s + p.amount, 0);
+  const subtotal = prices.reduce((s, p) => s + p.amount * (p.addOnId ? Math.max(1, input.addOns.find((a) => a.id === p.addOnId)?.qty ?? 1) : 1), 0);
   const me = await currentClient();
   const r = await evaluateCode(input.code, { cityId: city.id, clientId: me?.id ?? null, subtotal });
   return r.ok ? { ok: true, code: r.kind === "coupon" ? r.coupon.code : r.code, discount: r.discount, name: r.label } : r;
+}
+
+export type SlotsResult = { slots: { time: string; available: boolean; reason?: string }[]; offDay: boolean; error?: string };
+
+/** Pilihan jam untuk form booking (dan link dari AI agent). */
+export async function getSlots(input: { citySlug: string; packageId: string; date: string }): Promise<SlotsResult> {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(input.date)) return { slots: [], offDay: false, error: "Tanggal tidak valid" };
+  const city = await db.city.findUnique({ where: { slug: input.citySlug } });
+  const pkg = await db.package.findUnique({ where: { id: input.packageId } });
+  if (!city || !city.active || !pkg) return { slots: [], offDay: false, error: "Paket/kota tidak tersedia" };
+  return daySlots(city, input.date, pkg.durationMin);
 }

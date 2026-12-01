@@ -54,7 +54,7 @@ export async function publicCatalog() {
       reschedule: "Klien bisa ajukan reschedule 1x dari halaman booking (dengan alasan), berlaku setelah dikonfirmasi tim.",
       cancellation: "Pembatalan bisa dari halaman booking; DP tidak dapat dikembalikan (non-refundable).",
       session: "Satu lokasi per sesi. Waktu dihitung sejak check-in QR. Bisa tambah waktu saat sesi bila jadwal berikutnya kosong.",
-      booking: "Booking online lewat bookingUrl (pilih paket, tanggal & jam, lokasi). Bisa isi tanggal & jam lewat parameter ?paket=ID&tanggal=YYYY-MM-DD&jam=HH:MM.",
+      booking: "Booking online lewat bookingUrl (pilih paket, tanggal, jam yang tersedia, lokasi). Cek jam kosong dulu: /api/public/slots?kota=SLUG&paket=ID&tanggal=YYYY-MM-DD (hasilnya berisi bookingUrl siap pakai).",
     },
     cities: out,
     promos: promos.map((p) => ({ title: p.title, badge: p.badge, body: p.body, couponCode: p.couponCode, validUntil: p.endAt.toISOString(), cities: p.cityIds.length ? out.filter((c) => p.cityIds.includes(cities.find((x) => x.slug === c.slug)!.id)).map((c) => c.name) : "semua kota" })),
@@ -76,7 +76,7 @@ export async function llmsText(full: boolean) {
     const prices = city.services.flatMap((s) => s.packages.map((p) => p.priceIDR));
     L.push(`- [Fazt ${city.name}](${city.url}): pricelist & booking${prices.length ? `, mulai ${rp(Math.min(...prices))}` : ""}. DP ${city.depositPercent}%. ${city.tax}.${city.whatsapp ? ` WhatsApp: ${city.whatsapp}` : ""}`);
   }
-  L.push("", "## Halaman", `- [Portfolio](${abs("/portfolio")}): contoh hasil foto klien (dengan izin)`, `- [Promo](${abs("/promo")}): promo & kode kupon aktif`, `- [FAQ](${abs("/faq")}): pertanyaan umum`, `- [Data JSON](${abs("/api/public/catalog")}): kota, paket, harga, kebijakan (machine-readable)`, `- [Versi lengkap](${abs("/llms-full.txt")}): pricelist lengkap & FAQ`, "");
+  L.push("", "## Halaman", `- [Portfolio](${abs("/portfolio")}): contoh hasil foto klien (dengan izin)`, `- [Promo](${abs("/promo")}): promo & kode kupon aktif`, `- [FAQ](${abs("/faq")}): pertanyaan umum`, `- [Data JSON](${abs("/api/public/catalog")}): kota, paket, harga, kebijakan (machine-readable)`, `- Jam tersedia: ${abs("/api/public/slots")}?kota=SLUG&paket=ID&tanggal=YYYY-MM-DD`, `- [Versi lengkap](${abs("/llms-full.txt")}): pricelist lengkap & FAQ`, "");
   if (!full) {
     L.push("## Opsional", `- [Instagram](https://www.instagram.com/fazt.photo)`);
     return L.join("\n");

@@ -10,6 +10,7 @@ import { db } from "@/lib/db";
 import { requirePagePerm } from "@/lib/auth";
 import { deleteCity, saveCity } from "../../actions";
 import { CityLocationField } from "@/components/admin/city-location";
+import { cityPhotographers } from "@/lib/availability";
 
 type City = Awaited<ReturnType<typeof db.city.findMany>>[number];
 
@@ -30,7 +31,15 @@ function CityForm({ city }: { city?: City }) {
         </div>
         <F label="WhatsApp admin" name="whatsapp" defaultValue={city?.whatsapp ?? ""} placeholder="08xx / 628xx" />
         <F label="DP (%)" name="depositPercent" type="number" min={0} max={100} defaultValue={city?.depositPercent ?? 50} />
-        <F label="Jeda antar sesi (menit)" name="bufferMinutes" type="number" min={0} defaultValue={city?.bufferMinutes ?? 60} />
+        <F label="Jeda antar sesi, menit (pindah lokasi + istirahat)" name="bufferMinutes" type="number" min={0} max={600} defaultValue={city?.bufferMinutes ?? 60} />
+        <F label="Jam buka (sesi paling awal)" name="openTime" type="time" defaultValue={city?.openTime ?? "07:00"} />
+        <F label="Jam tutup (sesi harus selesai)" name="closeTime" type="time" defaultValue={city?.closeTime ?? "18:00"} />
+        <div className="space-y-1.5">
+          <Label>Pilihan jam tiap</Label>
+          <NativeSelect name="slotStepMin" defaultValue={String(city?.slotStepMin ?? 30)} className="w-full">
+            {[15, 30, 45, 60, 90, 120].map((m) => <NativeSelectOption key={m} value={String(m)}>{m} menit</NativeSelectOption>)}
+          </NativeSelect>
+        </div>
       </div>
       <CityLocationField lat={city?.latitude} lng={city?.longitude} />
       <div className="space-y-1.5">
@@ -49,6 +58,7 @@ function CityForm({ city }: { city?: City }) {
 export default async function CitiesPage() {
   await requirePagePerm("cities.manage");
   const cities = await db.city.findMany({ orderBy: { name: "asc" } });
+  const crew = Object.fromEntries(await Promise.all(cities.map(async (c) => [c.id, await cityPhotographers(c.id)] as const)));
   return (
     <AdminPage title="Kota" description="Kota baru langsung punya halaman booking sendiri setelah aktif dan harganya diisi.">
       <div className="space-y-3">
@@ -62,6 +72,13 @@ export default async function CitiesPage() {
               </span>
             </summary>
             <div className="space-y-5 border-t p-5">
+              <p className="rounded-lg bg-muted/50 px-3 py-2 text-sm" data-testid="city-capacity">
+                {crew[c.id].length ? (
+                  <>Fotografer yang menerima sesi: <b>{crew[c.id].map((p) => p.name).join(", ")}</b>. Maks. <b>{crew[c.id].length} sesi bersamaan</b>; jam tetap bisa dipilih selama minimal 1 fotografer bebas.</>
+                ) : (
+                  <>Belum ada fotografer yang menerima sesi di kota ini: jadwal dihitung <b>1 sesi sekaligus</b>. Atur di Tim &amp; Role → Jadwal &amp; area, atau fotografer mengaktifkannya di Profil.</>
+                )}
+              </p>
               <CityForm city={c} />
               <ActionForm
                 action={deleteCity}
