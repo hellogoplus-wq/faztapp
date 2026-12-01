@@ -24,7 +24,7 @@ export default async function EmailSettings() {
           <p className="flex items-start gap-2 text-sm" data-testid="email-status">
             <CheckCircle2 className="mt-0.5 size-4 text-emerald-600" />
             <span>
-              Aktif ({status.mode === "log" ? "mode uji: email hanya dicatat, tidak dikirim" : `SMTP ${status.host}`}). Pengirim: <b>{status.from}</b>
+              Aktif ({status.mode === "log" ? "mode uji: email hanya dicatat, tidak dikirim" : `SMTP ${status.host}:${status.port}`}). Pengirim: <b>{status.from}</b>
             </span>
           </p>
         ) : (
@@ -36,6 +36,16 @@ export default async function EmailSettings() {
                 Isi environment di Coolify lalu Redeploy: <code>SMTP_HOST</code>, <code>SMTP_PORT</code>, <code>SMTP_USER</code>, <code>SMTP_PASS</code>, <code>EMAIL_FROM</code> (mis. <code>Fazt Photo &lt;halo@fazt.photo&gt;</code>). Panduan di <code>docs/EMAIL.md</code>.
               </p>
             </div>
+          </div>
+        )}
+        {status.mode === "smtp" && (
+          <div className="mt-3 rounded-xl bg-muted/50 p-3 text-xs" data-testid="smtp-diagnose">
+            <p className="font-semibold">Diagnosa login SMTP</p>
+            <ul className="mt-1 space-y-0.5 text-muted-foreground">
+              <li>Username: <b className="text-foreground">{status.user ?? "(kosong)"}</b>{status.user && !status.from.includes(status.user) ? " · beda dengan alamat pengirim, Titan/Gmail biasanya menolak" : ""}</li>
+              <li>Password: {status.passLength} karakter{status.passTrimmed ? " · ada spasi di awal/akhir!" : ""}{status.passQuoted ? " · diapit tanda kutip, hapus kutipnya!" : ""}</li>
+              <li>Error 535 = username/password ditolak server. Cocokkan panjang password di atas dengan password asli. Jika password mengandung <code>$</code>, di Coolify centang <b>Is Literal</b> (tanda $ dianggap variabel dan terpotong).</li>
+            </ul>
           </div>
         )}
         <ActionForm action={sendTestEmail} submitLabel="Kirim email tes" submitSize="default" submitVariant="outline" className="mt-4 flex-row items-end gap-2">

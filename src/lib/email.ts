@@ -13,6 +13,12 @@ export function emailStatus() {
     configured: logMode() || !!process.env.SMTP_HOST,
     mode: logMode() ? "log" : process.env.SMTP_HOST ? "smtp" : "off",
     host: process.env.SMTP_HOST ?? null,
+    port: Number(process.env.SMTP_PORT || 587),
+    user: process.env.SMTP_USER ?? null,
+    // Panjang & ciri password (bukan isinya) untuk membantu cek salah ketik / tanda $ yang terpotong di Coolify.
+    passLength: process.env.SMTP_PASS?.length ?? 0,
+    passTrimmed: !!process.env.SMTP_PASS && process.env.SMTP_PASS !== process.env.SMTP_PASS.trim(),
+    passQuoted: /^["'].*["']$/.test(process.env.SMTP_PASS ?? ""),
     from: fromAddress(),
   };
 }

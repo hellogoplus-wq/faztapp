@@ -28,6 +28,7 @@ COPY --from=build --chown=node:node /app/.next ./.next
 COPY --from=build --chown=node:node /app/public ./public
 COPY --from=build --chown=node:node /app/prisma ./prisma
 COPY --from=build --chown=node:node /app/src ./src
+COPY --from=build --chown=node:node /app/scripts ./scripts
 COPY --chown=node:node docker-entrypoint.sh ./
 RUN mkdir -p /app/storage && chown node:node /app/storage && chmod +x docker-entrypoint.sh
 USER node

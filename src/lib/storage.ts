@@ -53,11 +53,22 @@ class LocalStorage implements Storage {
   }
 }
 
+export function s3Endpoint(): string | undefined {
+  const raw = process.env.S3_ENDPOINT?.trim();
+  if (!raw) return undefined;
+  try {
+    return new URL(raw).origin;
+  } catch {
+    return raw;
+  }
+}
+
 class S3Storage implements Storage {
   private client: S3Client;
   constructor(private bucket: string) {
     this.client = new S3Client({
-      endpoint: process.env.S3_ENDPOINT || undefined,
+      // Dashboard R2 menampilkan ".../<bucket>": cukup ambil origin-nya (https://<akun>.r2.cloudflarestorage.com).
+      endpoint: s3Endpoint(),
       region: process.env.S3_REGION || "auto",
       forcePathStyle: process.env.S3_FORCE_PATH_STYLE === "true",
       credentials: {

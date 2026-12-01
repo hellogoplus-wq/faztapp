@@ -26,3 +26,12 @@ Setelah aktif, buka **Panel → Email**:
 **Lupa password (OTP):** klien di `/lupa-password`, tim di `/admin/lupa-password` (link "Lupa password?" di halaman login). Kode 6 angka, berlaku 10 menit, maks. 5 percobaan, maks. 3 kode per 15 menit. Jawaban selalu sama walau email tidak terdaftar (aman dari tebak-tebakan akun).
 
 Untuk uji/dev tanpa SMTP: `EMAIL_TRANSPORT=log` (email hanya dicatat di log, tidak terkirim). **Jangan dipakai di produksi.**
+
+## Gagal kirim? (lihat Panel → Email → Log & Diagnosa login SMTP)
+- **535 5.7.8 authentication failed**: username/password ditolak.
+  - `SMTP_USER` harus alamat email **lengkap** (mis. `hi@fazt.photo`), sama dengan alamat di `EMAIL_FROM`.
+  - Cocokkan **panjang password** di panel diagnosa dengan password asli. Beda? Password mengandung `$` → di Coolify centang **Is Literal** pada `SMTP_PASS` (tanpa itu, `$abc` dianggap variabel dan terpotong). Jangan apit password dengan tanda kutip.
+  - Pastikan bisa login ke webmail Titan dengan password yang sama; reset password mailbox bila ragu.
+  - Titan: cek pengaturan mailbox/akses aplikasi pihak ketiga (IMAP/SMTP) aktif; akun Titan dari hosting tertentu perlu diaktifkan dulu di panel hosting.
+- **Timeout / connection refused**: coba `SMTP_PORT=587` (STARTTLS) bila 465 diblokir.
+- Titan: `SMTP_HOST=smtp.titan.email`, port **465** (SSL) atau **587**.
