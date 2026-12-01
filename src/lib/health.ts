@@ -36,10 +36,17 @@ async function emailCheck(): Promise<Check & { failed24h: number; sent24h: numbe
   const stats = `${sent24h} terkirim, ${failed24h} gagal (24 jam)`;
   if (st.mode === "off") return { ok: false, label: "Belum diatur", detail: "Isi SMTP_HOST, SMTP_USER, SMTP_PASS di Coolify", sent24h, failed24h };
   if (st.mode === "log") return { ok: true, label: "Mode uji", detail: `Email hanya dicatat (EMAIL_TRANSPORT=log) · ${stats}`, sent24h, failed24h };
-  const { v, ms } = await timed(() => verifySmtp());
+  const { v, ms } = await timed(() => verifySmtp(10000));
   return v.ok
     ? { ok: true, label: "Aktif", detail: `${st.host}:${st.port} · login OK · ${stats}`, ms, sent24h, failed24h }
-    : { ok: false, label: "Gagal login", detail: `${st.host}:${st.port} · ${v.error}`, ms, sent24h, failed24h };
+    : {
+        ok: false,
+        label: /timeout|ETIMEDOUT|ECONNREFUSED|ENOTFOUND/i.test(v.error ?? "") ? "Tidak tersambung" : "Gagal login",
+        detail: `${st.host}:${st.port} · ${/timeout/i.test(v.error ?? "") ? "server tidak menjawab dalam 10 detik (coba port 465)" : v.error}`,
+        ms,
+        sent24h,
+        failed24h,
+      };
 }
 
 type StorageCheck = Check & { driver: string; usedBytes: number; photos: number; totalBytes?: number; freeBytes?: number; quotaBytes?: number };
