@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { FileDown } from "lucide-react";
 import { notFound } from "next/navigation";
 import { Wand2 } from "lucide-react";
 import { CalendarDays, ExternalLink, Heart, MapPin, MessageCircle, Star, Timer, Trash2, UserRound } from "lucide-react";
@@ -325,6 +326,9 @@ export default async function BookingDetail({ params }: { params: Promise<{ id: 
             ))}
             <div className="flex justify-between gap-3 py-2 font-semibold"><dt>Sisa</dt><dd className="tabular-nums" data-testid="due">{rupiah(due)}</dd></div>
           </dl>
+          <a href={`/api/b/${b.code}/invoice`} download className="mt-3 inline-flex items-center gap-1.5 text-sm font-semibold text-primary hover:underline" data-testid="admin-invoice-download">
+            <FileDown className="size-4" /> Download invoice (PDF)
+          </a>
           {b.onlinePayments.length > 0 && (
             <div className="mt-3 rounded-xl bg-muted/40 p-3 text-xs" data-testid="admin-online-payments">
               <p className="font-semibold">Invoice online (Sakurupiah)</p>

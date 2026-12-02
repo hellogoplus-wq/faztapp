@@ -22,6 +22,7 @@ import { TrackEvent } from "@/components/marketing/track-event";
 import { cookies } from "next/headers";
 import { canReview } from "@/lib/review-pure";
 import { submitReview } from "./actions";
+import { FileDown } from "lucide-react";
 import { AutoRefresh } from "@/components/site/auto-refresh";
 import { OnlinePay } from "@/components/pay/online-pay";
 import { amountDue, channelGroup, channelsFor, reconcileBooking } from "@/lib/online-pay";
@@ -252,6 +253,9 @@ export default async function BookingStatus({ params }: { params: Promise<{ code
               <dd className="tabular-nums">{rupiah(due)}</dd>
             </div>
           </dl>
+          <a href={`/api/b/${b.code}/invoice`} download className="mt-4 inline-flex h-10 items-center gap-2 rounded-full border px-4 text-sm font-semibold hover:bg-muted" data-testid="invoice-download">
+            <FileDown className="size-4" /> Download invoice (PDF)
+          </a>
         </div>
 
         {b.proofs.length > 0 && (

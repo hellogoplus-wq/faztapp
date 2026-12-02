@@ -90,6 +90,10 @@ const callback = async (body, sig) => {
   ok(sql(`select "paidAmount" from "Booking" where code='${code}'`) === String(total), "booking lunas");
   await c.reload();
   ok(!(await seen(c.locator("[data-testid=online-pay]"), 2000)), "panel bayar hilang setelah lunas");
+  const pdf = await c.request.get(`${BASE}${await c.locator("[data-testid=invoice-download]").getAttribute("href")}`);
+  const pdfText = (await pdf.body()).toString("latin1");
+  ok(pdf.ok() && pdfText.startsWith("%PDF") && pdf.headers()["content-disposition"].includes(`Invoice-${code}.pdf`), "invoice bisa di-download sebagai PDF");
+  ok(pdfText.includes("(LUNAS)") && pdfText.includes(`(${code})`), "invoice PDF berisi kode booking & status LUNAS");
 
   const owner = await ctx({ width: 1360, height: 900 });
   await owner.goto(`${BASE}/admin/login`);

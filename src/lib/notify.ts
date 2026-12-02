@@ -45,7 +45,8 @@ export async function notifyBooking(kind: NotifyKind, bookingId: string, extra: 
             `<b>${what}</b><br>${esc(when)} · Fazt ${esc(b.city.name)}<br>${esc(b.location)}`,
             `Total <b>${rupiah(b.total)}</b>. Kunci jadwal dengan DP <b>${rupiah(b.depositAmount)}</b>.`,
             ...(b.city.paymentInstructions ? [esc(b.city.paymentInstructions)] : []),
-            "Setelah transfer, upload bukti bayar di halaman booking.",
+            "Bayar online (QRIS / Virtual Account / e-wallet) di halaman booking agar langsung terkonfirmasi, atau transfer lalu upload bukti bayar.",
+            `<a href="${app}/api/b/${b.code}/invoice">Download invoice (PDF)</a>`,
           ],
           cta: { label: "Lihat booking & upload bukti", url: link },
         };
@@ -58,6 +59,7 @@ export async function notifyBooking(kind: NotifyKind, bookingId: string, extra: 
             `Pembayaran <b>${rupiah(extra.amount ?? 0)}</b> untuk ${what} (${esc(when)}) sudah kami terima.`,
             b.total - b.paidAmount > 0 ? `Sisa pelunasan: <b>${rupiah(b.total - b.paidAmount)}</b>.` : "Booking kamu sudah <b>lunas</b>.",
             b.status === "CONFIRMED" ? "Jadwal kamu terkunci. QR check-in muncul di halaman booking 2 jam sebelum sesi." : "",
+            `<a href="${app}/api/b/${b.code}/invoice">Download invoice (PDF)</a>`,
           ].filter(Boolean),
           cta: { label: "Buka halaman booking", url: link },
         };
