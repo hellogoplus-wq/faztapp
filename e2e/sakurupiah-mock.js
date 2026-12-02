@@ -6,7 +6,7 @@ const API_ID = process.env.SAKURUPIAH_API_ID || "ID-TEST";
 const KEY = process.env.SAKURUPIAH_API_KEY || "kunci-uji";
 const trx = new Map();
 const ch = (kode, nama, tipe, biaya, percent) => ({ kode, nama, minimal: "500", maksimal: "20000000", biaya, percent, tipe, logo: null, status: "Aktif", addition: { tambahan_biaya: "0", jenis: "Nominal", default_expired: "24", settlement: "H+1" }, guide: { title: "", payment_guide: "" } });
-const CHANNELS = [ch("QRIS", "QRIS", "DIRECT", "0.7", "Percent"), ch("BRIVA", "BRI Virtual-Account", "DIRECT", "4200", "Nominal"), ch("DANA", "DANA E-Wallet", "REDIRECT", "3", "Percent"), { ...ch("OVO", "OVO", "REDIRECT", "3", "Percent"), status: "Offline" }];
+const CHANNELS = [ch("QRISMU", "QRISMU", "DIRECT", "0.8", "Percent"), ch("QRIS", "QRIS", "DIRECT", "0.7", "Percent"), ch("BRIVA", "BRI Virtual-Account", "DIRECT", "4200", "Nominal"), ch("DANA", "DANA E-Wallet", "REDIRECT", "3", "Percent"), { ...ch("OVO", "OVO", "REDIRECT", "3", "Percent"), status: "Offline" }];
 const send = (res, code, obj) => {
   res.writeHead(code, { "Content-Type": "application/json" });
   res.end(JSON.stringify(obj));
@@ -52,6 +52,8 @@ http
               expired: exp,
               payment_status: "pending",
               ...(f.get("method") === "QRIS" ? { qr: "00020101021226670016COM.NOBUBANK.WWW01189360050300000898240214" + id } : {}),
+              // QRISMU: Sakurupiah mengirim link gambar QR, bukan string QRIS.
+              ...(f.get("method") === "QRISMU" ? { qr: `https://sakurupiah.id/qr/${id}.png` } : {}),
               payment_no: f.get("method") === "BRIVA" ? 8881234567890 : "",
               checkout_url: `https://sakurupiah.id/invoice/${id}`,
             },

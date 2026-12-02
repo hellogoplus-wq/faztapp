@@ -37,6 +37,7 @@ const callback = async (body, sig) => {
   const ctx = async (vp = { width: 430, height: 932 }) => {
     const p = await (await browser.newContext({ viewport: vp })).newPage();
     p.on("pageerror", (e) => errors.push(`${p.url()} → ${e.message.slice(0, 90)}`));
+    p.route("https://sakurupiah.id/qr/**", (r) => r.fulfill({ contentType: "image/png", body: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=", "base64") }));
     return p;
   };
   const c = await ctx();
@@ -59,7 +60,13 @@ const callback = async (body, sig) => {
   const pay = c.locator("[data-testid=online-pay]");
   ok(await seen(pay), "halaman booking: panel 'Bayar online'");
   ok(await seen(pay.getByRole("radio", { name: /Bayar DP/ })) && await seen(pay.getByRole("radio", { name: /Bayar lunas/ })), "pilihan bayar DP atau lunas");
-  ok((await pay.locator("[data-testid=pay-channel]").count()) === 3, "channel aktif tampil (QRIS, VA, e-wallet), channel offline disembunyikan");
+  ok((await pay.locator("[data-testid=pay-channel]").count()) === 4, "channel aktif tampil (QRIS, VA, e-wallet), channel offline disembunyikan");
+  // QRISMU: qr berupa link gambar → ditampilkan apa adanya (tidak di-encode ulang jadi QR palsu). Lalu ganti metode.
+  await pay.locator("[data-testid=pay-channel][data-code=QRISMU]").click();
+  const img = c.locator("[data-testid=online-qr]");
+  ok(await seen(img, 15000) && (await img.getAttribute("src")).startsWith("https://sakurupiah.id/qr/"), "QR dari link Sakurupiah ditampilkan apa adanya (bisa di-scan)");
+  await c.getByRole("button", { name: "Ganti metode" }).click();
+  ok(await seen(c.locator("[data-testid=online-pay]"), 15000), "ganti metode → kembali ke pilihan channel tanpa error");
   await pay.locator("[data-testid=pay-channel][data-code=QRIS]").click();
   const inv = c.locator("[data-testid=online-invoice]");
   ok(await seen(inv.locator("[data-testid=online-qr]"), 15000), "invoice QRIS dibuat → kode QR tampil (signature diterima Sakurupiah)");

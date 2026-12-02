@@ -32,6 +32,19 @@ const PROOF_LABEL = { PENDING: "Sedang dicek", APPROVED: "Diterima", REJECTED: "
 const PROOF_CLASS = { PENDING: "bg-amber-500/15 text-amber-700", APPROVED: "bg-emerald-500/15 text-emerald-700", REJECTED: "bg-destructive/10 text-destructive" } as const;
 
 export const dynamic = "force-dynamic";
+
+/**
+ * Kolom "qr" dari Sakurupiah bisa berupa link gambar QR, gambar base64, atau string QRIS (EMVCo, diawali 000201).
+ * Hanya string QRIS yang boleh di-encode ulang jadi QR; selain itu tampilkan apa adanya.
+ * Bentuk lain (tidak dikenal) → tidak ditampilkan; klien diarahkan ke halaman pembayaran Sakurupiah.
+ */
+async function qrImage(raw: string | null) {
+  const q = raw?.trim();
+  if (!q) return null;
+  if (/^https?:\/\//i.test(q) || q.startsWith("data:image/")) return q;
+  if (/^0002\d{2}/.test(q) && q.length > 60) return QRCode.toDataURL(q, { margin: 2, width: 480, errorCorrectionLevel: "M" });
+  return null;
+}
 export const metadata = { title: "Booking kamu", robots: { index: false } };
 
 export default async function BookingStatus({ params }: { params: Promise<{ code: string }> }) {
@@ -91,6 +104,7 @@ export default async function BookingStatus({ params }: { params: Promise<{ code
     }
   }
   const showOnline = onlineDue > 0 && (!!pendingOnline || payOptions.some((o) => payChannels[o.key].length > 0));
+  const pendingQr = pendingOnline ? await qrImage(pendingOnline.qr) : null;
   const pendingView = pendingOnline
     ? {
         methodName: pendingOnline.methodName ?? pendingOnline.method,
@@ -98,10 +112,10 @@ export default async function BookingStatus({ params }: { params: Promise<{ code
         amount: pendingOnline.amount,
         fee: pendingOnline.fee,
         payNo: pendingOnline.payNo,
-        qrDataUrl: pendingOnline.qr ? await QRCode.toDataURL(pendingOnline.qr, { margin: 1, width: 448 }) : null,
+        qrDataUrl: pendingQr,
         checkoutUrl: pendingOnline.checkoutUrl,
         expires: pendingOnline.expiresAt ? fmtDateTime(pendingOnline.expiresAt, tz) : null,
-        redirect: !pendingOnline.qr && !pendingOnline.payNo,
+        redirect: !pendingQr && !pendingOnline.payNo, // tanpa QR / nomor bayar → tombol utama ke halaman pembayaran Sakurupiah
       }
     : null;
   const waText = `Halo Fazt ${b.city.name}, saya ${b.client.name}. Booking ${b.code}. Berikut bukti transfer DP ${rupiah(depositDue)}.`;

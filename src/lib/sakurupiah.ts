@@ -159,6 +159,12 @@ export async function createInvoice(p: {
   });
   const d = Array.isArray(r.data) ? r.data[0] : r.data;
   if (!d?.trx_id) throw new SakurupiahError("Sakurupiah tidak mengembalikan nomor transaksi.");
+  // Log bentuk data (tanpa data rahasia) untuk diagnosa format QR / nomor bayar per channel.
+  console.info("[sakurupiah] invoice", d.payment_kode, {
+    qr: d.qr ? `${String(d.qr).slice(0, 24)}… (${String(d.qr).length} karakter)` : null,
+    payment_no: d.payment_no ? `${String(d.payment_no).slice(0, 4)}…` : null,
+    checkout: !!d.checkout_url,
+  });
   return {
     trxId: d.trx_id,
     method: d.payment_kode ?? p.method,

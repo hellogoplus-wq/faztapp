@@ -32,11 +32,18 @@ export function OnlinePay({ code, options, channels, pending }: { code: string; 
   const run = (key: string, fn: () => Promise<{ ok?: string; error?: string }>) => {
     setBusy(key);
     start(async () => {
-      const r = await fn();
-      setBusy(null);
-      if (r.error) toast.error(r.error);
-      else if (r.ok) toast.success(r.ok);
-      router.refresh();
+      // Jangan biarkan error jaringan / versi halaman lama (setelah deploy) membuat halaman crash.
+      try {
+        const r = await fn();
+        if (r?.error) toast.error(r.error);
+        else if (r?.ok) toast.success(r.ok);
+        router.refresh();
+      } catch {
+        toast.error("Koneksi terputus atau halaman perlu dimuat ulang. Memuat ulang…");
+        setTimeout(() => window.location.reload(), 1200);
+      } finally {
+        setBusy(null);
+      }
     });
   };
 
@@ -51,7 +58,7 @@ export function OnlinePay({ code, options, channels, pending }: { code: string; 
         {pending.fee > 0 && <p className="-mt-3 text-xs text-muted-foreground">termasuk biaya layanan {rp(pending.fee)}</p>}
         {pending.qrDataUrl && (
           <div className="flex flex-col items-center gap-2 rounded-2xl border bg-white p-4">
-            <img src={pending.qrDataUrl} alt="QRIS pembayaran" className="size-56" data-testid="online-qr" />
+            <img src={pending.qrDataUrl} alt="QRIS pembayaran" className="size-64 max-w-full object-contain [image-rendering:pixelated]" data-testid="online-qr" />
             <p className="text-center text-xs text-neutral-600">Scan dengan aplikasi bank / e-wallet apa pun yang mendukung QRIS.</p>
           </div>
         )}
@@ -76,8 +83,8 @@ export function OnlinePay({ code, options, channels, pending }: { code: string; 
         )}
         <div className="flex flex-wrap gap-2">
           {pending.checkoutUrl && (
-            <a href={pending.checkoutUrl} target={pending.redirect ? "_self" : "_blank"} rel="noreferrer" className={cn("inline-flex h-11 items-center gap-2 rounded-full px-5 text-sm font-semibold", pending.redirect ? "bg-primary text-primary-foreground hover:bg-primary/90" : "border hover:bg-muted")}>
-              <ExternalLink className="size-4" /> {pending.redirect ? `Lanjut bayar di ${pending.methodName}` : "Buka halaman pembayaran"}
+            <a href={pending.checkoutUrl} target={pending.redirect ? "_self" : "_blank"} rel="noreferrer" data-testid="online-checkout" className={cn("inline-flex h-11 items-center gap-2 rounded-full px-5 text-sm font-semibold", pending.redirect ? "bg-primary text-primary-foreground hover:bg-primary/90" : "border hover:bg-muted")}>
+              <ExternalLink className="size-4" /> {pending.redirect ? (/QRIS/i.test(pending.method) ? "Tampilkan QRIS untuk dibayar" : `Lanjut bayar di ${pending.methodName}`) : "Buka halaman pembayaran"}
             </a>
           )}
           <button type="button" disabled={!!busy} onClick={() => run("check", () => checkOnlinePay(code))} className="inline-flex h-11 items-center gap-2 rounded-full bg-primary px-5 text-sm font-semibold text-primary-foreground hover:bg-primary/90 disabled:opacity-60">
