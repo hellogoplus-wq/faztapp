@@ -32,6 +32,7 @@ import {
   Users,
   Contact,
   UserPlus,
+  CreditCard,
   X,
 } from "lucide-react";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -66,7 +67,7 @@ import { ThemeProvider, useTheme } from "@/components/watermelon/demostack-dashb
 // Kerangka dari registry "demostack-dashboard" (watermelon), diadaptasi untuk Fazt:
 // menu Fazt, navigasi Next.js, data user asli, notifikasi SLA, dan pencarian booking.
 
-const ICONS = { marketing: TrendingUp, email: Mail, preset: Palette, finance: Wallet, review: Star, promo: Megaphone, faq: CircleHelp, calendar: CalendarDays, portfolio: Images, coupon: TicketPercent, home: Home, bookings: BookImage, catalog: LayoutGrid, pricing: Tags, cities: MapPin, team: Users, camera: Camera, account: UserCog, site: Globe, clients: Contact, recruit: UserPlus };
+const ICONS = { marketing: TrendingUp, email: Mail, preset: Palette, finance: Wallet, review: Star, promo: Megaphone, faq: CircleHelp, calendar: CalendarDays, portfolio: Images, coupon: TicketPercent, home: Home, bookings: BookImage, catalog: LayoutGrid, pricing: Tags, cities: MapPin, team: Users, camera: Camera, account: UserCog, site: Globe, clients: Contact, recruit: UserPlus, payment: CreditCard };
 export type IconKey = keyof typeof ICONS;
 export type NavItem = { href: string; label: string; icon: IconKey; group: "Operasional" | "Pengaturan" };
 export type Alert = { id: string; title: string; description: string; href: string };

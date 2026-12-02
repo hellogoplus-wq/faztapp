@@ -1,0 +1,113 @@
+// Uji pembayaran online Sakurupiah (server tiruan): pilih channel → invoice → callback ber-signature → booking terkonfirmasi.
+// Server app harus jalan dengan SAKURUPIAH_API_ID=ID-TEST SAKURUPIAH_API_KEY=kunci-uji SAKURUPIAH_BASE_URL=http://localhost:4777 EMAIL_TRANSPORT=log
+//   node e2e/sakurupiah-mock.js 4777 & BASE_URL=http://localhost:3000 node e2e/payment.js
+const { chromium } = require("playwright");
+const { execFileSync } = require("child_process");
+const crypto = require("crypto");
+
+const BASE = process.env.BASE_URL || "http://localhost:3000";
+const MOCK = process.env.MOCK_URL || "http://localhost:4777";
+const KEY = process.env.SAKURUPIAH_API_KEY || "kunci-uji";
+const DB = process.env.TEST_DATABASE_URL || "postgresql://fazt:fazt@localhost:5432/fazt";
+const ADMIN_EMAIL = process.env.ADMIN_EMAIL || "owner@fazt.photo";
+const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || "ganti-password-ini";
+const RUN = Date.now().toString(36).slice(-5).toLowerCase();
+const OFF = 400 + Math.floor(Math.random() * 5000);
+const day = (n) => new Date(Date.now() + (n + OFF) * 86400000).toISOString().slice(0, 10);
+const sql = (q) => execFileSync("psql", [DB, "-qtAc", q]).toString().trim();
+const seen = (loc, timeout = 10000) => loc.first().waitFor({ timeout }).then(() => true).catch(() => false);
+const ok = (cond, msg) => {
+  if (!cond) throw new Error("GAGAL: " + msg);
+  console.log("✓", msg);
+};
+const toast = (page, text) => seen(page.locator("[data-sonner-toast]", { hasText: text }), 15000);
+const callback = async (body, sig) => {
+  const raw = JSON.stringify(body);
+  const r = await fetch(`${BASE}/api/payments/sakurupiah/callback`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Callback-Event": "payment_status", "X-Callback-Signature": sig ?? crypto.createHmac("sha256", KEY).update(raw).digest("hex") },
+    body: raw,
+  });
+  return { status: r.status, json: await r.json() };
+};
+
+(async () => {
+  const browser = await chromium.launch();
+  const errors = [];
+  const ctx = async (vp = { width: 430, height: 932 }) => {
+    const p = await (await browser.newContext({ viewport: vp })).newPage();
+    p.on("pageerror", (e) => errors.push(`${p.url()} → ${e.message.slice(0, 90)}`));
+    return p;
+  };
+  const c = await ctx();
+  await c.goto(`${BASE}/kota/manado`);
+  await c.locator("[data-testid=package]", { hasText: "1 jam" }).first().getByRole("link", { name: "Booking" }).click();
+  await c.waitForURL(/\/booking/);
+  await c.fill("#date", day(1));
+  await c.locator(`[data-slot="10:00"]`).click();
+  await c.fill("#location", "Taman Kesatuan Bangsa");
+  await c.fill("#name", `Bayar ${RUN}`);
+  await c.fill("#phone", "081234567890");
+  const email = `bayar-${RUN}@uji.fazt.photo`;
+  await c.fill("#email", email);
+  await c.fill("#password", "rahasia88");
+  await c.getByRole("button", { name: "Kirim booking" }).click();
+  await c.waitForURL(/\/b\/FZ-/);
+  const code = c.url().split("/b/")[1].split("?")[0];
+  const [total, dp] = sql(`select total||'|'||"depositAmount" from "Booking" where code='${code}'`).split("|").map(Number);
+
+  const pay = c.locator("[data-testid=online-pay]");
+  ok(await seen(pay), "halaman booking: panel 'Bayar online'");
+  ok(await seen(pay.getByRole("radio", { name: /Bayar DP/ })) && await seen(pay.getByRole("radio", { name: /Bayar lunas/ })), "pilihan bayar DP atau lunas");
+  ok((await pay.locator("[data-testid=pay-channel]").count()) === 3, "channel aktif tampil (QRIS, VA, e-wallet), channel offline disembunyikan");
+  await pay.locator("[data-testid=pay-channel][data-code=QRIS]").click();
+  const inv = c.locator("[data-testid=online-invoice]");
+  ok(await seen(inv.locator("[data-testid=online-qr]"), 15000), "invoice QRIS dibuat → kode QR tampil (signature diterima Sakurupiah)");
+  ok((await inv.locator("[data-testid=online-amount]").innerText()).includes(dp.toLocaleString("id-ID")), `nominal DP ${dp}`);
+  const op = sql(`select "merchantRef"||'|'||"trxId" from "OnlinePayment" o join "Booking" b on b.id=o."bookingId" where b.code='${code}' and o.method='QRIS'`).split("|");
+  const last = await (await fetch(`${MOCK}/_last`)).json();
+  ok(last.callback_url === `${process.env.APP_URL || BASE}/api/payments/sakurupiah/callback` || last.callback_url.endsWith("/api/payments/sakurupiah/callback"), "callback_url dikirim ke Sakurupiah");
+
+  ok((await callback({ trx_id: op[1], merchant_ref: op[0], status: "berhasil", status_kode: 1 }, "deadbeef")).status === 401, "callback dengan signature palsu ditolak");
+  const cb = await callback({ trx_id: op[1], merchant_ref: op[0], status: "berhasil", status_kode: 1 });
+  ok(cb.status === 200 && cb.json.success === true, "callback valid diterima (success: true)");
+  ok((await callback({ trx_id: op[1], merchant_ref: op[0], status: "berhasil", status_kode: 1 })).json.success === true, "callback ganda aman");
+  ok(sql(`select count(*)||'|'||sum(amount) from "Payment" p join "Booking" b on b.id=p."bookingId" where b.code='${code}'`) === `1|${dp}`, "pembayaran tercatat sekali (tidak dobel)");
+  ok(sql(`select status from "Booking" where code='${code}'`) === "CONFIRMED", "booking otomatis terkonfirmasi");
+  ok(await seen(c.locator("[data-testid=online-pay]"), 20000), "halaman klien berubah otomatis (tanpa reload) → tersisa pelunasan");
+  for (let i = 0; i < 30 && !sql(`select id from "EmailLog" where "to"='${email}' and kind='paymentReceived' limit 1`); i++) await new Promise((r) => setTimeout(r, 300));
+  ok(!!sql(`select id from "EmailLog" where "to"='${email}' and kind='paymentReceived' limit 1`), "email 'Pembayaran diterima' ke klien");
+
+  // Pelunasan via VA, status dicek manual ("Saya sudah bayar") tanpa callback.
+  await c.locator("[data-testid=pay-channel][data-code=BRIVA]").click();
+  ok(await seen(c.locator("[data-testid=online-payno]", { hasText: "8881234567890" }), 15000), "invoice VA: nomor Virtual Account tampil");
+  const trx2 = sql(`select "trxId" from "OnlinePayment" o join "Booking" b on b.id=o."bookingId" where b.code='${code}' and o.method='BRIVA'`);
+  await c.getByRole("button", { name: "Saya sudah bayar" }).click();
+  ok(await toast(c, "belum terdeteksi"), "belum bayar → 'belum terdeteksi'");
+  await fetch(`${MOCK}/_set?trx=${trx2}&status=berhasil`);
+  await c.getByRole("button", { name: "Saya sudah bayar" }).click();
+  ok(await toast(c, "Pembayaran diterima"), "sudah bayar → cek status ke Sakurupiah → diterima");
+  ok(sql(`select "paidAmount" from "Booking" where code='${code}'`) === String(total), "booking lunas");
+  await c.reload();
+  ok(!(await seen(c.locator("[data-testid=online-pay]"), 2000)), "panel bayar hilang setelah lunas");
+
+  const owner = await ctx({ width: 1360, height: 900 });
+  await owner.goto(`${BASE}/admin/login`);
+  await owner.fill("#email", ADMIN_EMAIL);
+  await owner.fill("#password", ADMIN_PASSWORD);
+  await owner.click("button[type=submit]");
+  await owner.waitForURL(`${BASE}/admin`);
+  await owner.goto(`${BASE}/admin/pembayaran`);
+  ok(await seen(owner.locator("[data-testid=gateway-status]", { hasText: "Terhubung" })), "admin: status Sakurupiah terhubung");
+  ok(await seen(owner.locator("[data-testid=gateway-balance]", { hasText: "1.050.000" })), "admin: saldo merchant");
+  ok(await seen(owner.locator("[data-testid=online-transactions]", { hasText: code })), "admin: daftar transaksi online");
+  await owner.goto(`${BASE}/admin/bookings?q=${code}`);
+  await owner.locator("tbody a").first().click();
+  ok(await seen(owner.locator("[data-testid=admin-online-payments]", { hasText: "lunas" })), "admin booking: riwayat invoice online");
+  ok(errors.length === 0, `tidak ada error JS ${errors.join(" | ")}`);
+  await browser.close();
+  console.log("\nSEMUA UJI PEMBAYARAN ONLINE LOLOS");
+})().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});

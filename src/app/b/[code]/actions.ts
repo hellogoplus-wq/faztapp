@@ -180,3 +180,50 @@ export async function getRescheduleSlots(code: string, date: string): Promise<{ 
     return { slots: [], offDay: false, error: e instanceof Error ? e.message : "Gagal memuat jadwal" };
   }
 }
+
+// ───────── Pembayaran online (Sakurupiah) ─────────
+
+/** Buat invoice pembayaran online. Cukup dengan link booking (tanpa login), seperti link invoice biasa. */
+export async function startOnlinePay(code: string, method: string, opt: "dp" | "full"): Promise<FormState> {
+  try {
+    const b = await db.booking.findUnique({ where: { code } });
+    if (!b) return { error: "Booking tidak ditemukan" };
+    const { startOnlinePayment } = await import("@/lib/online-pay");
+    await startOnlinePayment(b.id, method, opt === "full" ? "full" : "dp");
+    revalidatePath(`/b/${code}`);
+    return { ok: "Invoice dibuat. Selesaikan pembayaran sebelum batas waktu." };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+/** Klien menekan "Saya sudah bayar": cek status langsung ke Sakurupiah. */
+export async function checkOnlinePay(code: string): Promise<FormState> {
+  try {
+    const b = await db.booking.findUnique({ where: { code } });
+    if (!b) return { error: "Booking tidak ditemukan" };
+    await db.onlinePayment.updateMany({ where: { bookingId: b.id, status: "PENDING" }, data: { checkedAt: null } });
+    const { reconcileBooking } = await import("@/lib/online-pay");
+    await reconcileBooking(b.id);
+    const last = await db.onlinePayment.findFirst({ where: { bookingId: b.id }, orderBy: { updatedAt: "desc" } });
+    revalidatePath(`/b/${code}`);
+    if (last?.status === "PAID") return { ok: "Pembayaran diterima! Terima kasih 🙌" };
+    if (last?.status === "EXPIRED") return { error: "Invoice sudah kedaluwarsa. Silakan buat pembayaran baru." };
+    return { error: "Pembayaran belum terdeteksi. Jika sudah bayar, tunggu 1–2 menit lalu cek lagi." };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+/** Batalkan invoice yang menunggu di sisi Fazt (mis. ingin ganti metode). Invoice di Sakurupiah kedaluwarsa sendiri. */
+export async function cancelOnlinePay(code: string): Promise<FormState> {
+  try {
+    const b = await db.booking.findUnique({ where: { code } });
+    if (!b) return { error: "Booking tidak ditemukan" };
+    await db.onlinePayment.updateMany({ where: { bookingId: b.id, status: "PENDING" }, data: { status: "FAILED" } });
+    revalidatePath(`/b/${code}`);
+    return { ok: "Silakan pilih metode pembayaran lain." };
+  } catch (e) {
+    return fail(e);
+  }
+}

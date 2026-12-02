@@ -23,6 +23,9 @@ import { cookies } from "next/headers";
 import { canReview } from "@/lib/review-pure";
 import { submitReview } from "./actions";
 import { AutoRefresh } from "@/components/site/auto-refresh";
+import { OnlinePay } from "@/components/pay/online-pay";
+import { amountDue, channelGroup, channelsFor, reconcileBooking } from "@/lib/online-pay";
+import QRCode from "qrcode";
 
 const PROOF_LABEL = { PENDING: "Sedang dicek", APPROVED: "Diterima", REJECTED: "Ditolak" } as const;
 const PROOF_CLASS = { PENDING: "bg-amber-500/15 text-amber-700", APPROVED: "bg-emerald-500/15 text-emerald-700", REJECTED: "bg-destructive/10 text-destructive" } as const;
@@ -60,6 +63,46 @@ export default async function BookingStatus({ params }: { params: Promise<{ code
   const live = b.status === "CONFIRMED" || b.checkedOutAt ? await liveState(b.code) : null;
   const due = b.total - b.paidAmount;
   const depositDue = Math.max(0, b.depositAmount - b.paidAmount);
+  // ── Pembayaran online ──
+  // Cadangan bila callback belum sampai: cek status invoice yang menunggu (maks. ±4 detik).
+  if (await db.onlinePayment.count({ where: { bookingId: b.id, status: "PENDING" } })) {
+    await Promise.race([reconcileBooking(b.id), new Promise((r) => setTimeout(r, 4000))]).catch(() => {});
+  }
+  const fresh = await db.booking.findUniqueOrThrow({ where: { id: b.id }, select: { paidAmount: true, status: true } });
+  if (fresh.paidAmount !== b.paidAmount) Object.assign(b, fresh); // pembayaran baru masuk saat cek status
+  const onlineDue = b.status === "CANCELLED" ? 0 : b.total - b.paidAmount;
+  const pendingOnline = await db.onlinePayment.findFirst({
+    where: { bookingId: b.id, status: "PENDING", OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }] },
+    orderBy: { createdAt: "desc" },
+  });
+  let payOptions: { key: "dp" | "full"; label: string; amount: number }[] = [];
+  let payChannels: Record<"dp" | "full", { code: string; name: string; group: string; logo: string | null; fee: number; type: "DIRECT" | "REDIRECT" }[]> = { dp: [], full: [] };
+  if (onlineDue > 0 && !pendingOnline) {
+    const dp = amountDue(b, "dp"), full = amountDue(b, "full");
+    payOptions = dp.amount < full.amount ? [{ key: "dp", label: "Bayar DP", amount: dp.amount }, { key: "full", label: "Bayar lunas", amount: full.amount }] : [{ key: "full", label: full.kind === "DP" ? "Bayar DP" : "Pelunasan", amount: full.amount }];
+    try {
+      for (const o of payOptions) {
+        payChannels[o.key] = (await channelsFor(o.amount)).map((c) => ({ code: c.code, name: c.name, group: channelGroup(c), logo: c.logo, fee: c.customerFee, type: c.type }));
+      }
+    } catch (e) {
+      console.error("[sakurupiah] channel", (e as Error).message);
+      payChannels = { dp: [], full: [] };
+    }
+  }
+  const showOnline = onlineDue > 0 && (!!pendingOnline || payOptions.some((o) => payChannels[o.key].length > 0));
+  const pendingView = pendingOnline
+    ? {
+        methodName: pendingOnline.methodName ?? pendingOnline.method,
+        method: pendingOnline.method,
+        amount: pendingOnline.amount,
+        fee: pendingOnline.fee,
+        payNo: pendingOnline.payNo,
+        qrDataUrl: pendingOnline.qr ? await QRCode.toDataURL(pendingOnline.qr, { margin: 1, width: 448 }) : null,
+        checkoutUrl: pendingOnline.checkoutUrl,
+        expires: pendingOnline.expiresAt ? fmtDateTime(pendingOnline.expiresAt, tz) : null,
+        redirect: !pendingOnline.qr && !pendingOnline.payNo,
+      }
+    : null;
   const waText = `Halo Fazt ${b.city.name}, saya ${b.client.name}. Booking ${b.code}. Berikut bukti transfer DP ${rupiah(depositDue)}.`;
   const published = b.status === "PUBLISHED" || b.status === "COMPLETED";
 
@@ -67,7 +110,7 @@ export default async function BookingStatus({ params }: { params: Promise<{ code
     <div className="bg-paper">
       <SiteHeader />
       {/* Menunggu tim mengecek bukti bayar / reschedule → halaman ikut berubah tanpa reload manual. */}
-      {(pendingProof > 0 || !!pendingRs) && <AutoRefresh seconds={15} />}
+      {(pendingProof > 0 || !!pendingRs || !!pendingOnline) && <AutoRefresh seconds={pendingOnline ? 10 : 15} />}
       {justBooked && <TrackEvent event="Lead" eventId={`lead-${b.code}`} params={{ value: b.total, content_name: `${b.package.service.name} · ${b.package.name}`, content_category: b.city.name }} />}
       <main className="mx-auto max-w-2xl space-y-5 px-4 py-10">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -98,7 +141,11 @@ export default async function BookingStatus({ params }: { params: Promise<{ code
               {b.city.paymentInstructions && (
                 <p className="mt-1 text-sm whitespace-pre-line text-muted-foreground">{b.city.paymentInstructions}</p>
               )}
-              <p className="mt-1 text-sm text-muted-foreground">Setelah transfer, upload bukti bayar di bawah. Jadwal terkunci setelah tim mengonfirmasi.</p>
+              <p className="mt-1 text-sm text-muted-foreground">
+                {showOnline
+                  ? "Bayar online di bawah (QRIS, Virtual Account, e-wallet): jadwal langsung terkunci otomatis. Bisa juga transfer manual lalu upload bukti."
+                  : "Setelah transfer, upload bukti bayar di bawah. Jadwal terkunci setelah tim mengonfirmasi."}
+              </p>
             </div>
           </div>
         )}
@@ -228,8 +275,15 @@ export default async function BookingStatus({ params }: { params: Promise<{ code
           </div>
         )}
 
-        {b.status !== "CANCELLED" && due - pendingProof > 0 && (
+        {showOnline && (
+          <div className="rounded-3xl border-2 border-primary/30 bg-background p-6" id="bayar">
+            <OnlinePay code={b.code} options={payOptions} channels={payChannels} pending={pendingView} />
+          </div>
+        )}
+
+        {b.status !== "CANCELLED" && due - pendingProof > 0 && !pendingOnline && (
           <div className="rounded-3xl border bg-background p-6" data-testid="proof-form">
+            {showOnline && <p className="mb-3 text-sm font-semibold text-muted-foreground">Atau transfer manual & upload bukti</p>}
             {mine ? (
               <ProofForm
                 code={b.code}

@@ -1,0 +1,138 @@
+"use client";
+
+import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { toast } from "sonner";
+import { Check, Copy, ExternalLink, Loader2, QrCode, RefreshCw } from "lucide-react";
+import { cancelOnlinePay, checkOnlinePay, startOnlinePay } from "@/app/b/[code]/actions";
+import { cn } from "@/lib/utils";
+
+type Ch = { code: string; name: string; group: string; logo: string | null; fee: number; type: "DIRECT" | "REDIRECT" };
+type Pending = {
+  methodName: string;
+  method: string;
+  amount: number;
+  fee: number;
+  payNo: string | null;
+  qrDataUrl: string | null;
+  checkoutUrl: string | null;
+  expires: string | null;
+  redirect: boolean;
+};
+const rp = (n: number) => `Rp${n.toLocaleString("id-ID")}`;
+
+export function OnlinePay({ code, options, channels, pending }: { code: string; options: { key: "dp" | "full"; label: string; amount: number }[]; channels: Record<"dp" | "full", Ch[]>; pending: Pending | null }) {
+  const router = useRouter();
+  const [picked, setOpt] = useState<"dp" | "full">(options[0]?.key ?? "full");
+  // Setelah DP lunas, pilihan "DP" hilang: pakai pilihan yang masih ada.
+  const opt = options.some((o) => o.key === picked) ? picked : (options[0]?.key ?? "full");
+  const [busy, setBusy] = useState<string | null>(null);
+  const [, start] = useTransition();
+  const [copied, setCopied] = useState(false);
+  const run = (key: string, fn: () => Promise<{ ok?: string; error?: string }>) => {
+    setBusy(key);
+    start(async () => {
+      const r = await fn();
+      setBusy(null);
+      if (r.error) toast.error(r.error);
+      else if (r.ok) toast.success(r.ok);
+      router.refresh();
+    });
+  };
+
+  if (pending) {
+    return (
+      <div className="space-y-4" data-testid="online-invoice">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <p className="font-semibold">Bayar via {pending.methodName}</p>
+          {pending.expires && <p className="text-xs text-muted-foreground">Bayar sebelum {pending.expires}</p>}
+        </div>
+        <p className="font-display text-3xl tabular-nums" data-testid="online-amount">{rp(pending.amount + pending.fee)}</p>
+        {pending.fee > 0 && <p className="-mt-3 text-xs text-muted-foreground">termasuk biaya layanan {rp(pending.fee)}</p>}
+        {pending.qrDataUrl && (
+          <div className="flex flex-col items-center gap-2 rounded-2xl border bg-white p-4">
+            <img src={pending.qrDataUrl} alt="QRIS pembayaran" className="size-56" data-testid="online-qr" />
+            <p className="text-center text-xs text-neutral-600">Scan dengan aplikasi bank / e-wallet apa pun yang mendukung QRIS.</p>
+          </div>
+        )}
+        {pending.payNo && !pending.qrDataUrl && (
+          <div className="rounded-2xl border bg-muted/40 p-4">
+            <p className="text-xs text-muted-foreground">{/VA|Virtual/i.test(pending.methodName + pending.method) ? "Nomor Virtual Account" : "Kode pembayaran"}</p>
+            <div className="mt-1 flex items-center justify-between gap-3">
+              <p className="font-mono text-2xl font-bold tracking-wider" data-testid="online-payno">{pending.payNo}</p>
+              <button
+                type="button"
+                onClick={() => {
+                  navigator.clipboard?.writeText(pending.payNo!);
+                  setCopied(true);
+                  setTimeout(() => setCopied(false), 1500);
+                }}
+                className="inline-flex h-9 items-center gap-1.5 rounded-full border bg-background px-3 text-sm hover:bg-muted"
+              >
+                {copied ? <Check className="size-4" /> : <Copy className="size-4" />} Salin
+              </button>
+            </div>
+          </div>
+        )}
+        <div className="flex flex-wrap gap-2">
+          {pending.checkoutUrl && (
+            <a href={pending.checkoutUrl} target={pending.redirect ? "_self" : "_blank"} rel="noreferrer" className={cn("inline-flex h-11 items-center gap-2 rounded-full px-5 text-sm font-semibold", pending.redirect ? "bg-primary text-primary-foreground hover:bg-primary/90" : "border hover:bg-muted")}>
+              <ExternalLink className="size-4" /> {pending.redirect ? `Lanjut bayar di ${pending.methodName}` : "Buka halaman pembayaran"}
+            </a>
+          )}
+          <button type="button" disabled={!!busy} onClick={() => run("check", () => checkOnlinePay(code))} className="inline-flex h-11 items-center gap-2 rounded-full bg-primary px-5 text-sm font-semibold text-primary-foreground hover:bg-primary/90 disabled:opacity-60">
+            {busy === "check" ? <Loader2 className="size-4 animate-spin" /> : <RefreshCw className="size-4" />} Saya sudah bayar
+          </button>
+          <button type="button" disabled={!!busy} onClick={() => run("cancel", () => cancelOnlinePay(code))} className="inline-flex h-11 items-center rounded-full px-4 text-sm text-muted-foreground hover:bg-muted">
+            Ganti metode
+          </button>
+        </div>
+        <p className="text-xs text-muted-foreground">Status pembayaran diperbarui otomatis. Kamu juga dapat email konfirmasi setelah pembayaran masuk.</p>
+      </div>
+    );
+  }
+
+  const list = channels[opt] ?? [];
+  const groups = [...new Set(list.map((c) => c.group))];
+  return (
+    <div className="space-y-4" data-testid="online-pay">
+      <p className="flex items-center gap-2 font-semibold"><QrCode className="size-4 text-primary" /> Bayar online: otomatis terkonfirmasi</p>
+      {options.length > 1 && (
+        <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Nominal pembayaran">
+          {options.map((o) => (
+            <button key={o.key} type="button" role="radio" aria-checked={opt === o.key} onClick={() => setOpt(o.key)} className={cn("rounded-full border px-4 py-2 text-sm", opt === o.key ? "border-primary bg-primary text-primary-foreground" : "hover:bg-muted")}>
+              {o.label} · <b>{rp(o.amount)}</b>
+            </button>
+          ))}
+        </div>
+      )}
+      {list.length === 0 && <p className="text-sm text-muted-foreground">Pembayaran online belum tersedia untuk nominal ini. Gunakan transfer manual di bawah.</p>}
+      {groups.map((g) => (
+        <div key={g}>
+          <p className="mb-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase">{g}</p>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+            {list
+              .filter((c) => c.group === g)
+              .map((c) => (
+                <button
+                  key={c.code}
+                  type="button"
+                  disabled={!!busy}
+                  data-testid="pay-channel"
+                  data-code={c.code}
+                  onClick={() => run(c.code, () => startOnlinePay(code, c.code, opt))}
+                  className="flex min-h-14 items-center gap-2 rounded-xl border bg-background px-3 py-2 text-left text-sm transition-colors hover:border-primary/50 hover:bg-primary/[0.04] disabled:opacity-60"
+                >
+                  {busy === c.code ? <Loader2 className="size-5 shrink-0 animate-spin" /> : c.logo ? <img src={c.logo} alt="" className="h-6 w-10 shrink-0 object-contain" loading="lazy" /> : null}
+                  <span className="min-w-0">
+                    <span className="block truncate font-medium">{c.name}</span>
+                    {c.fee > 0 && <span className="block text-xs text-muted-foreground">+ biaya {rp(c.fee)}</span>}
+                  </span>
+                </button>
+              ))}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}

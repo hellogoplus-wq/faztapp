@@ -37,6 +37,7 @@ export default async function BookingDetail({ params }: { params: Promise<{ id: 
       coupon: true,
       items: true,
       payments: { orderBy: { paidAt: "asc" }, include: { recordedBy: true } },
+      onlinePayments: { orderBy: { createdAt: "desc" }, take: 5 },
       proofs: { orderBy: { createdAt: "desc" }, include: { reviewedBy: true } },
       reschedules: { orderBy: { createdAt: "desc" }, include: { decidedBy: true } },
       rawFiles: { orderBy: { createdAt: "asc" }, include: { uploadedBy: true } },
@@ -324,6 +325,19 @@ export default async function BookingDetail({ params }: { params: Promise<{ id: 
             ))}
             <div className="flex justify-between gap-3 py-2 font-semibold"><dt>Sisa</dt><dd className="tabular-nums" data-testid="due">{rupiah(due)}</dd></div>
           </dl>
+          {b.onlinePayments.length > 0 && (
+            <div className="mt-3 rounded-xl bg-muted/40 p-3 text-xs" data-testid="admin-online-payments">
+              <p className="font-semibold">Invoice online (Sakurupiah)</p>
+              <ul className="mt-1 space-y-1">
+                {b.onlinePayments.map((o) => (
+                  <li key={o.id} className="flex flex-wrap justify-between gap-2">
+                    <span>{o.methodName ?? o.method} · {o.kind} · {fmtDateTime(o.createdAt, tz)} · <span className="font-mono">{o.trxId ?? o.merchantRef}</span></span>
+                    <span className="tabular-nums">{rupiah(o.amount)} · <b>{{ PENDING: "menunggu", PAID: "lunas", EXPIRED: "kedaluwarsa", FAILED: "dibatalkan" }[o.status] ?? o.status}</b></span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
           {can("payments.manage") && b.status !== "CANCELLED" && (
             <ActionForm action={addPayment} submitLabel="Catat pembayaran" className="mt-4 border-t pt-4">
               <input type="hidden" name="bookingId" value={b.id} />

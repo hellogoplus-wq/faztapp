@@ -32,6 +32,13 @@ export const DEFAULTS = {
     referralReward: true,
     photographerAsk: true,
   },
+  // Pembayaran online (Sakurupiah). Kredensial di environment; di sini hanya aturan bisnis.
+  payments: {
+    onlineEnabled: true,
+    customerPaysFee: false, // true = biaya channel (QRIS/VA) dibebankan ke klien
+    expiredHours: 24, // batas waktu bayar invoice
+    methods: "", // kode channel yang ditampilkan, pisah koma (kosong = semua yang aktif)
+  },
   // Aturan mitra fotografer (dipakai di Syarat & Ketentuan + pengingat upload).
   partner: {
     termsVersion: "1.0",

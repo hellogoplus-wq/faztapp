@@ -278,6 +278,7 @@ model Booking {
   rawFiles         RawFile[]
   review           Review?
   declines         AssignmentDecline[]
+  onlinePayments   OnlinePayment[]
   referral         Referral?
   payoutItem       PayoutItem?
 
@@ -310,6 +311,35 @@ model Payment {
   booking      Booking       @relation(fields: [bookingId], references: [id], onDelete: Cascade)
   recordedBy   User?         @relation(fields: [recordedById], references: [id])
   proof        PaymentProof?
+  online       OnlinePayment?
+}
+
+// Pembayaran online lewat payment gateway (Sakurupiah: QRIS, Virtual Account, e-wallet, retail).
+model OnlinePayment {
+  id          String    @id @default(cuid())
+  bookingId   String
+  provider    String    @default("sakurupiah")
+  method      String // kode channel, mis. QRIS, BRIVA, DANA
+  methodName  String?
+  kind        String // DP | PELUNASAN
+  amount      Int // tagihan booking yang dibayar (tanpa biaya channel)
+  fee         Int       @default(0) // biaya channel (bila ditanggung klien)
+  merchantRef String    @unique
+  trxId       String?   @unique
+  status      String    @default("PENDING") // PENDING | PAID | EXPIRED | FAILED
+  checkoutUrl String?
+  payNo       String? // nomor VA / kode bayar
+  qr          String?   @db.Text // string QRIS
+  expiresAt   DateTime?
+  paidAt      DateTime?
+  checkedAt   DateTime?
+  paymentId   String?   @unique
+  payment     Payment?  @relation(fields: [paymentId], references: [id], onDelete: SetNull)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  booking     Booking   @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+
+  @@index([bookingId, status])
 }
 
 enum ReviewStatus {
