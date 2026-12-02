@@ -98,7 +98,7 @@ export default async function BookingDetail({ params }: { params: Promise<{ id: 
       actions={
         <div className="flex items-center gap-2">
           <StatusBadge status={b.status} />
-          <SlaBadge shotAt={b.shotAt} publishedAt={b.publishedAt} />
+          <SlaBadge shotAt={b.shotAt} publishedAt={b.publishedAt} days={b.city.deliveryDays} />
         </div>
       }
     >

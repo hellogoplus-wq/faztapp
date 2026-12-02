@@ -2,6 +2,7 @@ import { Plus } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { ActionForm } from "@/components/action-form";
 import { AdminPage } from "@/components/admin/page";
@@ -22,12 +23,8 @@ function CityForm({ city }: { city?: City }) {
         <F label="Nama kota" name="name" defaultValue={city?.name} required />
         {!city && <F label="Slug URL" name="slug" placeholder="mis. bitung" />}
         <div className="space-y-1.5">
-          <Label>Zona waktu</Label>
-          <NativeSelect name="timezone" defaultValue={city?.timezone ?? "Asia/Makassar"} className="w-full">
-            <NativeSelectOption value="Asia/Jakarta">WIB (Asia/Jakarta)</NativeSelectOption>
-            <NativeSelectOption value="Asia/Makassar">WITA (Asia/Makassar)</NativeSelectOption>
-            <NativeSelectOption value="Asia/Jayapura">WIT (Asia/Jayapura)</NativeSelectOption>
-          </NativeSelect>
+          <Label htmlFor={`tz-${city?.id ?? "new"}`}>Zona waktu</Label>
+          <Input id={`tz-${city?.id ?? "new"}`} name="timezone" list="tz-list" defaultValue={city?.timezone ?? "Asia/Makassar"} placeholder="mis. Asia/Makassar, Asia/Tokyo" />
         </div>
         <F label="WhatsApp admin" name="whatsapp" defaultValue={city?.whatsapp ?? ""} placeholder="08xx / 628xx" />
         <F label="DP (%)" name="depositPercent" type="number" min={0} max={100} defaultValue={city?.depositPercent ?? 50} />
@@ -46,8 +43,23 @@ function CityForm({ city }: { city?: City }) {
         <Label>Tentang kota ini (tampil di halaman kota)</Label>
         <Textarea name="about" rows={2} defaultValue={city?.about ?? ""} placeholder="mis. Spot favorit: Pantai Malalayang, Bukit Kasih, Kawasan Megamas." />
       </div>
+      <div className="grid gap-3 sm:grid-cols-3">
+        <F label="Negara" name="country" defaultValue={city?.country ?? "Indonesia"} />
+        <div className="space-y-1.5">
+          <Label>Mata uang harga</Label>
+          <NativeSelect name="currency" defaultValue={city?.currency ?? "IDR"} className="w-full">
+            <NativeSelectOption value="IDR">Rupiah (IDR)</NativeSelectOption>
+            <NativeSelectOption value="USD">USD (dibayar Rupiah sesuai kurs)</NativeSelectOption>
+          </NativeSelect>
+        </div>
+        <F label="Foto dikirim dalam (hari kerja, 1 = besok)" name="deliveryDays" type="number" min={1} max={30} defaultValue={city?.deliveryDays ?? 1} />
+      </div>
+      <div className="space-y-1.5">
+        <Label>Ketentuan tambahan kota (tampil di halaman kota & booking)</Label>
+        <Textarea name="serviceNote" rows={2} defaultValue={city?.serviceNote ?? ""} placeholder="mis. Klien menanggung biaya tiket masuk, transportasi & makan selama sesi, termasuk untuk fotografer." />
+      </div>
       <div className="grid gap-3 sm:grid-cols-2">
-        <F label="Provinsi (untuk SEO & daftar kota)" name="province" defaultValue={city?.province ?? ""} placeholder="mis. Sulawesi Utara" />
+        <F label="Provinsi / negara bagian (untuk SEO & daftar kota)" name="province" defaultValue={city?.province ?? ""} placeholder="mis. Sulawesi Utara" />
         <F label="Keterangan foto hero (alt, untuk SEO)" name="heroAlt" defaultValue={city?.heroAlt ?? ""} placeholder={`mis. Foto wisuda di ${city?.name ?? "kota ini"} oleh Fazt Photo`} />
       </div>
       <div className="space-y-1.5" data-testid="hero-field">
@@ -77,11 +89,16 @@ export default async function CitiesPage() {
   const crew = Object.fromEntries(await Promise.all(cities.map(async (c) => [c.id, await cityPhotographers(c.id)] as const)));
   return (
     <AdminPage title="Kota" description="Kota baru langsung punya halaman booking sendiri setelah aktif dan harganya diisi.">
+      <datalist id="tz-list">
+        {["Asia/Jakarta", "Asia/Makassar", "Asia/Jayapura", "Asia/Singapore", "Asia/Bangkok", "Asia/Taipei", "Asia/Seoul", "Asia/Tokyo", "Australia/Sydney", "Europe/Paris", "Europe/Berlin", "Europe/London", "America/New_York", "America/Vancouver"].map((t) => (
+          <option key={t} value={t} />
+        ))}
+      </datalist>
       <div className="space-y-3">
         {cities.map((c) => (
           <details key={c.id} className="rounded-2xl border">
             <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-5 py-4">
-              <span className="font-medium">{c.name} <span className="text-sm text-muted-foreground">/kota/{c.slug}</span></span>
+              <span className="font-medium">{c.name} <span className="text-sm text-muted-foreground">/kota/{c.slug}{c.currency !== "IDR" ? ` · ${c.country} · ${c.currency}` : ""}</span></span>
               <span className="flex gap-2">
                 {c.latitude == null && <Badge variant="outline" className="text-amber-700">belum ada GPS</Badge>}
                 {!c.active && <Badge variant="outline">nonaktif</Badge>}

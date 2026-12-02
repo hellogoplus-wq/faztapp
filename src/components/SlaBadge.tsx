@@ -1,4 +1,4 @@
-import { slaState } from "@/lib/schedule";
+import { slaHoursFor, slaState } from "@/lib/schedule";
 import { cn } from "@/lib/utils";
 
 const TONE = {
@@ -8,8 +8,8 @@ const TONE = {
   blue: "bg-primary/10 text-primary",
 };
 
-export function SlaBadge({ shotAt, publishedAt }: { shotAt: Date | null; publishedAt: Date | null }) {
-  const s = slaState(shotAt, publishedAt);
+export function SlaBadge({ shotAt, publishedAt, days }: { shotAt: Date | null; publishedAt: Date | null; days?: number | null }) {
+  const s = slaState(shotAt, publishedAt, new Date(), slaHoursFor(days));
   if (s.kind === "not_started") return <span className="text-muted-foreground">–</span>;
   const fmt = (h: number) => Math.abs(h).toLocaleString("id-ID", { maximumFractionDigits: 1 });
   const [tone, text] =

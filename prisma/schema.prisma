@@ -41,6 +41,11 @@ model City {
   heroKey             String? // foto hero halaman kota (contoh foto di kota itu)
   heroAlt             String?
   seoIntro            String?  @db.Text // paragraf SEO (kosong = dibuat otomatis)
+  // Overseas: harga ditampilkan dalam mata uang kota (mis. USD), klien membayar dalam Rupiah sesuai kurs.
+  country             String   @default("Indonesia")
+  currency            String   @default("IDR") // IDR | USD
+  deliveryDays        Int      @default(1) // galeri dikirim dalam N hari kerja (1 = besok)
+  serviceNote         String?  @db.Text // ketentuan tambahan kota (mis. biaya perjalanan ditanggung klien)
   createdAt           DateTime @default(now())
   updatedAt           DateTime @updatedAt
 
@@ -100,7 +105,8 @@ model Price {
   cityId    String
   packageId String?
   addOnId   String?
-  amount    Int // Rupiah
+  amount    Int // Rupiah (yang ditagih)
+  foreignAmount Int? // harga dalam mata uang kota (mis. USD) bila kota bukan IDR; Rupiah = foreignAmount × kurs
   active    Boolean  @default(true)
   updatedAt DateTime @updatedAt
   city      City     @relation(fields: [cityId], references: [id], onDelete: Cascade)

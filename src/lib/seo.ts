@@ -5,10 +5,13 @@ export const SLOGAN = "Foto Sekarang, Besok Jadi!";
 export const HOME_TITLE = `${"Fazt Photo"} – ${SLOGAN}`;
 
 /** "di Manado" (1 kota) atau "di 5 kota di Indonesia" (banyak kota). */
-export function areaPhrase(cities: { name: string }[]) {
-  if (cities.length === 0) return "di Indonesia";
-  if (cities.length === 1) return `di ${cities[0].name}`;
-  return `di ${cities.length} kota di Indonesia`;
+export function areaPhrase(cities: { name: string; currency?: string; overseas?: boolean }[]) {
+  const abroad = cities.filter((c) => c.overseas ?? (!!c.currency && c.currency !== "IDR"));
+  const home = cities.filter((c) => !abroad.includes(c));
+  const local = home.length === 0 ? "" : home.length === 1 ? `di ${home[0].name}` : `di ${home.length} kota di Indonesia`;
+  if (!abroad.length) return local || "di Indonesia";
+  const out = `${abroad.length} kota di luar negeri`;
+  return local ? `${local} & ${out}` : `di ${out}`;
 }
 
 export function homeDescription(cities: { name: string }[], fromPrice?: number | null) {

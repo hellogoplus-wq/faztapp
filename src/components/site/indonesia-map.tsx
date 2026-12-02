@@ -7,8 +7,9 @@ const K = 20; // px per derajat
 const x = (lon: number) => (lon - W0) * K;
 const y = (lat: number) => (N - lat) * K;
 
-export function IndonesiaMap({ cities, current }: { cities: { slug: string; name: string; lat: number | null; lng: number | null; from?: number | null }[]; current?: string }) {
-  const pts = cities.filter((c) => c.lat != null && c.lng != null && c.lng! >= W0 && c.lng! <= W1 && c.lat! <= N && c.lat! >= S);
+export function IndonesiaMap({ cities, current }: { cities: { slug: string; name: string; lat: number | null; lng: number | null; from?: number | null; overseas?: boolean }[]; current?: string }) {
+  // Hanya kota di Indonesia (Singapura dll. berada di dalam bingkai peta tapi bukan wilayah layanan domestik).
+  const pts = cities.filter((c) => !c.overseas && c.lat != null && c.lng != null && c.lng! >= W0 && c.lng! <= W1 && c.lat! <= N && c.lat! >= S);
   const r = (dots.step * K) / 2.6;
   return (
     <figure className="relative" data-testid="indonesia-map">

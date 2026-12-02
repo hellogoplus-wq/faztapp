@@ -141,7 +141,7 @@ export default async function BookingsPage({ searchParams }: { searchParams: Pro
                     {b._count.reschedules > 0 && <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-medium text-amber-800 dark:text-amber-300">Minta reschedule</span>}
                   </div>
                 </TableCell>
-                <TableCell><SlaBadge shotAt={b.shotAt} publishedAt={b.publishedAt} /></TableCell>
+                <TableCell><SlaBadge shotAt={b.shotAt} publishedAt={b.publishedAt} days={b.city.deliveryDays} /></TableCell>
                 <TableCell className="text-right tabular-nums">{rupiah(b.total)}</TableCell>
                 <TableCell className="text-right tabular-nums">{rupiah(b.total - b.paidAmount)}</TableCell>
               </TableRow>

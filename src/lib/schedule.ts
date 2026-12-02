@@ -19,13 +19,16 @@ export type SlaState =
   | { kind: "running"; hoursLeft: number; level: "ok" | "warn" | "late" }
   | { kind: "done"; hours: number; onTime: boolean };
 
-export function slaState(shotAt: Date | null, publishedAt: Date | null, now: Date = new Date()): SlaState {
+/** Batas jam galeri per kota: 1 hari = 24 jam; N hari kerja ≈ N×7/5 hari kalender (kota luar negeri). */
+export const slaHoursFor = (deliveryDays?: number | null) => (!deliveryDays || deliveryDays <= 1 ? SLA_HOURS : Math.ceil((deliveryDays * 7) / 5) * 24);
+
+export function slaState(shotAt: Date | null, publishedAt: Date | null, now: Date = new Date(), slaHours: number = SLA_HOURS): SlaState {
   if (!shotAt) return { kind: "not_started" };
   if (publishedAt) {
     const hours = (publishedAt.getTime() - shotAt.getTime()) / 3_600_000;
-    return { kind: "done", hours, onTime: hours <= SLA_HOURS };
+    return { kind: "done", hours, onTime: hours <= slaHours };
   }
-  const hoursLeft = SLA_HOURS - (now.getTime() - shotAt.getTime()) / 3_600_000;
+  const hoursLeft = slaHours - (now.getTime() - shotAt.getTime()) / 3_600_000;
   const level = hoursLeft < 0 ? "late" : hoursLeft < 6 ? "warn" : "ok";
   return { kind: "running", hoursLeft, level };
 }

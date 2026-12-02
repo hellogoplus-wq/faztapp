@@ -40,7 +40,7 @@ const ld = async (page) => (await page.locator('script[type="application/ld+json
 
   await page.goto(`${BASE}/`);
   ok((await page.title()) === "Fazt Photo – Foto Sekarang, Besok Jadi!", "judul beranda: Fazt Photo – Foto Sekarang, Besok Jadi!");
-  ok(/^Jasa fotografer di (Manado|\d+ kota di Indonesia):/.test((await page.locator('meta[name="description"]').getAttribute("content")) ?? ""), "deskripsi beranda menyebut kota / jumlah kota");
+  ok(/^Jasa fotografer di (Manado|\d+ kota di Indonesia)( & \d+ kota di luar negeri)?:/.test((await page.locator('meta[name="description"]').getAttribute("content")) ?? ""), "deskripsi beranda menyebut kota / jumlah kota");
   ok(!!(await page.locator('meta[name="description"]').getAttribute("content"))?.includes("galeri siap download besok"), "meta description beranda");
   ok(!!(await page.locator('meta[property="og:image"]').getAttribute("content")), "OpenGraph image beranda");
   ok(/^https?:\/\/[^/]+\/?$/.test((await page.locator('link[rel="canonical"]').getAttribute("href")) ?? ""), "canonical beranda");

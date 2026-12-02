@@ -115,7 +115,7 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
           <div className="flex items-center justify-between gap-3">
             <h2 className="text-2xl">Foto hasil edit ({photos.length})</h2>
             <div className="flex items-center gap-2">
-              <SlaBadge shotAt={b.shotAt} publishedAt={b.publishedAt} />
+              <SlaBadge shotAt={b.shotAt} publishedAt={b.publishedAt} days={b.city.deliveryDays} />
               <Button asChild size="sm" variant="ghost">
                 <Link href={`/g/${b.gallery.token}`} target="_blank"><ExternalLink /> Pratinjau</Link>
               </Button>

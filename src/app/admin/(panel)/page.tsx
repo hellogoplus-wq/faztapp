@@ -124,7 +124,7 @@ export default async function Dashboard() {
                         {b.shotAt && fmtDateTime(b.shotAt, b.city.timezone)}{b.photographer && ` · ${b.photographer.name}`}
                       </p>
                     </div>
-                    <SlaBadge shotAt={b.shotAt} publishedAt={b.publishedAt} />
+                    <SlaBadge shotAt={b.shotAt} publishedAt={b.publishedAt} days={b.city.deliveryDays} />
                   </Link>
                 </li>
               ))}

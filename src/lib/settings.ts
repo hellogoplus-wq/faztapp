@@ -32,6 +32,10 @@ export const DEFAULTS = {
     referralReward: true,
     photographerAsk: true,
   },
+  // Kurs untuk kota luar negeri: harga tampil dalam mata uang kota, klien membayar Rupiah = harga × kurs.
+  fx: {
+    USD: 16_500, // asumsi awal, ubah di Harga & Pajak
+  },
   // Pembayaran online (Sakurupiah). Kredensial di environment; di sini hanya aturan bisnis.
   payments: {
     onlineEnabled: true,

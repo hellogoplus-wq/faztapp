@@ -95,7 +95,7 @@ export default async function PhotographerBookings({ searchParams }: { searchPar
               </div>
             </div>
             <div className="flex shrink-0 flex-col items-end gap-1.5">
-              {b.status === "SHOT" ? <SlaBadge shotAt={b.shotAt} publishedAt={b.publishedAt} /> : <Badge variant="secondary">{STATUS_LABEL[b.status]}</Badge>}
+              {b.status === "SHOT" ? <SlaBadge shotAt={b.shotAt} publishedAt={b.publishedAt} days={b.city.deliveryDays} /> : <Badge variant="secondary">{STATUS_LABEL[b.status]}</Badge>}
               <ChevronRight className="size-4 text-muted-foreground" />
             </div>
           </Link>

@@ -47,5 +47,7 @@ describe("SEO: cakupan kota", () => {
     expect(areaPhrase([{ name: "Manado" }])).toBe("di Manado");
     expect(areaPhrase(["A", "B", "C", "D", "E"].map((name) => ({ name })))).toBe("di 5 kota di Indonesia");
     expect(homeDescription([{ name: "Manado" }, { name: "Bitung" }], 360000)).toMatch(/^Jasa fotografer di 2 kota di Indonesia: .* mulai Rp360\.000/);
+    expect(areaPhrase([{ name: "Manado" }, { name: "Seoul", currency: "USD" }, { name: "Tokyo", currency: "USD" }])).toBe("di Manado & 2 kota di luar negeri");
+    expect(areaPhrase([{ name: "Seoul", currency: "USD" }])).toBe("di 1 kota di luar negeri");
   });
 });

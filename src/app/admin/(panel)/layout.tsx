@@ -2,7 +2,7 @@ import { AdminShell, type Alert, type NavItem } from "@/components/admin/admin-s
 import { cityScope, requireUser, userCan } from "@/lib/auth";
 import { db } from "@/lib/db";
 import type { Permission } from "@/lib/permissions";
-import { slaState } from "@/lib/schedule";
+import { slaHoursFor, slaState } from "@/lib/schedule";
 import { logoutAction } from "../actions";
 
 export const dynamic = "force-dynamic";
@@ -40,20 +40,20 @@ export default async function PanelLayout({ children }: { children: React.ReactN
     ? await db.booking.findMany({
         where: { ...cityScope(user, "bookings.view"), status: "SHOT" },
         orderBy: { shotAt: "asc" },
-        include: { client: true },
+        include: { client: true, city: { select: { deliveryDays: true } } },
         take: 20,
       })
     : [];
   const alerts: Alert[] = running
-    .map((b) => ({ b, s: slaState(b.shotAt, b.publishedAt) }))
+    .map((b) => ({ b, s: slaState(b.shotAt, b.publishedAt, new Date(), slaHoursFor(b.city.deliveryDays)) }))
     .filter(({ s }) => s.kind === "running" && s.level !== "ok")
     .map(({ b, s }) => ({
       id: b.id,
       title: `Galeri ${b.client.name}`,
       description:
         s.kind === "running" && s.hoursLeft < 0
-          ? `Telat ${Math.abs(s.hoursLeft).toFixed(1)} jam dari janji 24 jam`
-          : `Sisa ${s.kind === "running" ? s.hoursLeft.toFixed(1) : 0} jam sebelum batas 24 jam`,
+          ? `Telat ${Math.abs(s.hoursLeft).toFixed(1)} jam dari janji ${b.city.deliveryDays > 1 ? `${b.city.deliveryDays} hari kerja` : "24 jam"}`
+          : `Sisa ${s.kind === "running" ? s.hoursLeft.toFixed(1) : 0} jam sebelum batas ${b.city.deliveryDays > 1 ? `${b.city.deliveryDays} hari kerja` : "24 jam"}`,
       href: `/admin/bookings/${b.id}`,
     }));
 

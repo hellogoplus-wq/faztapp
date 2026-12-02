@@ -248,6 +248,12 @@ export async function savePricing(_: FormState, f: FormData): Promise<FormState>
     if (!Number.isFinite(taxRateBp) || taxRateBp < 0 || taxRateBp > 10000) return { error: "Tarif pajak tidak valid" };
 
     const changes: Record<string, number | null> = {};
+    // Kota luar negeri: harga diisi dalam mata uang kota (USD), Rupiah dihitung dari kurs.
+    const cityRow = await db.city.findUniqueOrThrow({ where: { id: cityId }, select: { currency: true } });
+    const { isForeign, foreignToIdr } = await import("@/lib/money");
+    const foreign = isForeign(cityRow.currency);
+    const fxRate = foreign ? ((await (await import("@/lib/settings")).getSetting("fx")) as Record<string, number>)[cityRow.currency] : 1;
+    if (foreign && !(fxRate > 0)) return { error: `Kurs ${cityRow.currency} belum diatur` };
     await db.$transaction(async (tx) => {
       await tx.city.update({
         where: { id: cityId },
@@ -273,12 +279,16 @@ export async function savePricing(_: FormState, f: FormData): Promise<FormState>
             await tx.price.delete({ where: { id: existing.id } });
             changes[k] = null;
           }
-        } else if (!existing) {
-          await tx.price.create({ data: { cityId, ...ref, amount: Number(amount) } });
-          changes[k] = Number(amount);
-        } else if (existing.amount !== Number(amount)) {
-          await tx.price.update({ where: { id: existing.id }, data: { amount: Number(amount) } });
-          changes[k] = Number(amount);
+        } else {
+          const value = Number(amount);
+          const data = foreign ? { amount: foreignToIdr(value, fxRate), foreignAmount: value } : { amount: value, foreignAmount: null };
+          if (!existing) {
+            await tx.price.create({ data: { cityId, ...ref, ...data } });
+            changes[k] = value;
+          } else if (existing.amount !== data.amount || existing.foreignAmount !== data.foreignAmount) {
+            await tx.price.update({ where: { id: existing.id }, data });
+            changes[k] = value;
+          }
         }
       }
     });
@@ -290,7 +300,36 @@ export async function savePricing(_: FormState, f: FormData): Promise<FormState>
   }
 }
 
+/** Simpan kurs & hitung ulang Rupiah semua harga kota bermata uang tersebut. Booking lama tidak berubah. */
+export async function saveFxRate(_: FormState, f: FormData): Promise<FormState> {
+  try {
+    const u = await requirePerm("pricing.manage");
+    const currency = (str(f, "currency") || "USD").toUpperCase();
+    const rate = Number(str(f, "rate").replace(/[^0-9]/g, ""));
+    if (!(rate >= 1000 && rate <= 100000)) return { error: "Kurs tidak wajar (isi Rupiah per 1 " + currency + ")" };
+    const { getSetting, saveSetting } = await import("@/lib/settings");
+    const { foreignToIdr } = await import("@/lib/money");
+    const fx = { ...(await getSetting("fx")), [currency]: rate };
+    await saveSetting("fx", fx as Awaited<ReturnType<typeof getSetting<"fx">>>);
+    const rows = await db.price.findMany({ where: { foreignAmount: { not: null }, city: { currency } } });
+    await db.$transaction(rows.map((p) => db.price.update({ where: { id: p.id }, data: { amount: foreignToIdr(p.foreignAmount!, rate) } })));
+    await audit(u.id, "pricing.fx", "AppSetting", "fx", { currency, rate, prices: rows.length });
+    revalidatePath("/admin/harga");
+    return { ok: `Kurs ${currency} Rp${rate.toLocaleString("id-ID")} disimpan, ${rows.length} harga dihitung ulang.` };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
 // ───────── Kota ─────────
+
+const validTimeZone = (tz: string) => {
+  try {
+    return !!tz && !!new Intl.DateTimeFormat("en", { timeZone: tz });
+  } catch {
+    return false;
+  }
+};
 
 export async function saveCity(_: FormState, f: FormData): Promise<FormState> {
   try {
@@ -318,9 +357,13 @@ export async function saveCity(_: FormState, f: FormData): Promise<FormState> {
       longitude,
       about: str(f, "about") || null,
       province: str(f, "province") || null,
+      country: str(f, "country") || "Indonesia",
+      currency: str(f, "currency") === "USD" ? "USD" : "IDR",
+      deliveryDays: Math.min(30, Math.max(1, num(f, "deliveryDays") ?? 1)),
+      serviceNote: str(f, "serviceNote") || null,
       seoIntro: str(f, "seoIntro") || null,
       heroAlt: str(f, "heroAlt") || null,
-      timezone: str(f, "timezone") || "Asia/Makassar",
+      timezone: validTimeZone(str(f, "timezone")) ? str(f, "timezone") : "Asia/Makassar",
       whatsapp: str(f, "whatsapp") || null,
       paymentInstructions: str(f, "paymentInstructions") || null,
       depositPercent: dp,

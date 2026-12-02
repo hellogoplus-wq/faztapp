@@ -6,6 +6,8 @@ import { cityAddOns, cityCatalog } from "@/lib/catalog";
 import { currentClient } from "@/lib/client-auth";
 import { clientCoupons, ensureBirthdayCoupon } from "@/lib/coupons";
 import { BookingForm } from "./BookingForm";
+import { isForeign } from "@/lib/money";
+import { getSetting } from "@/lib/settings";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Booking sesi foto", robots: { index: false, follow: true } };
@@ -33,16 +35,18 @@ export default async function BookingPage({
         <p className="mt-2 max-w-xl text-muted-foreground">
           Isi data di bawah. Setelah kirim, kamu dapat invoice DP {city.depositPercent}% dan akun untuk memantau sesi & galeri.
         </p>
+        {city.serviceNote && <p className="mt-3 max-w-xl rounded-xl border border-amber-500/40 bg-amber-500/5 px-4 py-3 text-sm" data-testid="service-note">{city.serviceNote}</p>}
         <div className="mt-8">
           <BookingForm
             citySlug={city.slug}
             me={me ? { name: me.name, phone: me.phone, email: me.email } : null}
             services={services.map((s) => ({
               name: s.name,
-              packages: s.packages.map((p) => ({ id: p.id, name: p.name, price: p.price, maxPeople: p.maxPeople })),
+              packages: s.packages.map((p) => ({ id: p.id, name: p.name, price: p.price, foreign: p.foreign, maxPeople: p.maxPeople })),
             }))}
             addOns={addOns.map((a) => ({ id: a.id, name: a.name, price: a.price, maxQty: a.maxQty, unitLabel: a.unitLabel }))}
             defaultPackageId={paket}
+            currency={isForeign(city.currency) ? { code: city.currency, rate: ((await getSetting("fx")) as Record<string, number>)[city.currency] } : null}
             myCoupons={coupons.map((c) => ({ code: c.code, name: c.name }))}
           />
         </div>

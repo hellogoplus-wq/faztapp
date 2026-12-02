@@ -15,7 +15,7 @@ import { NativeSelect, NativeSelectOptGroup, NativeSelectOption } from "@/compon
 import { createBooking, getSlots, previewCoupon, type BookingFormState, type SlotsResult } from "./actions";
 import { cn } from "@/lib/utils";
 
-type Pkg = { id: string; name: string; price: number; maxPeople: number | null };
+type Pkg = { id: string; name: string; price: number; foreign?: number | null; maxPeople: number | null };
 type Props = {
   citySlug: string;
   me: { name: string; phone: string; email: string } | null;
@@ -23,6 +23,8 @@ type Props = {
   addOns: { id: string; name: string; price: number; maxQty: number; unitLabel: string | null }[];
   defaultPackageId?: string;
   myCoupons?: { code: string; name: string }[];
+  /** Kota luar negeri: harga tampil dalam mata uang kota, ditagih Rupiah sesuai kurs. */
+  currency?: { code: string; rate: number } | null;
 };
 
 const rp = (n: number) => `Rp${n.toLocaleString("id-ID")}`;
@@ -56,7 +58,7 @@ function Submit({ pending }: { pending: boolean }) {
   );
 }
 
-export function BookingForm({ citySlug, me, services, addOns, defaultPackageId, myCoupons = [] }: Props) {
+export function BookingForm({ citySlug, me, services, addOns, defaultPackageId, myCoupons = [], currency = null }: Props) {
   const [state, action, pending] = useActionState<BookingFormState, FormData>(createBooking, {});
   const router = useRouter();
   // Tombol aktif setelah halaman siap: mencegah form terkirim lewat URL (berisi password) sebelum JS jalan.
@@ -180,7 +182,7 @@ export function BookingForm({ citySlug, me, services, addOns, defaultPackageId, 
                 <NativeSelectOptGroup key={s.name} label={s.name}>
                   {s.packages.map((p) => (
                     <NativeSelectOption key={p.id} value={p.id}>
-                      {p.name} · {rp(p.price)}
+                      {p.name} · {currency && p.foreign ? `${p.foreign.toLocaleString("en-US")} ${currency.code} (${rp(p.price)})` : rp(p.price)}
                     </NativeSelectOption>
                   ))}
                 </NativeSelectOptGroup>
@@ -392,6 +394,11 @@ export function BookingForm({ citySlug, me, services, addOns, defaultPackageId, 
             <span className="text-sm text-muted-foreground">Estimasi</span>
             <span className="font-display text-3xl" data-testid="estimate">{rp(est)}</span>
           </div>
+          {currency && (
+            <p className="-mt-2 text-right text-xs text-muted-foreground" data-testid="fx-note">
+              Dibayar dalam Rupiah · kurs Rp{currency.rate.toLocaleString("id-ID")}/{currency.code}
+            </p>
+          )}
           <Submit pending={pending || !ready} />
           <p className="text-center text-xs text-muted-foreground" data-testid="booking-legal">
             Dengan mengirim booking, kamu menyetujui{" "}

@@ -21,6 +21,7 @@ import { abs, breadcrumbLd, cityBusinessLd, faqLd } from "@/lib/seo";
 import { publicReviews, ratingSummary } from "@/lib/reviews";
 import { autoCityIntro, publicCities } from "@/lib/cities";
 import { waLink } from "@/lib/util";
+import { formatForeign, isForeign, priceLabel } from "@/lib/money";
 
 export const dynamic = "force-dynamic";
 
@@ -29,19 +30,35 @@ const minPrice = (services: Awaited<ReturnType<typeof cityCatalog>>) => {
   return prices.length ? Math.min(...prices) : null;
 };
 
+/** "Rp360.000" atau, untuk kota luar negeri, "250 USD". */
+function fromLabel(city: { currency: string }, services: Awaited<ReturnType<typeof cityCatalog>>) {
+  const pk = services.flatMap((s) => s.packages);
+  if (!pk.length) return null;
+  if (isForeign(city.currency)) {
+    const f = pk.map((p) => p.foreign).filter((x): x is number => !!x);
+    if (f.length) return formatForeign(Math.min(...f), city.currency);
+  }
+  return rupiah(Math.min(...pk.map((p) => p.price)));
+}
+
+const deliveryText = (days: number) => (days <= 1 ? "Galeri jadi besok" : `Foto dikirim ≤ ${days} hari kerja`);
+
 /** FAQ khusus kota: jawaban memakai data asli kota (harga, DP, jam, galeri) → konten unik per kota untuk SEO. */
-function cityFaq(city: { name: string; depositPercent: number; openTime: string; closeTime: string }, services: Awaited<ReturnType<typeof cityCatalog>>, from: number | null) {
+function cityFaq(city: { name: string; depositPercent: number; openTime: string; closeTime: string; currency: string; deliveryDays: number; serviceNote: string | null }, services: Awaited<ReturnType<typeof cityCatalog>>, from: string | null) {
   const list = services.map((s) => s.name).join(", ");
   return [
     {
       question: `Berapa harga jasa fotografer di ${city.name}?`,
       answer: from
-        ? `Harga sesi foto Fazt Photo di ${city.name} mulai ${rupiah(from)}. Pilihan paket: ${list}. Harga lengkap per paket tercantum di halaman ini.`
+        ? `Harga sesi foto Fazt Photo di ${city.name} mulai ${from}. Pilihan paket: ${list}. Harga lengkap per paket tercantum di halaman ini.${isForeign(city.currency) ? " Pembayaran dilakukan dalam Rupiah sesuai kurs yang tertera saat booking." : ""}`
         : `Fazt Photo segera hadir di ${city.name}. Hubungi admin via WhatsApp untuk info jadwal dan harga.`,
     },
     {
       question: `Berapa lama foto jadi setelah sesi di ${city.name}?`,
-      answer: "Galeri foto hasil edit Fazt style siap di link galeri pribadi keesokan hari (±24 jam setelah sesi selesai). Kamu bisa love, pilih, dan download semua foto.",
+      answer:
+        city.deliveryDays <= 1
+          ? "Galeri foto hasil edit Fazt style siap di link galeri pribadi keesokan hari (±24 jam setelah sesi selesai). Kamu bisa love, pilih, dan download semua foto."
+          : `Semua foto high-res yang sudah di-tone Fazt style dikirim lewat link galeri pribadi dalam ${city.deliveryDays} hari kerja setelah sesi.`,
     },
     {
       question: `Bagaimana cara booking fotografer Fazt di ${city.name}?`,
@@ -51,6 +68,7 @@ function cityFaq(city: { name: string; depositPercent: number; openTime: string;
       question: `Apakah fotografer bisa datang ke lokasi mana saja di ${city.name}?`,
       answer: `Bisa. Fotografer datang ke lokasi pilihanmu di area ${city.name}: kampus untuk foto wisuda, rumah, taman, pantai, kafe, atau studio sewaan. Satu lokasi per sesi.`,
     },
+    ...(city.serviceNote ? [{ question: `Apa saja biaya di luar paket di ${city.name}?`, answer: city.serviceNote }] : []),
     {
       question: "Apakah jadwal bisa diubah?",
       answer: "Bisa reschedule 1 kali per booking melalui halaman booking sebelum sesi dimulai, sesuai jadwal fotografer yang tersedia.",
@@ -64,15 +82,24 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   if (!city || !city.active) return { title: "Kota tidak ditemukan", robots: { index: false } };
   const [services, rating] = await Promise.all([cityCatalog(city.id), ratingSummary({ cityId: city.id })]);
   const from = minPrice(services);
-  const title = `Jasa Fotografer ${city.name}${from ? ` Mulai ${rupiah(from)}` : ""} – Foto Wisuda, Keluarga & Couple`;
+  const fromText = fromLabel(city, services);
+  const overseas = isForeign(city.currency);
+  const title = overseas
+    ? `Fotografer ${city.name}${fromText ? ` Mulai ${fromText}` : ""} – Foto Liburan, Couple & Prewedding`
+    : `Jasa Fotografer ${city.name}${fromText ? ` Mulai ${fromText}` : ""} – Foto Wisuda, Keluarga & Couple`;
   const stars = rating.count ? ` ★${rating.avg?.toFixed(1)} dari ${rating.count} review.` : "";
   const description = from
-    ? `Fotografer ${city.name} untuk ${services.map((s) => s.name.toLowerCase()).join(", ")}. Mulai ${rupiah(from)}, booking online, DP ${city.depositPercent}%, galeri jadi besok.${stars}`
+    ? overseas
+      ? `Fotografer Indonesia di ${city.name}, ${city.country}: sesi foto liburan, couple, keluarga & prewedding. Mulai ${fromText}, booking online, bayar dalam Rupiah, foto dikirim ≤ ${city.deliveryDays} hari kerja.${stars}`
+      : `Fotografer ${city.name} untuk ${services.map((s) => s.name.toLowerCase()).join(", ")}. Mulai ${fromText}, booking online, DP ${city.depositPercent}%, galeri jadi besok.${stars}`
     : `Fazt Photo segera hadir di ${city.name}. Jasa fotografer wisuda, keluarga & couple dengan galeri jadi besok.`;
   return {
     title,
     description,
-    keywords: [`fotografer ${city.name}`, `jasa fotografer ${city.name}`, `jasa foto ${city.name}`, `foto wisuda ${city.name}`, `foto keluarga ${city.name}`, `fotografer prewedding ${city.name}`, `harga fotografer ${city.name}`].map((k) => k.toLowerCase()),
+    keywords: (overseas
+      ? [`fotografer ${city.name}`, `fotografer indonesia di ${city.name}`, `jasa foto ${city.name}`, `${city.name} photographer`, `prewedding ${city.name}`, `foto liburan ${city.name}`, `photoshoot ${city.name}`]
+      : [`fotografer ${city.name}`, `jasa fotografer ${city.name}`, `jasa foto ${city.name}`, `foto wisuda ${city.name}`, `foto keluarga ${city.name}`, `fotografer prewedding ${city.name}`, `harga fotografer ${city.name}`]
+    ).map((k) => k.toLowerCase()),
     alternates: { canonical: `/kota/${city.slug}` },
     // Kota tanpa paket = halaman tipis → jangan diindeks dulu.
     robots: from ? undefined : { index: false, follow: true },
@@ -94,8 +121,9 @@ export default async function CityPage({ params }: { params: Promise<{ slug: str
   ]);
   const [reviews, rating] = await Promise.all([publicReviews({ citySlug: city.slug, take: 6 }), ratingSummary({ cityId: city.id })]);
   const from = minPrice(services);
-  const faqs = cityFaq(city, services, from);
-  const intro = city.seoIntro || autoCityIntro(city, services.map((s) => s.name), from, rating);
+  const fromText = fromLabel(city, services);
+  const faqs = cityFaq(city, services, fromText);
+  const intro = city.seoIntro || autoCityIntro(city, services.map((s) => s.name), fromText, rating);
   const heroSrc = city.heroKey ? `/api/kota/${city.slug}/hero?v=${city.updatedAt.getTime()}` : null;
   const others = all.filter((c) => c.slug !== city.slug);
   const taxNote =
@@ -135,13 +163,13 @@ export default async function CityPage({ params }: { params: Promise<{ slug: str
           <h1 className={`mt-2 max-w-3xl text-4xl leading-[1.05] md:text-6xl ${heroSrc ? "md:mt-24" : ""}`}>Jasa Fotografer {city.name}</h1>
           {city.about && <p className={`mt-3 max-w-xl text-lg whitespace-pre-line ${heroSrc ? "text-white/90" : ""}`}>{city.about}</p>}
           <ul className={`mt-5 flex flex-wrap gap-2 text-sm ${heroSrc ? "" : "text-foreground"}`}>
-            {from && <li className={`rounded-full px-3 py-1 font-semibold ${heroSrc ? "bg-white text-brand" : "bg-primary text-primary-foreground"}`}>mulai {rupiah(from)}</li>}
+            {fromText && <li className={`rounded-full px-3 py-1 font-semibold ${heroSrc ? "bg-white text-brand" : "bg-primary text-primary-foreground"}`} data-testid="city-from">mulai {fromText}</li>}
             {rating.count > 0 && (
               <li className={`flex items-center gap-1 rounded-full px-3 py-1 ${heroSrc ? "bg-white/15 ring-1 ring-white/30" : "border bg-background"}`}>
                 <Star className="size-3.5 fill-amber-400 text-amber-400" /> {rating.avg?.toFixed(1)} ({rating.count} review)
               </li>
             )}
-            <li className={`flex items-center gap-1 rounded-full px-3 py-1 ${heroSrc ? "bg-white/15 ring-1 ring-white/30" : "border bg-background"}`}><Zap className="size-3.5" /> Galeri jadi besok</li>
+            <li className={`flex items-center gap-1 rounded-full px-3 py-1 ${heroSrc ? "bg-white/15 ring-1 ring-white/30" : "border bg-background"}`}><Zap className="size-3.5" /> {deliveryText(city.deliveryDays)}</li>
             <li className={`rounded-full px-3 py-1 ${heroSrc ? "bg-white/15 ring-1 ring-white/30" : "border bg-background"}`}>DP {city.depositPercent}%</li>
           </ul>
           {from && (
@@ -202,7 +230,7 @@ export default async function CityPage({ params }: { params: Promise<{ slug: str
                   {/* Seluruh kartu bisa diklik (bukan hanya tombol), supaya pengunjung tidak bingung. */}
                   <Link
                     href={`/kota/${city.slug}/booking?paket=${p.id}`}
-                    aria-label={`Booking ${s.name} ${p.name}, ${rupiah(p.price)}`}
+                    aria-label={`Booking ${s.name} ${p.name}, ${priceLabel({ amount: p.price, foreignAmount: p.foreign }, city.currency).main}`}
                     className="group flex h-full flex-col justify-between gap-6 rounded-2xl border p-5 transition-all hover:-translate-y-0.5 hover:border-primary/50 hover:bg-primary/[0.04] hover:shadow-md focus-visible:ring-3 focus-visible:ring-primary/40 focus-visible:outline-none active:translate-y-0"
                   >
                     <div>
@@ -213,7 +241,12 @@ export default async function CityPage({ params }: { params: Promise<{ slug: str
                       </div>
                     </div>
                     <div className="flex items-end justify-between gap-3">
-                      <p className="font-display text-2xl">{rupiah(p.price)}</p>
+                      <div>
+                        <p className="font-display text-2xl">{priceLabel({ amount: p.price, foreignAmount: p.foreign }, city.currency).main}</p>
+                        {priceLabel({ amount: p.price, foreignAmount: p.foreign }, city.currency).sub && (
+                          <p className="text-xs text-muted-foreground">{priceLabel({ amount: p.price, foreignAmount: p.foreign }, city.currency).sub}</p>
+                        )}
+                      </div>
                       <span aria-hidden className="inline-flex h-10 items-center gap-1.5 rounded-full bg-primary px-5 text-sm font-medium text-primary-foreground transition-colors group-hover:bg-primary/90">
                         Booking <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" />
                       </span>
@@ -238,7 +271,17 @@ export default async function CityPage({ params }: { params: Promise<{ slug: str
             </div>
           </div>
         )}
-        {services.length > 0 && <p className="text-sm text-muted-foreground">Satu lokasi per sesi. DP {city.depositPercent}% untuk mengunci jadwal. Galeri siap dalam 24 jam setelah sesi.{taxNote ? ` ${taxNote}` : ""}</p>}
+        {city.serviceNote && services.length > 0 && (
+          <p className="rounded-2xl border border-amber-500/40 bg-amber-500/5 px-4 py-3 text-sm" data-testid="service-note">{city.serviceNote}</p>
+        )}
+        {services.length > 0 && (
+          <p className="text-sm text-muted-foreground">
+            Satu lokasi per sesi. DP {city.depositPercent}% untuk mengunci jadwal.{" "}
+            {city.deliveryDays <= 1 ? "Galeri siap dalam 24 jam setelah sesi." : `Semua foto high-res di-tone Fazt style dikirim dalam ${city.deliveryDays} hari kerja.`}
+            {isForeign(city.currency) ? " Harga dalam USD, dibayar dalam Rupiah sesuai kurs saat booking." : ""}
+            {taxNote ? ` ${taxNote}` : ""}
+          </p>
+        )}
       </section>
 
       <Testimonials reviews={reviews} summary={rating} title={`Kata klien Fazt ${city.name}`} />

@@ -9,7 +9,9 @@ import { Check, F } from "@/components/admin/form-bits";
 import { db } from "@/lib/db";
 import { requirePagePerm, userCan } from "@/lib/auth";
 import { durationLabel } from "@/lib/catalog";
-import { savePricing } from "../../actions";
+import { saveFxRate, savePricing } from "../../actions";
+import { isForeign } from "@/lib/money";
+import { getSetting } from "@/lib/settings";
 
 export default async function PricingPage({ searchParams }: { searchParams: Promise<{ kota?: string }> }) {
   const { kota } = await searchParams;
@@ -23,10 +25,18 @@ export default async function PricingPage({ searchParams }: { searchParams: Prom
     db.addOn.findMany({ orderBy: { sort: "asc" } }),
     db.price.findMany({ where: { cityId: city.id } }),
   ]);
-  const pkgPrice = new Map(prices.filter((p) => p.packageId).map((p) => [p.packageId!, p.amount]));
-  const addPrice = new Map(prices.filter((p) => p.addOnId).map((p) => [p.addOnId!, p.amount]));
-  const priceInput = (name: string, value?: number) => (
-    <Input name={name} inputMode="numeric" defaultValue={value ?? ""} placeholder="tidak dijual" className="ml-auto h-8 w-36 text-right tabular-nums" />
+  const foreign = isForeign(city.currency);
+  const fx = (await getSetting("fx")) as Record<string, number>;
+  const rate = foreign ? fx[city.currency] : 1;
+  const shown = (p: { amount: number; foreignAmount: number | null }) => (foreign ? (p.foreignAmount ?? undefined) : p.amount);
+  const pkgPrice = new Map(prices.filter((p) => p.packageId).map((p) => [p.packageId!, p]));
+  const addPrice = new Map(prices.filter((p) => p.addOnId).map((p) => [p.addOnId!, p]));
+  const cur = foreign ? city.currency : "Rp";
+  const priceInput = (name: string, p?: { amount: number; foreignAmount: number | null }) => (
+    <div className="ml-auto flex w-40 flex-col items-end gap-0.5">
+      <Input name={name} inputMode="numeric" defaultValue={p ? shown(p) : ""} placeholder="tidak dijual" className="h-8 w-36 text-right tabular-nums" />
+      {foreign && p && <span className="text-[11px] text-muted-foreground tabular-nums">ditagih Rp{p.amount.toLocaleString("id-ID")}</span>}
+    </div>
   );
 
   return (
@@ -42,6 +52,14 @@ export default async function PricingPage({ searchParams }: { searchParams: Prom
         ))
       }
     >
+      {foreign && (
+        <Panel title={`Kurs ${city.currency}`} description={`${city.name} memakai harga ${city.currency}. Klien membayar dalam Rupiah = harga × kurs (dibulatkan ke atas ke ribuan). Mengubah kurs menghitung ulang semua harga ${city.currency}; booking lama tidak berubah.`} data-testid="fx-panel">
+          <ActionForm action={saveFxRate} submitLabel="Simpan kurs & hitung ulang" submitSize="default" submitVariant="outline" className="flex-row flex-wrap items-end gap-3">
+            <input type="hidden" name="currency" value={city.currency} />
+            <F label={`Rp per 1 ${city.currency}`} name="rate" inputMode="numeric" defaultValue={rate} className="w-48" />
+          </ActionForm>
+        </Panel>
+      )}
       <ActionForm action={savePricing} submitLabel={`Simpan harga ${city.name}`} key={city.id}>
         <input type="hidden" name="cityId" value={city.id} />
         <Panel title={`Pajak di ${city.name}`} description="Kewajiban dan tarif pajak tergantung status usaha (PKP/non-PKP) dan omzet. Pastikan ke konsultan pajak sebelum mengaktifkan.">
@@ -68,7 +86,7 @@ export default async function PricingPage({ searchParams }: { searchParams: Prom
                 <TableRow className="bg-muted/40">
                   <TableHead>{s.name}{!s.active && " (nonaktif)"}</TableHead>
                   <TableHead>Durasi</TableHead>
-                  <TableHead className="text-right">Harga (Rp)</TableHead>
+                  <TableHead className="text-right">Harga ({cur})</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -89,7 +107,7 @@ export default async function PricingPage({ searchParams }: { searchParams: Prom
               <TableHeader>
                 <TableRow className="bg-muted/40">
                   <TableHead>Add-on</TableHead>
-                  <TableHead className="text-right">Harga (Rp)</TableHead>
+                  <TableHead className="text-right">Harga ({cur})</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>

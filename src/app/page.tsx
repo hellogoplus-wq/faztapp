@@ -121,11 +121,18 @@ export default async function Home() {
                 <h2 className="font-sans text-xl font-bold tracking-normal md:text-2xl">Booking di kota kamu</h2>
                 <p className="text-sm text-white/70">Harga dan jadwal menyesuaikan kota.</p>
               </div>
-              {cities.length > 1 && (
-                <Link href="/kota" className="inline-flex items-center gap-1 text-sm font-semibold text-white/90 hover:underline">
-                  Lihat peta kota <ArrowRight className="size-4" />
-                </Link>
-              )}
+              <div className="flex flex-wrap items-center gap-3">
+                {cityList.some((c) => c.overseas) && (
+                  <Link href="/kota#overseas" data-testid="overseas-link" className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-sm font-semibold text-white ring-1 ring-white/30 hover:bg-white/25">
+                    ✈ Overseas · {cityList.filter((c) => c.overseas).length} kota
+                  </Link>
+                )}
+                {cities.length > 1 && (
+                  <Link href="/kota" className="inline-flex items-center gap-1 text-sm font-semibold text-white/90 hover:underline">
+                    Lihat peta kota <ArrowRight className="size-4" />
+                  </Link>
+                )}
+              </div>
             </div>
             <CityPicker cities={cityList.map((c) => ({ slug: c.slug, name: c.name, lat: c.lat, lng: c.lng, province: c.province }))} />
           </div>

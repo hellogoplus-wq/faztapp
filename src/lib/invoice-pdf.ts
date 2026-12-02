@@ -92,6 +92,11 @@ export async function invoicePdf(code: string) {
   const due = Math.max(0, b.total - b.paidAmount);
   row("Sisa tagihan", rupiah(b.status === "CANCELLED" ? 0 : due), { bold: true, color: due > 0 && b.status !== "CANCELLED" ? hex("#b42318") : hex("#067647") });
 
+  if (b.city.currency !== "IDR") {
+    y += 22;
+    y = p.wrap(`Harga ${b.city.name} ditetapkan dalam ${b.city.currency} dan ditagih dalam Rupiah sesuai kurs saat booking.${b.city.serviceNote ? ` ${b.city.serviceNote}` : ""}`, L, y, R - L, { size: 8.5, color: MUTED });
+  }
+
   // Riwayat pembayaran
   if (b.payments.length) {
     y += 30;

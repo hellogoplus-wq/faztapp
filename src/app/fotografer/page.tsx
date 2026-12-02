@@ -120,7 +120,7 @@ export default async function PhotographerHome() {
               extra={
                 <>
                   <UploadDue shotAt={b.shotAt} deliveredAt={b.filesDeliveredAt} hours={terms.rules.uploadHours} tz={b.city.timezone} />
-                  <SlaBadge shotAt={b.shotAt} publishedAt={b.publishedAt} />
+                  <SlaBadge shotAt={b.shotAt} publishedAt={b.publishedAt} days={b.city.deliveryDays} />
                 </>
               }
             />
