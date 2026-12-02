@@ -14,6 +14,7 @@ type Pending = {
   amount: number;
   fee: number;
   payNo: string | null;
+  payLink?: string | null;
   qrDataUrl: string | null;
   checkoutUrl: string | null;
   expires: string | null;
@@ -49,7 +50,7 @@ export function OnlinePay({ code, options, channels, pending }: { code: string; 
 
   if (pending) {
     return (
-      <div className="space-y-4" data-testid="online-invoice">
+      <div className="min-w-0 space-y-4 overflow-hidden" data-testid="online-invoice">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <p className="font-semibold">Bayar via {pending.methodName}</p>
           {pending.expires && <p className="text-xs text-muted-foreground">Bayar sebelum {pending.expires}</p>}
@@ -63,28 +64,31 @@ export function OnlinePay({ code, options, channels, pending }: { code: string; 
           </div>
         )}
         {pending.payNo && !pending.qrDataUrl && (
-          <div className="rounded-2xl border bg-muted/40 p-4">
+          <div className="min-w-0 rounded-2xl border bg-muted/40 p-4">
             <p className="text-xs text-muted-foreground">{/VA|Virtual/i.test(pending.methodName + pending.method) ? "Nomor Virtual Account" : "Kode pembayaran"}</p>
-            <div className="mt-1 flex items-center justify-between gap-3">
-              <p className="font-mono text-2xl font-bold tracking-wider" data-testid="online-payno">{pending.payNo}</p>
-              <button
-                type="button"
-                onClick={() => {
-                  navigator.clipboard?.writeText(pending.payNo!);
-                  setCopied(true);
-                  setTimeout(() => setCopied(false), 1500);
-                }}
-                className="inline-flex h-9 items-center gap-1.5 rounded-full border bg-background px-3 text-sm hover:bg-muted"
-              >
-                {copied ? <Check className="size-4" /> : <Copy className="size-4" />} Salin
-              </button>
-            </div>
+            <p className="mt-1 font-mono text-xl font-bold tracking-wide break-all sm:text-2xl" data-testid="online-payno">{pending.payNo}</p>
+            <button
+              type="button"
+              onClick={() => {
+                navigator.clipboard?.writeText(pending.payNo!);
+                setCopied(true);
+                setTimeout(() => setCopied(false), 1500);
+              }}
+              className="mt-3 inline-flex h-9 items-center gap-1.5 rounded-full border bg-background px-3 text-sm hover:bg-muted"
+            >
+              {copied ? <Check className="size-4" /> : <Copy className="size-4" />} {copied ? "Tersalin" : "Salin nomor"}
+            </button>
           </div>
+        )}
+        {pending.payLink && (
+          <a href={pending.payLink} rel="noreferrer" data-testid="online-paylink" className="flex h-12 items-center justify-center gap-2 rounded-full bg-primary px-5 font-semibold text-primary-foreground hover:bg-primary/90">
+            <ExternalLink className="size-4" /> Bayar di aplikasi {pending.methodName.replace(/\s*E-?Wallet/i, "")}
+          </a>
         )}
         <div className="flex flex-wrap gap-2">
           {pending.checkoutUrl && (
-            <a href={pending.checkoutUrl} target={pending.redirect ? "_self" : "_blank"} rel="noreferrer" data-testid="online-checkout" className={cn("inline-flex h-11 items-center gap-2 rounded-full px-5 text-sm font-semibold", pending.redirect ? "bg-primary text-primary-foreground hover:bg-primary/90" : "border hover:bg-muted")}>
-              <ExternalLink className="size-4" /> {pending.redirect ? (/QRIS/i.test(pending.method) ? "Tampilkan QRIS untuk dibayar" : `Lanjut bayar di ${pending.methodName}`) : "Buka halaman pembayaran"}
+            <a href={pending.checkoutUrl} target={pending.redirect ? "_self" : "_blank"} rel="noreferrer" data-testid="online-checkout" className={cn("inline-flex h-11 items-center gap-2 rounded-full px-5 text-sm font-semibold", pending.redirect && !pending.payLink ? "bg-primary text-primary-foreground hover:bg-primary/90" : "border hover:bg-muted")}>
+              <ExternalLink className="size-4" /> {pending.redirect && !pending.payLink ? (/QRIS/i.test(pending.method) ? "Tampilkan QRIS untuk dibayar" : `Lanjut bayar di ${pending.methodName}`) : "Buka halaman pembayaran"}
             </a>
           )}
           <button type="button" disabled={!!busy} onClick={() => run("check", () => checkOnlinePay(code))} className="inline-flex h-11 items-center gap-2 rounded-full bg-primary px-5 text-sm font-semibold text-primary-foreground hover:bg-primary/90 disabled:opacity-60">

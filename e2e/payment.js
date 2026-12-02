@@ -67,6 +67,12 @@ const callback = async (body, sig) => {
   ok(await seen(img, 15000) && (await img.getAttribute("src")).startsWith("https://sakurupiah.id/qr/"), "QR dari link Sakurupiah ditampilkan apa adanya (bisa di-scan)");
   await c.getByRole("button", { name: "Ganti metode" }).click();
   ok(await seen(c.locator("[data-testid=online-pay]"), 15000), "ganti metode → kembali ke pilihan channel tanpa error");
+  // E-wallet: link aplikasi di kolom nomor bayar → tombol "Bayar di aplikasi", bukan teks panjang.
+  await c.locator("[data-testid=pay-channel][data-code=DANA]").click();
+  ok(await seen(c.locator("[data-testid=online-paylink]"), 15000) && !(await c.locator("[data-testid=online-payno]").count()), "e-wallet: tombol 'Bayar di aplikasi' (link tidak tampil sebagai teks)");
+  ok((await c.evaluate(() => document.documentElement.scrollWidth)) <= 430, "halaman tidak melebar di HP");
+  await c.getByRole("button", { name: "Ganti metode" }).click();
+  await c.locator("[data-testid=online-pay]").waitFor();
   await pay.locator("[data-testid=pay-channel][data-code=QRIS]").click();
   const inv = c.locator("[data-testid=online-invoice]");
   ok(await seen(inv.locator("[data-testid=online-qr]"), 15000), "invoice QRIS dibuat → kode QR tampil (signature diterima Sakurupiah)");
@@ -87,7 +93,8 @@ const callback = async (body, sig) => {
 
   // Pelunasan via VA, status dicek manual ("Saya sudah bayar") tanpa callback.
   await c.locator("[data-testid=pay-channel][data-code=BRIVA]").click();
-  ok(await seen(c.locator("[data-testid=online-payno]", { hasText: "8881234567890" }), 15000), "invoice VA: nomor Virtual Account tampil");
+  ok(await seen(c.locator("[data-testid=online-payno]", { hasText: "12412512811635242712" }), 15000), "invoice VA: nomor Virtual Account tampil");
+  ok((await c.evaluate(() => document.documentElement.scrollWidth)) <= 430, "nomor VA panjang tidak membuat halaman melebar");
   const trx2 = sql(`select "trxId" from "OnlinePayment" o join "Booking" b on b.id=o."bookingId" where b.code='${code}' and o.method='BRIVA'`);
   await c.getByRole("button", { name: "Saya sudah bayar" }).click();
   ok(await toast(c, "belum terdeteksi"), "belum bayar → 'belum terdeteksi'");

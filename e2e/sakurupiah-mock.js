@@ -54,7 +54,7 @@ http
               ...(f.get("method") === "QRIS" ? { qr: "00020101021226670016COM.NOBUBANK.WWW01189360050300000898240214" + id } : {}),
               // QRISMU: Sakurupiah mengirim link gambar QR, bukan string QRIS.
               ...(f.get("method") === "QRISMU" ? { qr: `https://sakurupiah.id/qr/${id}.png` } : {}),
-              payment_no: f.get("method") === "BRIVA" ? 8881234567890 : "",
+              payment_no: f.get("method") === "BRIVA" ? "12412512811635242712" : f.get("method") === "DANA" ? `https://gopay.co.id/app/merchanttransfer?tref=${id}&amount=${amount}&activity=GP:RR&callback_url=&app=x` : "",
               checkout_url: `https://sakurupiah.id/invoice/${id}`,
             },
           ],

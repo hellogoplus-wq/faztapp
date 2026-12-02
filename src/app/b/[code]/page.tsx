@@ -111,11 +111,13 @@ export default async function BookingStatus({ params }: { params: Promise<{ code
         method: pendingOnline.method,
         amount: pendingOnline.amount,
         fee: pendingOnline.fee,
-        payNo: pendingOnline.payNo,
+        // E-wallet (GoPay dll.) mengirim link aplikasi di kolom nomor bayar → jadikan tombol, bukan teks.
+        payNo: pendingOnline.payNo && !/^[a-z][a-z0-9+.-]*:\/\//i.test(pendingOnline.payNo) ? pendingOnline.payNo : null,
+        payLink: pendingOnline.payNo && /^(https?|gojek|shopeeid|dana):\/\//i.test(pendingOnline.payNo) ? pendingOnline.payNo : null,
         qrDataUrl: pendingQr,
         checkoutUrl: pendingOnline.checkoutUrl,
         expires: pendingOnline.expiresAt ? fmtDateTime(pendingOnline.expiresAt, tz) : null,
-        redirect: !pendingQr && !pendingOnline.payNo, // tanpa QR / nomor bayar → tombol utama ke halaman pembayaran Sakurupiah
+        redirect: !pendingQr && (!pendingOnline.payNo || /^[a-z][a-z0-9+.-]*:\/\//i.test(pendingOnline.payNo)), // tanpa QR / nomor bayar → tombol utama ke halaman pembayaran
       }
     : null;
   const waText = `Halo Fazt ${b.city.name}, saya ${b.client.name}. Booking ${b.code}. Berikut bukti transfer DP ${rupiah(depositDue)}.`;
