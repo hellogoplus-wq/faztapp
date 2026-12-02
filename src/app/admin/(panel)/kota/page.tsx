@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Plus } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Label } from "@/components/ui/label";
@@ -15,7 +16,7 @@ import { cityPhotographers } from "@/lib/availability";
 
 type City = Awaited<ReturnType<typeof db.city.findMany>>[number];
 
-function CityForm({ city }: { city?: City }) {
+function CityForm({ city, overseas = false }: { city?: City; overseas?: boolean }) {
   return (
     <ActionForm action={saveCity} submitLabel={city ? "Simpan kota" : "Tambah kota"} submitSize="default">
       {city && <input type="hidden" name="id" value={city.id} />}
@@ -44,15 +45,15 @@ function CityForm({ city }: { city?: City }) {
         <Textarea name="about" rows={2} defaultValue={city?.about ?? ""} placeholder="mis. Spot favorit: Pantai Malalayang, Bukit Kasih, Kawasan Megamas." />
       </div>
       <div className="grid gap-3 sm:grid-cols-3">
-        <F label="Negara" name="country" defaultValue={city?.country ?? "Indonesia"} />
+        <F label="Negara" name="country" defaultValue={city?.country ?? (overseas ? "" : "Indonesia")} placeholder="mis. Jepang" />
         <div className="space-y-1.5">
           <Label>Mata uang harga</Label>
-          <NativeSelect name="currency" defaultValue={city?.currency ?? "IDR"} className="w-full">
+          <NativeSelect name="currency" defaultValue={city?.currency ?? (overseas ? "USD" : "IDR")} className="w-full">
             <NativeSelectOption value="IDR">Rupiah (IDR)</NativeSelectOption>
             <NativeSelectOption value="USD">USD (dibayar Rupiah sesuai kurs)</NativeSelectOption>
           </NativeSelect>
         </div>
-        <F label="Foto dikirim dalam (hari kerja, 1 = besok)" name="deliveryDays" type="number" min={1} max={30} defaultValue={city?.deliveryDays ?? 1} />
+        <F label="Foto dikirim dalam (hari kerja, 1 = besok)" name="deliveryDays" type="number" min={1} max={30} defaultValue={city?.deliveryDays ?? (overseas ? 7 : 1)} />
       </div>
       <div className="space-y-1.5">
         <Label>Ketentuan tambahan kota (tampil di halaman kota & booking)</Label>
@@ -83,10 +84,56 @@ function CityForm({ city }: { city?: City }) {
   );
 }
 
-export default async function CitiesPage() {
+export default async function CitiesPage({ searchParams }: { searchParams: Promise<{ wilayah?: string }> }) {
   await requirePagePerm("cities.manage");
-  const cities = await db.city.findMany({ orderBy: { name: "asc" } });
+  const tab = (await searchParams).wilayah === "overseas" ? "overseas" : "indonesia";
+  const all = await db.city.findMany({ orderBy: { name: "asc" } });
+  const isOverseas = (c: (typeof all)[number]) => c.country !== "Indonesia" || c.currency !== "IDR";
+  const counts = { indonesia: all.filter((c) => !isOverseas(c)).length, overseas: all.filter(isOverseas).length };
+  const cities = all.filter((c) => (tab === "overseas") === isOverseas(c));
   const crew = Object.fromEntries(await Promise.all(cities.map(async (c) => [c.id, await cityPhotographers(c.id)] as const)));
+  // Indonesia per provinsi, overseas per negara.
+  const groups = new Map<string, typeof cities>();
+  for (const c of cities) {
+    const k = tab === "overseas" ? c.country : c.province || "Provinsi belum diisi";
+    groups.set(k, [...(groups.get(k) ?? []), c]);
+  }
+  const grouped = [...groups.entries()].sort(([a], [b]) => (a === "Provinsi belum diisi" ? 1 : b === "Provinsi belum diisi" ? -1 : a.localeCompare(b)));
+
+  const row = (c: (typeof cities)[number]) => (
+    <details key={c.id} className="rounded-2xl border" data-testid="admin-city">
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-5 py-4">
+        <span className="font-medium">
+          {c.name} <span className="text-sm text-muted-foreground">/kota/{c.slug}{c.currency !== "IDR" ? ` · ${c.currency}` : ""}</span>
+        </span>
+        <span className="flex gap-2">
+          {c.latitude == null && <Badge variant="outline" className="text-amber-700">belum ada GPS</Badge>}
+          {!c.active && <Badge variant="outline">nonaktif</Badge>}
+        </span>
+      </summary>
+      <div className="space-y-5 border-t p-5">
+        <p className="rounded-lg bg-muted/50 px-3 py-2 text-sm" data-testid="city-capacity">
+          {crew[c.id].length ? (
+            <>Fotografer yang menerima sesi: <b>{crew[c.id].map((p) => p.name).join(", ")}</b>. Maks. <b>{crew[c.id].length} sesi bersamaan</b>; jam tetap bisa dipilih selama minimal 1 fotografer bebas.</>
+          ) : (
+            <>Belum ada fotografer yang menerima sesi di kota ini: jadwal dihitung <b>1 sesi sekaligus</b>. Atur di Tim &amp; Role → Jadwal &amp; area, atau fotografer mengaktifkannya di Profil.</>
+          )}
+        </p>
+        <CityForm city={c} />
+        <ActionForm
+          action={deleteCity}
+          submitLabel={`Hapus ${c.name}`}
+          submitVariant="destructive"
+          submitSize="default"
+          confirmText={`Hapus kota ${c.name}? Harga, hari libur, dan kupon khusus kota ini ikut terhapus.`}
+          className="border-t pt-4"
+        >
+          <input type="hidden" name="id" value={c.id} />
+        </ActionForm>
+      </div>
+    </details>
+  );
+
   return (
     <AdminPage title="Kota" description="Kota baru langsung punya halaman booking sendiri setelah aktif dan harganya diisi.">
       <datalist id="tz-list">
@@ -94,41 +141,35 @@ export default async function CitiesPage() {
           <option key={t} value={t} />
         ))}
       </datalist>
-      <div className="space-y-3">
-        {cities.map((c) => (
-          <details key={c.id} className="rounded-2xl border">
-            <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-5 py-4">
-              <span className="font-medium">{c.name} <span className="text-sm text-muted-foreground">/kota/{c.slug}{c.currency !== "IDR" ? ` · ${c.country} · ${c.currency}` : ""}</span></span>
-              <span className="flex gap-2">
-                {c.latitude == null && <Badge variant="outline" className="text-amber-700">belum ada GPS</Badge>}
-                {!c.active && <Badge variant="outline">nonaktif</Badge>}
-              </span>
-            </summary>
-            <div className="space-y-5 border-t p-5">
-              <p className="rounded-lg bg-muted/50 px-3 py-2 text-sm" data-testid="city-capacity">
-                {crew[c.id].length ? (
-                  <>Fotografer yang menerima sesi: <b>{crew[c.id].map((p) => p.name).join(", ")}</b>. Maks. <b>{crew[c.id].length} sesi bersamaan</b>; jam tetap bisa dipilih selama minimal 1 fotografer bebas.</>
-                ) : (
-                  <>Belum ada fotografer yang menerima sesi di kota ini: jadwal dihitung <b>1 sesi sekaligus</b>. Atur di Tim &amp; Role → Jadwal &amp; area, atau fotografer mengaktifkannya di Profil.</>
-                )}
-              </p>
-              <CityForm city={c} />
-              <ActionForm
-                action={deleteCity}
-                submitLabel={`Hapus ${c.name}`}
-                submitVariant="destructive"
-                submitSize="default"
-                confirmText={`Hapus kota ${c.name}? Harga, hari libur, dan kupon khusus kota ini ikut terhapus.`}
-                className="border-t pt-4"
-              >
-                <input type="hidden" name="id" value={c.id} />
-              </ActionForm>
-            </div>
-          </details>
+      <div className="flex flex-wrap gap-2" data-testid="region-tabs">
+        {(["indonesia", "overseas"] as const).map((k) => (
+          <Link
+            key={k}
+            href={`/admin/kota?wilayah=${k}`}
+            aria-current={tab === k ? "page" : undefined}
+            className={`rounded-full border px-4 py-1.5 text-sm ${tab === k ? "border-primary bg-primary text-primary-foreground" : "hover:bg-muted"}`}
+          >
+            {k === "indonesia" ? "🇮🇩 Indonesia" : "✈ Overseas"} <span className="opacity-70">({counts[k]})</span>
+          </Link>
         ))}
+      </div>
+      <div className="space-y-8">
+        {grouped.map(([name, list]) => (
+          <section key={name} className="space-y-3" data-testid="city-group">
+            <h2 className="font-sans text-sm font-bold tracking-wide text-muted-foreground uppercase">
+              {name} <span className="font-normal">· {list.length} kota</span>
+            </h2>
+            {list.map(row)}
+          </section>
+        ))}
+        {cities.length === 0 && <p className="text-muted-foreground">Belum ada kota di sini.</p>}
         <details className="rounded-2xl border border-dashed">
-          <summary className="flex cursor-pointer list-none items-center gap-2 px-5 py-4 font-medium text-primary"><Plus className="size-4" /> Tambah kota</summary>
-          <div className="border-t p-5"><CityForm /></div>
+          <summary className="flex cursor-pointer list-none items-center gap-2 px-5 py-4 font-medium text-primary">
+            <Plus className="size-4" /> Tambah kota {tab === "overseas" ? "luar negeri" : "di Indonesia"}
+          </summary>
+          <div className="border-t p-5">
+            <CityForm overseas={tab === "overseas"} />
+          </div>
         </details>
       </div>
     </AdminPage>

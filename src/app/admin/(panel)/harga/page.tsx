@@ -17,7 +17,7 @@ export default async function PricingPage({ searchParams }: { searchParams: Prom
   const { kota } = await searchParams;
   const user = await requirePagePerm("pricing.manage");
   const cities = (await db.city.findMany({ orderBy: { name: "asc" } })).filter((c) => userCan(user, "pricing.manage", c.id));
-  const city = cities.find((c) => c.slug === kota) ?? cities[0];
+  const city = cities.find((c) => c.slug === kota) ?? cities.find((c) => c.currency === "IDR" && c.country === "Indonesia") ?? cities[0];
   if (!city) return <AdminPage title="Harga & Pajak"><p>Belum ada kota.</p></AdminPage>;
 
   const [services, addOns, prices] = await Promise.all([
@@ -43,15 +43,26 @@ export default async function PricingPage({ searchParams }: { searchParams: Prom
     <AdminPage
       title="Harga & Pajak"
       description="Kosongkan harga = tidak dijual di kota itu. Perubahan tidak mengubah booking yang sudah ada."
-      actions={
-        cities.length > 1 &&
-        cities.map((c) => (
-          <Button key={c.id} asChild size="sm" variant={c.id === city.id ? "default" : "outline"} className="rounded-full">
-            <Link href={`/admin/harga?kota=${c.slug}`}>{c.name}</Link>
-          </Button>
-        ))
-      }
     >
+      {cities.length > 1 && (
+        <div className="space-y-2" data-testid="price-city-tabs">
+          {[
+            { label: "🇮🇩 Indonesia", list: cities.filter((c) => c.currency === "IDR" && c.country === "Indonesia") },
+            { label: "✈ Overseas", list: cities.filter((c) => c.currency !== "IDR" || c.country !== "Indonesia") },
+          ]
+            .filter((g) => g.list.length)
+            .map((g) => (
+              <div key={g.label} className="flex flex-wrap items-center gap-2">
+                <span className="w-28 shrink-0 text-xs font-semibold text-muted-foreground">{g.label}</span>
+                {g.list.map((c) => (
+                  <Button key={c.id} asChild size="sm" variant={c.id === city.id ? "default" : "outline"} className="rounded-full">
+                    <Link href={`/admin/harga?kota=${c.slug}`}>{c.name}</Link>
+                  </Button>
+                ))}
+              </div>
+            ))}
+        </div>
+      )}
       {foreign && (
         <Panel title={`Kurs ${city.currency}`} description={`${city.name} memakai harga ${city.currency}. Klien membayar dalam Rupiah = harga × kurs (dibulatkan ke atas ke ribuan). Mengubah kurs menghitung ulang semua harga ${city.currency}; booking lama tidak berubah.`} data-testid="fx-panel">
           <ActionForm action={saveFxRate} submitLabel="Simpan kurs & hitung ulang" submitSize="default" submitVariant="outline" className="flex-row flex-wrap items-end gap-3">
