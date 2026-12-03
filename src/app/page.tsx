@@ -10,21 +10,41 @@ import { publicCities } from "@/lib/cities";
 import { JsonLd } from "@/components/seo/json-ld";
 import { HOME_TITLE, SLOGAN, areaPhrase, faqLd, homeDescription, organizationLd, websiteLd } from "@/lib/seo";
 import type { Metadata } from "next";
+import { getI18n } from "@/i18n/server";
+import { LOCALE_META, languageAlternates, lp } from "@/i18n/config";
+import { areaLocalized } from "@/i18n/area";
+import { cityName, countryName } from "@/i18n/places";
 
 export async function generateMetadata(): Promise<Metadata> {
+  const { locale, t } = await getI18n();
   const [cities, cheapest] = await Promise.all([
-    db.city.findMany({ where: { active: true }, select: { name: true } }),
+    db.city.findMany({ where: { active: true }, select: { name: true, currency: true } }),
     db.price.findFirst({ where: { active: true, packageId: { not: null }, city: { active: true } }, orderBy: { amount: "asc" }, select: { amount: true } }),
   ]);
-  const description = homeDescription(cities, cheapest?.amount);
-  const kw = cities.flatMap((c) => [`fotografer ${c.name.toLowerCase()}`, `foto wisuda ${c.name.toLowerCase()}`]);
+  const title = t("home.title");
+  const description =
+    locale === "id"
+      ? homeDescription(cities, cheapest?.amount)
+      : {
+          en: `Photographers ${areaLocalized(t, cities)}: graduation, family, couple, prewedding, travel & events. Every photo toned in the Fazt style, gallery ready tomorrow. Book online.`,
+          ko: `${areaLocalized(t, cities)} 포토그래퍼: 졸업, 가족, 커플, 웨딩, 여행, 이벤트 촬영. 모든 사진 Fazt 스타일 보정, 내일 갤러리 전달. 온라인 예약.`,
+          zh: `${areaLocalized(t, cities)}摄影服务：毕业照、全家福、情侣照、婚纱照、旅拍和活动拍摄。每张照片 Fazt 风格调色，相册次日交付。在线预订。`,
+        }[locale];
+  const kw =
+    locale === "id"
+      ? cities.flatMap((c) => [`fotografer ${c.name.toLowerCase()}`, `foto wisuda ${c.name.toLowerCase()}`])
+      : locale === "en"
+        ? cities.map((c) => `${c.name} photographer`)
+        : locale === "ko"
+          ? cities.map((c) => `${c.name} 스냅 사진`)
+          : cities.map((c) => `${c.name} 旅拍`);
   return {
-    title: { absolute: HOME_TITLE },
+    title: { absolute: title },
     description,
-    keywords: ["jasa fotografer", "foto jadi besok", "Fazt Photo", ...kw],
-    alternates: { canonical: "/" },
-    openGraph: { title: HOME_TITLE, description: `Jasa fotografer ${areaPhrase(cities)}. ${SLOGAN} Galeri siap 24 jam.`, url: "/", type: "website", locale: "id_ID" },
-    twitter: { card: "summary_large_image", title: HOME_TITLE, description },
+    keywords: [locale === "id" ? "jasa fotografer" : locale === "en" ? "photographer" : locale === "ko" ? "포토그래퍼" : "摄影师", "Fazt Photo", ...kw],
+    alternates: { canonical: lp(locale, "/"), languages: languageAlternates("/") },
+    openGraph: { title, description, url: lp(locale, "/"), type: "website", locale: LOCALE_META[locale].og },
+    twitter: { card: "summary_large_image", title, description },
   };
 }
 import { Testimonials } from "@/components/site/testimonials";
@@ -41,13 +61,14 @@ import { rupiah } from "@/lib/pricing";
 export const dynamic = "force-dynamic";
 
 const STEPS = [
-  { icon: CalendarCheck, title: "Booking & DP", text: "Pilih paket, tanggal, dan lokasi. Jadwal terkunci setelah DP." },
-  { icon: QrCode, title: "Check-in QR", text: "Tunjukkan QR di HP kamu. Waktu sesi dihitung adil sejak di-scan." },
-  { icon: Sparkles, title: "Di-tone Fazt style", text: "Semua foto diedit dengan warna khas Fazt, bukan cuma beberapa." },
-  { icon: Download, title: "Siap dalam 24 jam", text: "Galeri pribadi: love, pilih, komentar, download semua sekaligus." },
-];
+  { icon: CalendarCheck, n: 1 },
+  { icon: QrCode, n: 2 },
+  { icon: Sparkles, n: 3 },
+  { icon: Download, n: 4 },
+] as const;
 
 export default async function Home() {
+  const { locale, t, lp: L } = await getI18n();
   const [cities, services, photos] = await Promise.all([
     db.city.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
     db.service.findMany({
@@ -86,26 +107,26 @@ export default async function Home() {
         <div className="relative mx-auto grid max-w-6xl items-center gap-10 px-4 pt-14 pb-10 md:grid-cols-[1.4fr_1fr] md:pt-20">
           <div className="space-y-6">
             <Badge className="rounded-full border-white/20 bg-white/10 px-3 py-1 text-white">
-              <Zap className="size-3.5" /> Galeri siap dalam 24 jam
+              <Zap className="size-3.5" /> {t("home.badge")}
             </Badge>
             <h1 className="text-4xl leading-[1.05] sm:text-5xl xl:text-6xl">
-              Fazt jadinya,
+              {t("home.h1a")}
               <br />
-              abadi kenangannya.
+              {t("home.h1b")}
             </h1>
             <p className="max-w-lg text-lg text-white/80">
-              Family, couple, wisuda, portrait, dan event. Semua foto di-tone Fazt style, galeri pribadi siap kamu download besok.
+              {t("home.lead")}
             </p>
             <div className="flex flex-wrap gap-3">
               {firstCity && (
                 <Button asChild size="lg" className="h-12 rounded-full bg-white px-6 text-base text-brand hover:bg-white/90">
-                  <Link href={cities.length === 1 ? `/kota/${firstCity.slug}` : "#kota"}>
-                    Booking sekarang <ArrowRight />
+                  <Link href={cities.length === 1 ? L(`/kota/${firstCity.slug}`) : "#kota"}>
+                    {t("home.bookNow")} <ArrowRight />
                   </Link>
                 </Button>
               )}
               <Button asChild size="lg" variant="ghost" className="h-12 rounded-full px-6 text-base text-white hover:bg-white/10 hover:text-white">
-                <Link href="#portfolio">Lihat portfolio</Link>
+                <Link href="#portfolio">{t("home.seePortfolio")}</Link>
               </Button>
             </div>
           </div>
@@ -118,23 +139,23 @@ export default async function Home() {
           <div className="rounded-3xl bg-white/[0.07] p-5 ring-1 ring-white/15 backdrop-blur md:p-7">
             <div className="mb-4 flex flex-wrap items-end justify-between gap-2">
               <div>
-                <h2 className="font-sans text-xl font-bold tracking-normal md:text-2xl">Booking di kota kamu</h2>
-                <p className="text-sm text-white/70">Harga dan jadwal menyesuaikan kota.</p>
+                <h2 className="font-sans text-xl font-bold tracking-normal md:text-2xl">{t("home.bookInCity")}</h2>
+                <p className="text-sm text-white/70">{t("home.pricesByCity")}</p>
               </div>
               <div className="flex flex-wrap items-center gap-3">
                 {cityList.some((c) => c.overseas) && (
-                  <Link href="/kota#overseas" data-testid="overseas-link" className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-sm font-semibold text-white ring-1 ring-white/30 hover:bg-white/25">
-                    ✈ Overseas · {cityList.filter((c) => c.overseas).length} kota
+                  <Link href={L("/kota#overseas")} data-testid="overseas-link" className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-sm font-semibold text-white ring-1 ring-white/30 hover:bg-white/25">
+                    {t("home.overseas", { n: cityList.filter((c) => c.overseas).length })}
                   </Link>
                 )}
                 {cities.length > 1 && (
-                  <Link href="/kota" className="inline-flex items-center gap-1 text-sm font-semibold text-white/90 hover:underline">
-                    Lihat peta kota <ArrowRight className="size-4" />
+                  <Link href={L("/kota")} className="inline-flex items-center gap-1 text-sm font-semibold text-white/90 hover:underline">
+                    {t("home.seeMap")} <ArrowRight className="size-4" />
                   </Link>
                 )}
               </div>
             </div>
-            <CityPicker cities={cityList.map((c) => ({ slug: c.slug, name: c.name, lat: c.lat, lng: c.lng, province: c.province }))} />
+            <CityPicker cities={cityList.map((c) => ({ slug: c.slug, name: cityName(locale, c.name), lat: c.lat, lng: c.lng, province: c.overseas ? countryName(locale, c.country) : c.province }))} />
           </div>
         </div>
       </section>
@@ -142,8 +163,8 @@ export default async function Home() {
       {promos.length > 0 && (
         <section className="mx-auto max-w-6xl px-4 pt-16" id="promo">
           <div className="flex flex-wrap items-end justify-between gap-3">
-            <h2 className="text-3xl md:text-4xl">Promo berjalan 🔥</h2>
-            <Link href="/promo" className="inline-flex items-center gap-1 text-sm font-semibold text-primary hover:underline">Semua promo <ArrowRight className="size-4" /></Link>
+            <h2 className="text-3xl md:text-4xl">{t("home.promos")}</h2>
+            <Link href={L("/promo")} className="inline-flex items-center gap-1 text-sm font-semibold text-primary hover:underline">{t("home.allPromos")} <ArrowRight className="size-4" /></Link>
           </div>
           <div className="mt-6 grid gap-5 md:grid-cols-2 lg:grid-cols-3">
             {promos.slice(0, 3).map((p) => <PromoCard key={p.id} promo={p} />)}
@@ -153,19 +174,19 @@ export default async function Home() {
 
       {/* Cara kerja */}
       <section id="cara-kerja" className="mx-auto max-w-6xl scroll-mt-20 px-4 py-20">
-        <p className="text-sm font-semibold tracking-widest text-primary uppercase">Cara kerja</p>
-        <h2 className="mt-2 text-4xl md:text-5xl">Dari jepret sampai download, cepat & jelas.</h2>
+        <p className="text-sm font-semibold tracking-widest text-primary uppercase">{t("home.howEyebrow")}</p>
+        <h2 className="mt-2 text-4xl md:text-5xl">{t("home.howTitle")}</h2>
         <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {STEPS.map((s, i) => (
-            <div key={s.title} className="rounded-2xl border p-5">
+            <div key={s.n} className="rounded-2xl border p-5">
               <div className="flex items-center justify-between">
                 <span className="flex size-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
                   <s.icon className="size-5" />
                 </span>
                 <span className="font-display text-3xl text-muted-foreground/40">0{i + 1}</span>
               </div>
-              <p className="mt-6 font-semibold">{s.title}</p>
-              <p className="mt-1 text-sm text-muted-foreground">{s.text}</p>
+              <p className="mt-6 font-semibold">{t(`home.s${s.n}t`)}</p>
+              <p className="mt-1 text-sm text-muted-foreground">{t(`home.s${s.n}d`)}</p>
             </div>
           ))}
         </div>
@@ -178,12 +199,12 @@ export default async function Home() {
             <div className="flex flex-wrap items-end justify-between gap-4">
               <div>
                 <p className="text-sm font-semibold tracking-widest text-primary uppercase">Portfolio</p>
-                <h2 className="mt-2 text-4xl md:text-5xl">Momen klien Fazt.</h2>
+                <h2 className="mt-2 text-4xl md:text-5xl">{t("home.momentsTitle")}</h2>
               </div>
               <div className="flex flex-col items-start gap-2 md:items-end">
-                <p className="max-w-sm text-sm text-muted-foreground">Ditampilkan dengan izin klien. Semua di-tone Fazt style.</p>
-                <Link href="/portfolio" className="inline-flex items-center gap-1 text-sm font-semibold text-primary hover:underline">
-                  Lihat semua <ArrowRight className="size-4" />
+                <p className="max-w-sm text-sm text-muted-foreground">{t("home.momentsNote")}</p>
+                <Link href={L("/portfolio")} className="inline-flex items-center gap-1 text-sm font-semibold text-primary hover:underline">
+                  {t("common.seeAll")} <ArrowRight className="size-4" />
                 </Link>
               </div>
             </div>
@@ -207,8 +228,8 @@ export default async function Home() {
 
       {/* Layanan */}
       <section id="layanan" className="mx-auto max-w-6xl scroll-mt-20 px-4 py-20">
-        <p className="text-sm font-semibold tracking-widest text-primary uppercase">Layanan</p>
-        <h2 className="mt-2 text-4xl md:text-5xl">Pilih sesi kamu.</h2>
+        <p className="text-sm font-semibold tracking-widest text-primary uppercase">{t("nav.services")}</p>
+        <h2 className="mt-2 text-4xl md:text-5xl">{t("home.servicesTitle")}</h2>
         <div className="mt-10 grid gap-4 md:grid-cols-3">
           {services.map((s) => {
             const from = startFrom(s);
@@ -219,7 +240,7 @@ export default async function Home() {
                 <p className="mt-1 flex-1 text-sm text-muted-foreground">{s.description}</p>
                 {from !== null && (
                   <p className="mt-6 text-sm text-muted-foreground">
-                    mulai <span className="font-display text-3xl text-foreground">{rupiah(from)}</span>
+                    {t("common.from")} <span className="font-display text-3xl text-foreground">{rupiah(from)}</span>
                   </p>
                 )}
               </div>
@@ -231,9 +252,9 @@ export default async function Home() {
       {faqs.length > 0 && (
         <section id="faq" className="mx-auto max-w-3xl scroll-mt-20 px-4 pb-20">
           <p className="text-sm font-semibold tracking-widest text-primary uppercase">FAQ</p>
-          <h2 className="mt-2 text-4xl md:text-5xl">Yang sering ditanyakan</h2>
+          <h2 className="mt-2 text-4xl md:text-5xl">{t("home.faqTitle")}</h2>
           <div className="mt-8"><FaqList items={faqs} /></div>
-          <Link href="/faq" className="mt-4 inline-flex items-center gap-1 text-sm font-semibold text-primary hover:underline">Semua FAQ <ArrowRight className="size-4" /></Link>
+          <Link href={L("/faq")} className="mt-4 inline-flex items-center gap-1 text-sm font-semibold text-primary hover:underline">{t("home.allFaq")} <ArrowRight className="size-4" /></Link>
         </section>
       )}
 

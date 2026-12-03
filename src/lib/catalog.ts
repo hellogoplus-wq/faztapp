@@ -30,8 +30,10 @@ export async function cityAddOns(cityId: string) {
   return addOns.map((a) => ({ ...a, price: a.prices[0].amount, foreign: a.prices[0].foreignAmount }));
 }
 
-export function durationLabel(min: number) {
-  if (min < 60) return `${min} menit`;
+export function durationLabel(min: number, locale: "id" | "en" | "ko" | "zh" = "id") {
   const h = min / 60;
-  return `${h.toLocaleString("id-ID")} jam`;
+  const u = { id: ["menit", "jam"], en: ["min", h === 1 ? "hour" : "hours"], ko: ["분", "시간"], zh: ["分钟", "小时"] }[locale];
+  const sep = locale === "ko" || locale === "zh" ? "" : " ";
+  if (min < 60) return `${min}${sep}${u[0]}`;
+  return `${h.toLocaleString(locale === "id" ? "id-ID" : "en-US")}${sep}${u[1]}`;
 }

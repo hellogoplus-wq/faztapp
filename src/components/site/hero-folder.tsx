@@ -1,9 +1,12 @@
 "use client";
 
+import { useI18n } from "@/i18n/client";
+
 import GlassFolder, { type FolderFile } from "@/components/ui/glass-folder-cards";
 
 /** Folder kaca di hero: isinya foto portfolio asli bila ada, kalau belum ada pakai artwork. */
 export function HeroFolder({ photos }: { photos: { src: string; label: string }[] }) {
+  const { t } = useI18n();
   const files: FolderFile[] = photos.length
     ? photos.slice(0, 4).map((p) => ({ name: p.label, image: p.src, href: "/portfolio" }))
     : [
@@ -13,8 +16,8 @@ export function HeroFolder({ photos }: { photos: { src: string; label: string }[
       ];
   return (
     <GlassFolder
-      label="Galeri kamu"
-      meta="Siap besok ⚡"
+      label={t("home.folderLabel")}
+      meta={t("home.folderMeta")}
       tone="dark"
       art="aurora"
       seed={7}

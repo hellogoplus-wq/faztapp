@@ -14,6 +14,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { NativeSelect, NativeSelectOptGroup, NativeSelectOption } from "@/components/ui/native-select";
 import { createBooking, getSlots, previewCoupon, type BookingFormState, type SlotsResult } from "./actions";
 import { cn } from "@/lib/utils";
+import { useI18n } from "@/i18n/client";
+import { LOCALE_META, stripLocale } from "@/i18n/config";
 
 type Pkg = { id: string; name: string; price: number; foreign?: number | null; maxPeople: number | null };
 type Props = {
@@ -50,16 +52,18 @@ function Field({ id, label, children, hint }: { id: string; label: string; child
 }
 
 function Submit({ pending }: { pending: boolean }) {
+  const { t } = useI18n();
   return (
     <Button type="submit" size="lg" className="h-12 w-full rounded-full text-base" disabled={pending}>
       {pending && <Loader2 className="animate-spin" />}
-      {pending ? "Mengirim…" : "Kirim booking"}
+      {pending ? t("booking.sending") : t("booking.submit")}
     </Button>
   );
 }
 
 export function BookingForm({ citySlug, me, services, addOns, defaultPackageId, myCoupons = [], currency = null }: Props) {
   const [state, action, pending] = useActionState<BookingFormState, FormData>(createBooking, {});
+  const { t, lp, locale } = useI18n();
   const router = useRouter();
   // Tombol aktif setelah halaman siap: mencegah form terkirim lewat URL (berisi password) sebelum JS jalan.
   const [ready, setReady] = useState(false);
@@ -118,11 +122,11 @@ export function BookingForm({ citySlug, me, services, addOns, defaultPackageId, 
     setChecking(false);
     if (r.ok) {
       setApplied({ code: r.code, name: r.name, discount: r.discount });
-      toast.success(`Kupon ${r.code} dipakai: hemat Rp${r.discount.toLocaleString("id-ID")}`);
+      toast.success(t("booking.couponApplied", { code: r.code, amount: rp(r.discount) }));
       setCodeInput(r.code);
     } else {
       setApplied(null);
-      toast.error(`Kupon: ${r.reason}`);
+      toast.error(t("booking.couponError", { reason: r.reason }));
     }
   }
   // Diisi setelah halaman siap: tanggal dari jam browser bisa beda dengan server saat lewat tengah malam.
@@ -136,13 +140,13 @@ export function BookingForm({ citySlug, me, services, addOns, defaultPackageId, 
       if (ref) setCodeInput((v) => v || ref);
     } catch {}
   }, []);
-  const back = `${pathname}${search.toString() ? `?${search}` : ""}`;
+  const back = lp(`${stripLocale(pathname).path}${search.toString() ? `?${search}` : ""}`);
   // Jadwal penuh, libur, kupon ditolak, dll. tampil sebagai popup.
   useEffect(() => {
     if (!state.error) return;
     toast.error(state.error, {
       duration: 8000,
-      action: state.needLogin ? { label: "Masuk", onClick: () => router.push(`/masuk?next=${encodeURIComponent(back)}`) } : undefined,
+      action: state.needLogin ? { label: t("common.login"), onClick: () => router.push(lp(`/masuk?next=${encodeURIComponent(back)}`)) } : undefined,
     });
   }, [state, back, router]);
 
@@ -154,7 +158,7 @@ export function BookingForm({ citySlug, me, services, addOns, defaultPackageId, 
       onSubmit={(e) => {
         e.preventDefault();
         if (!time) {
-          toast.error(date ? "Pilih jam mulai yang tersedia" : "Pilih tanggal dulu, lalu pilih jam");
+          toast.error(date ? t("booking.pickTime") : t("booking.pickDateFirst"));
           document.getElementById("slot-grid")?.scrollIntoView({ behavior: "smooth", block: "center" });
           return;
         }
@@ -165,8 +169,8 @@ export function BookingForm({ citySlug, me, services, addOns, defaultPackageId, 
     >
       <input type="hidden" name="citySlug" value={citySlug} />
       <div className="space-y-5">
-        <Section title="Paket">
-          <Field id="packageId" label="Pilih paket">
+        <Section title={t("booking.package")}>
+          <Field id="packageId" label={t("booking.choosePackage")}>
             <NativeSelect
               id="packageId"
               name="packageId"
@@ -191,7 +195,7 @@ export function BookingForm({ citySlug, me, services, addOns, defaultPackageId, 
           </Field>
           {addOns.length > 0 && (
             <div className="space-y-2">
-              <Label>Tambahan</Label>
+              <Label>{t("booking.extras")}</Label>
               {addOns.map((a) => {
                 const n = qty[a.id] ?? 0;
                 return (
@@ -201,14 +205,14 @@ export function BookingForm({ citySlug, me, services, addOns, defaultPackageId, 
                       <>
                         <span className="flex-1">
                           {a.name}
-                          <span className="block text-xs text-muted-foreground">+{rp(a.price)}{a.unitLabel ? ` / ${a.unitLabel}` : " / item"} · maks. {a.maxQty}</span>
+                          <span className="block text-xs text-muted-foreground">+{rp(a.price)}{a.unitLabel && locale === "id" ? ` / ${a.unitLabel}` : ` / ${t("booking.perItem")}`} · {t("booking.max", { n: a.maxQty })}</span>
                         </span>
                         <div className="flex items-center gap-1.5">
-                          <button type="button" aria-label={`Kurangi ${a.name}`} disabled={n === 0} onClick={() => setAddOn(a.id, n - 1)} className="grid size-8 place-items-center rounded-full border disabled:opacity-40 hover:bg-muted">
+                          <button type="button" aria-label={t("booking.less", { name: a.name })} disabled={n === 0} onClick={() => setAddOn(a.id, n - 1)} className="grid size-8 place-items-center rounded-full border disabled:opacity-40 hover:bg-muted">
                             <Minus className="size-4" />
                           </button>
                           <span className="w-7 text-center font-semibold tabular-nums" aria-live="polite" data-testid={`addon-qty-${a.id}`}>{n}</span>
-                          <button type="button" aria-label={`Tambah ${a.name}`} disabled={n >= a.maxQty} onClick={() => setAddOn(a.id, n + 1)} className="grid size-8 place-items-center rounded-full border disabled:opacity-40 hover:bg-muted">
+                          <button type="button" aria-label={t("booking.more", { name: a.name })} disabled={n >= a.maxQty} onClick={() => setAddOn(a.id, n + 1)} className="grid size-8 place-items-center rounded-full border disabled:opacity-40 hover:bg-muted">
                             <Plus className="size-4" />
                           </button>
                         </div>
@@ -227,22 +231,22 @@ export function BookingForm({ citySlug, me, services, addOns, defaultPackageId, 
           )}
         </Section>
 
-        <Section title="Jadwal & lokasi">
-          <Field id="date" label="Tanggal">
+        <Section title={t("booking.scheduleLocation")}>
+          <Field id="date" label={t("booking.date")}>
             <Input id="date" name="date" type="date" min={today} required className="h-10 sm:max-w-60" value={date} onChange={(e) => setDate(e.target.value)} />
           </Field>
           <div className="space-y-2" id="slot-grid">
             <input type="hidden" name="time" value={time} />
-            <Label>Jam mulai</Label>
+            <Label>{t("booking.startTime")}</Label>
             {!date ? (
-              <p className="rounded-lg bg-muted/60 px-3 py-2 text-sm text-muted-foreground">Pilih tanggal dulu, jam yang tersedia akan muncul di sini.</p>
+              <p className="rounded-lg bg-muted/60 px-3 py-2 text-sm text-muted-foreground">{t("booking.pickDateHint")}</p>
             ) : loadingSlots && !slots ? (
-              <p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" /> Mengecek jadwal…</p>
+              <p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" /> {t("booking.checking")}</p>
             ) : slots?.offDay ? (
-              <p className="rounded-lg bg-amber-500/10 px-3 py-2 text-sm text-amber-800 dark:text-amber-300">Fazt sedang libur di tanggal ini. Pilih tanggal lain ya.</p>
+              <p className="rounded-lg bg-amber-500/10 px-3 py-2 text-sm text-amber-800 dark:text-amber-300">{t("booking.offDay")}</p>
             ) : slots && slots.slots.length ? (
               <>
-                <div role="radiogroup" aria-label="Jam mulai" className={cn("grid grid-cols-4 gap-2 sm:grid-cols-6", loadingSlots && "opacity-60")} data-testid="slots">
+                <div role="radiogroup" aria-label={t("booking.startTime")} className={cn("grid grid-cols-4 gap-2 sm:grid-cols-6", loadingSlots && "opacity-60")} data-testid="slots">
                   {slots.slots.map((x) => (
                     <button
                       key={x.time}
@@ -251,7 +255,7 @@ export function BookingForm({ citySlug, me, services, addOns, defaultPackageId, 
                       aria-checked={time === x.time}
                       data-slot={x.time}
                       disabled={!x.available}
-                      title={x.available ? "Tersedia" : x.reason === "PAST" ? "Sudah lewat / terlalu mepet" : "Penuh"}
+                      title={x.available ? t("booking.available") : x.reason === "PAST" ? t("booking.tooSoon") : t("booking.full")}
                       onClick={() => setTime(x.time)}
                       className={cn(
                         "h-10 rounded-lg border text-sm font-medium tabular-nums transition-colors",
@@ -264,55 +268,55 @@ export function BookingForm({ citySlug, me, services, addOns, defaultPackageId, 
                   ))}
                 </div>
                 {slots.slots.every((x) => !x.available) ? (
-                  <p className="text-sm text-amber-700 dark:text-amber-300">Semua jam di tanggal ini sudah penuh. Coba tanggal lain.</p>
+                  <p className="text-sm text-amber-700 dark:text-amber-300">{t("booking.allFull")}</p>
                 ) : (
-                  <p className="text-xs text-muted-foreground">Jam yang dicoret sudah penuh. Durasi sesi mengikuti paket.</p>
+                  <p className="text-xs text-muted-foreground">{t("booking.struck")}</p>
                 )}
               </>
             ) : (
-              <p className="text-sm text-muted-foreground">{slots?.error ?? "Tidak ada jam yang cocok untuk paket ini."}</p>
+              <p className="text-sm text-muted-foreground">{slots?.error ?? t("booking.noSlots")}</p>
             )}
           </div>
-          <Field id="location" label="Lokasi" hint="Satu lokasi per sesi. Lokasi kedua dikenakan biaya tambahan.">
-            <Input id="location" name="location" placeholder="mis. Pantai Malalayang / rumah di Tikala" required className="h-10" />
+          <Field id="location" label={t("booking.location")} hint={t("booking.locationHint")}>
+            <Input id="location" name="location" placeholder={t("booking.locationPh")} required className="h-10" />
           </Field>
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field id="people" label={`Jumlah orang${pkg?.maxPeople ? ` (maks. ${pkg.maxPeople})` : ""}`}>
+            <Field id="people" label={pkg?.maxPeople ? t("booking.peopleMax", { n: pkg.maxPeople }) : t("booking.people")}>
               <Input id="people" name="people" type="number" min={1} max={pkg?.maxPeople ?? undefined} className="h-10" />
             </Field>
           </div>
-          <Field id="notes" label="Catatan (konsep, outfit, dll.)">
+          <Field id="notes" label={t("booking.notes")}>
             <Textarea id="notes" name="notes" rows={3} />
           </Field>
         </Section>
 
-        <Section title={me ? "Data kamu" : "Data & akun kamu"}>
+        <Section title={me ? t("booking.yourData") : t("booking.yourDataAccount")}>
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field id="name" label="Nama">
+            <Field id="name" label={t("booking.name")}>
               <Input id="name" name="name" autoComplete="name" defaultValue={me?.name} required className="h-10" />
             </Field>
-            <Field id="phone" label="No. WhatsApp">
-              <Input id="phone" name="phone" type="tel" inputMode="tel" autoComplete="tel" placeholder="08xx" defaultValue={me?.phone} required className="h-10" />
+            <Field id="phone" label={t("booking.phone")}>
+              <Input id="phone" name="phone" type="tel" inputMode="tel" autoComplete="tel" placeholder={t("booking.phonePh")} defaultValue={me?.phone} required className="h-10" />
             </Field>
           </div>
           {me ? (
             <p className="text-sm text-muted-foreground">
-              Booking akan masuk ke akun <span className="font-medium text-foreground">{me.email}</span>.
+              {t("booking.intoAccount", { email: me.email })}
             </p>
           ) : (
             <>
               <div className="grid gap-4 sm:grid-cols-2">
-                <Field id="email" label="Email">
+                <Field id="email" label={t("booking.email")}>
                   <Input id="email" name="email" type="email" autoComplete="email" required className="h-10" />
                 </Field>
-                <Field id="password" label="Buat password" hint="Minimal 8 karakter. Dipakai untuk masuk ke galeri kamu.">
+                <Field id="password" label={t("booking.password")} hint={t("booking.passwordHint")}>
                   <Input id="password" name="password" type="password" autoComplete="new-password" minLength={8} required className="h-10" />
                 </Field>
               </div>
               <p className="text-sm text-muted-foreground">
-                Sudah punya akun?{" "}
-                <Link className="font-medium text-primary underline-offset-4 hover:underline" href={`/masuk?next=${encodeURIComponent(back)}`}>
-                  Masuk dulu
+                {t("booking.haveAccount")}{" "}
+                <Link className="font-medium text-primary underline-offset-4 hover:underline" href={lp(`/masuk?next=${encodeURIComponent(back)}`)}>
+                  {t("booking.loginFirst")}
                 </Link>
               </p>
             </>
@@ -320,8 +324,8 @@ export function BookingForm({ citySlug, me, services, addOns, defaultPackageId, 
           <label className="flex items-start gap-3 rounded-lg bg-muted/60 p-3 text-sm">
             <input type="checkbox" name="portfolioConsent" className="mt-0.5 size-4 accent-[var(--primary)]" />
             <span>
-              Boleh tampilkan beberapa foto sesi ini sebagai portfolio Fazt.
-              <span className="block text-xs text-muted-foreground">Bisa diubah kapan saja dari akun kamu.</span>
+              {t("booking.consent")}
+              <span className="block text-xs text-muted-foreground">{t("booking.consentHint")}</span>
             </span>
           </label>
         </Section>
@@ -329,7 +333,7 @@ export function BookingForm({ citySlug, me, services, addOns, defaultPackageId, 
 
       <aside className="lg:sticky lg:top-24 lg:self-start">
         <div className="space-y-4 rounded-2xl border bg-background p-5">
-          <p className="font-semibold">Ringkasan</p>
+          <p className="font-semibold">{t("booking.summary")}</p>
           <div className="space-y-2 text-sm">
             <div className="flex justify-between gap-3">
               <span className="text-muted-foreground">{pkg?.name}</span>
@@ -345,8 +349,8 @@ export function BookingForm({ citySlug, me, services, addOns, defaultPackageId, 
               ))}
             {date && time && (
               <div className="flex justify-between gap-3 border-t pt-2" data-testid="picked-slot">
-                <span className="text-muted-foreground">Jadwal</span>
-                <span className="font-medium">{new Date(`${date}T00:00:00`).toLocaleDateString("id-ID", { weekday: "short", day: "numeric", month: "short" })} · {time}</span>
+                <span className="text-muted-foreground">{t("booking.schedule")}</span>
+                <span className="font-medium">{new Date(`${date}T00:00:00`).toLocaleDateString(LOCALE_META[locale].intl, { weekday: "short", day: "numeric", month: "short" })} · {time}</span>
               </div>
             )}
           </div>
@@ -357,14 +361,14 @@ export function BookingForm({ citySlug, me, services, addOns, defaultPackageId, 
                 <span className="flex items-center gap-1.5"><TicketPercent className="size-4" /> {applied.code}</span>
                 <span className="flex items-center gap-2">
                   −{rp(applied.discount)}
-                  <button type="button" aria-label="Hapus kupon" onClick={() => { setApplied(null); setCodeInput(""); }}><X className="size-4" /></button>
+                  <button type="button" aria-label={t("booking.removeCoupon")} onClick={() => { setApplied(null); setCodeInput(""); }}><X className="size-4" /></button>
                 </span>
               </div>
             ) : (
               <div className="flex gap-2">
                 <Input
-                  aria-label="Kode kupon"
-                  placeholder="Kode kupon"
+                  aria-label={t("booking.couponCode")}
+                  placeholder={t("booking.couponCode")}
                   value={codeInput}
                   onChange={(e) => setCodeInput(e.target.value.toUpperCase())}
                   onKeyDown={(e) => {
@@ -376,7 +380,7 @@ export function BookingForm({ citySlug, me, services, addOns, defaultPackageId, 
                   className="h-9 uppercase"
                 />
                 <Button type="button" variant="outline" className="h-9" disabled={checking} onClick={() => applyCoupon(codeInput)}>
-                  {checking ? <Loader2 className="animate-spin" /> : "Pakai"}
+                  {checking ? <Loader2 className="animate-spin" /> : t("booking.apply")}
                 </Button>
               </div>
             )}
@@ -391,19 +395,19 @@ export function BookingForm({ citySlug, me, services, addOns, defaultPackageId, 
             )}
           </div>
           <div className="flex items-end justify-between border-t pt-4">
-            <span className="text-sm text-muted-foreground">Estimasi</span>
+            <span className="text-sm text-muted-foreground">{t("booking.estimate")}</span>
             <span className="font-display text-3xl" data-testid="estimate">{rp(est)}</span>
           </div>
           {currency && (
             <p className="-mt-2 text-right text-xs text-muted-foreground" data-testid="fx-note">
-              Dibayar dalam Rupiah · kurs Rp{currency.rate.toLocaleString("id-ID")}/{currency.code}
+              {t("booking.fxNote", { rate: currency.rate.toLocaleString("id-ID"), cur: currency.code })}
             </p>
           )}
           <Submit pending={pending || !ready} />
           <p className="text-center text-xs text-muted-foreground" data-testid="booking-legal">
-            Dengan mengirim booking, kamu menyetujui{" "}
-            <Link href="/syarat" target="_blank" className="underline hover:text-foreground">Syarat Layanan</Link> dan{" "}
-            <Link href="/privasi" target="_blank" className="underline hover:text-foreground">Kebijakan Privasi</Link> Fazt.
+            {t("booking.legalA")}{" "}
+            <Link href={lp("/syarat")} target="_blank" className="underline hover:text-foreground">{t("footer.terms")}</Link> {t("booking.legalAnd")}{" "}
+            <Link href={lp("/privasi")} target="_blank" className="underline hover:text-foreground">{t("footer.privacy")}</Link>{t("booking.legalB")}
           </p>
         </div>
       </aside>

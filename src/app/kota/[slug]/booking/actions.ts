@@ -1,5 +1,6 @@
 "use server";
 
+import { getI18n } from "@/i18n/server";
 import { redirect } from "next/navigation";
 import { cookies } from "next/headers";
 import { z } from "zod";
@@ -201,8 +202,9 @@ export async function createBooking(_prev: BookingFormState, form: FormData): Pr
     });
 
   if (result && typeof result === "object" && "abort" in result) return { error: `Kupon: ${result.abort}` };
-  if (result === "EMAIL_TAKEN") return { error: "Email sudah terdaftar. Masuk dulu dengan akun itu.", needLogin: true };
-  if (typeof result === "string") return { error: result === "TAKEN" ? "Jadwal itu sudah terisi. Coba jam lain atau hubungi kami via WhatsApp." : SLOT_REASON[result] };
+  const { t, lp } = await getI18n();
+  if (result === "EMAIL_TAKEN") return { error: t("booking.errEmail"), needLogin: true };
+  if (typeof result === "string") return { error: result === "TAKEN" ? t("booking.errTaken") : SLOT_REASON[result] };
   if (!me) await startClientSession(result.clientId);
   const bookingId = result.id;
   after(() => notifyBooking("bookingCreated", bookingId));
@@ -210,7 +212,7 @@ export async function createBooking(_prev: BookingFormState, form: FormData): Pr
   after(() => sendServerEvent("Lead", bookingId));
   // Penanda singkat "booking baru" → halaman booking mengirim event Lead (sekali) ke pixel.
   (await cookies()).set("fazt-new-booking", result.code, { maxAge: 60, path: "/", sameSite: "lax", httpOnly: false });
-  redirect(`/b/${result.code}`);
+  redirect(lp(`/b/${result.code}`));
 }
 
 export type CouponPreview = { ok: true; code: string; discount: number; name: string } | { ok: false; reason: string };

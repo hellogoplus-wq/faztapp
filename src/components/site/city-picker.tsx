@@ -6,6 +6,7 @@ import { ArrowRight, Loader2, LocateFixed, MapPin, Map as MapIcon, Search } from
 import { toast } from "sonner";
 import { nearestCities } from "@/lib/geo";
 import { cn } from "@/lib/utils";
+import { useI18n } from "@/i18n/client";
 
 type City = { slug: string; name: string; lat: number | null; lng: number | null; province?: string | null };
 
@@ -16,6 +17,7 @@ const km = (n: number) => (n < 10 ? `${n.toFixed(1)} km` : `${Math.round(n).toLo
  * tone "dark" untuk latar biru brand, "light" untuk latar terang.
  */
 export function CityPicker({ cities, limit = 8, tone = "dark", current, initialQuery = "" }: { cities: City[]; limit?: number; tone?: "dark" | "light"; current?: string; initialQuery?: string }) {
+  const { t, lp } = useI18n();
   const [q, setQ] = useState(initialQuery);
   const [locating, setLocating] = useState(false);
   const [dist, setDist] = useState<Record<string, number> | null>(null);
@@ -33,20 +35,20 @@ export function CityPicker({ cities, limit = 8, tone = "dark", current, initialQ
   const hidden = matches.length - shown.length;
 
   function locate() {
-    if (!("geolocation" in navigator)) return toast.error("Browser kamu tidak mendukung lokasi (GPS).");
+    if (!("geolocation" in navigator)) return toast.error(t("picker.noGps"));
     setLocating(true);
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         setLocating(false);
         const near = nearestCities({ lat: pos.coords.latitude, lng: pos.coords.longitude }, cities);
-        if (!near.length) return toast.error("Lokasi kota belum diatur.");
+        if (!near.length) return toast.error(t("picker.noCityGps"));
         setDist(Object.fromEntries(near.map((c) => [c.slug, c.km])));
         setQ("");
-        toast.success(`Kota terdekat: Fazt ${near[0].name} (${km(near[0].km)})`);
+        toast.success(t("picker.nearestToast", { city: near[0].name, km: km(near[0].km) }));
       },
       (err) => {
         setLocating(false);
-        toast.error(err.code === err.PERMISSION_DENIED ? "Izin lokasi ditolak. Aktifkan lokasi untuk mencari kota terdekat." : "Lokasi tidak bisa dibaca. Coba lagi.");
+        toast.error(err.code === err.PERMISSION_DENIED ? t("picker.denied") : t("picker.failed"));
       },
       { enableHighAccuracy: false, timeout: 10_000, maximumAge: 600_000 },
     );
@@ -65,8 +67,8 @@ export function CityPicker({ cities, limit = 8, tone = "dark", current, initialQ
               <input
                 value={q}
                 onChange={(e) => setQ(e.target.value)}
-                placeholder={`Cari kota (${cities.length} kota)…`}
-                aria-label="Cari kota"
+                placeholder={t("picker.search", { n: cities.length })}
+                aria-label={t("picker.searchCity")}
                 className={cn(
                   "h-12 w-full rounded-full pr-4 pl-12 text-base text-foreground outline-none placeholder:text-muted-foreground",
                   dark ? "bg-white focus:ring-4 focus:ring-white/30" : "border bg-background focus:ring-4 focus:ring-primary/15",
@@ -84,7 +86,7 @@ export function CityPicker({ cities, limit = 8, tone = "dark", current, initialQ
                 dark ? "border-white/70 text-white hover:bg-white/10" : "border-primary/40 text-primary hover:bg-primary/5",
               )}
             >
-              {locating ? <Loader2 className="size-5 animate-spin" /> : <LocateFixed className="size-5" />} Kota terdekat
+              {locating ? <Loader2 className="size-5 animate-spin" /> : <LocateFixed className="size-5" />} {t("picker.nearest")}
             </button>
           )}
         </div>
@@ -93,7 +95,7 @@ export function CityPicker({ cities, limit = 8, tone = "dark", current, initialQ
         {shown.map((c) => (
           <Link
             key={c.slug}
-            href={`/kota/${c.slug}`}
+            href={lp(`/kota/${c.slug}`)}
             aria-current={current === c.slug ? "page" : undefined}
             className={cn(
               "inline-flex h-11 items-center gap-2 rounded-full px-5 text-base font-medium transition-colors",
@@ -109,17 +111,17 @@ export function CityPicker({ cities, limit = 8, tone = "dark", current, initialQ
         ))}
         {hidden > 0 && (
           <Link
-            href={q ? `/kota?q=${encodeURIComponent(q)}` : "/kota"}
+            href={lp(q ? `/kota?q=${encodeURIComponent(q)}` : "/kota")}
             data-testid="more-cities"
             className={cn(
               "inline-flex h-11 items-center gap-2 rounded-full border-2 border-dashed px-5 text-base font-semibold transition-colors",
               dark ? "border-white/60 text-white hover:bg-white/10" : "border-primary/40 text-primary hover:bg-primary/5",
             )}
           >
-            <MapIcon className="size-4" /> +{hidden} kota lainnya
+            <MapIcon className="size-4" /> {t("picker.more", { n: hidden })}
           </Link>
         )}
-        {matches.length === 0 && <p className={dark ? "text-white/80" : "text-muted-foreground"}>Belum ada Fazt di &ldquo;{q}&rdquo;. Kami sedang berekspansi 🚀</p>}
+        {matches.length === 0 && <p className={dark ? "text-white/80" : "text-muted-foreground"}>{t("picker.none", { q })}</p>}
       </div>
     </div>
   );

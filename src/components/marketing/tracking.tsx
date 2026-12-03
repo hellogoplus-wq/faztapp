@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
+import { useI18n } from "@/i18n/client";
 import { captureAttribution, fire, track } from "@/lib/track-client";
 
 type Cfg = { metaPixelId: string; ga4Id: string; googleAdsId: string; googleAdsLeadLabel: string; tiktokPixelId: string; requireConsent: boolean };
@@ -52,6 +53,7 @@ function loadPixels(c: Cfg) {
 export function Tracking() {
   const path = usePathname();
   const [cfg, setCfg] = useState<Cfg | null>(null);
+  const { t, lp } = useI18n();
   const [ask, setAsk] = useState(false);
 
   useEffect(() => {
@@ -106,12 +108,12 @@ export function Tracking() {
   return (
     <div role="dialog" aria-label="Persetujuan cookie" data-testid="cookie-consent" className="fixed inset-x-3 bottom-3 z-50 mx-auto flex max-w-xl flex-col gap-3 rounded-2xl border bg-background p-4 text-sm shadow-2xl sm:flex-row sm:items-center">
       <p className="flex-1 text-muted-foreground">
-        Kami memakai cookie untuk analitik & iklan agar promo Fazt lebih relevan. Data akun & foto kamu tidak dibagikan.{" "}
-        <a href="/privasi#cookie" className="underline hover:text-foreground">Selengkapnya</a>
+        {t("cookie.text")}{" "}
+        <a href={lp("/privasi#cookie")} className="underline hover:text-foreground">{t("cookie.more")}</a>
       </p>
       <div className="flex shrink-0 gap-2">
-        <button type="button" onClick={() => decide("denied")} className="h-9 rounded-full border px-4 font-medium hover:bg-muted">Tolak</button>
-        <button type="button" onClick={() => decide("granted")} className="h-9 rounded-full bg-primary px-4 font-semibold text-primary-foreground">Setuju</button>
+        <button type="button" onClick={() => decide("denied")} className="h-9 rounded-full border px-4 font-medium hover:bg-muted">{t("cookie.deny")}</button>
+        <button type="button" onClick={() => decide("granted")} className="h-9 rounded-full bg-primary px-4 font-semibold text-primary-foreground">{t("cookie.accept")}</button>
       </div>
     </div>
   );

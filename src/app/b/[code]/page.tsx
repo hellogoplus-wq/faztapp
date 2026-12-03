@@ -23,6 +23,9 @@ import { cookies } from "next/headers";
 import { canReview } from "@/lib/review-pure";
 import { submitReview } from "./actions";
 import { FileDown } from "lucide-react";
+import { getI18n } from "@/i18n/server";
+import { LOCALE_META } from "@/i18n/config";
+import { cityName } from "@/i18n/places";
 import { AutoRefresh } from "@/components/site/auto-refresh";
 import { OnlinePay } from "@/components/pay/online-pay";
 import { amountDue, channelGroup, channelsFor, reconcileBooking } from "@/lib/online-pay";
@@ -45,7 +48,10 @@ async function qrImage(raw: string | null) {
   if (/^0002\d{2}/.test(q) && q.length > 60) return QRCode.toDataURL(q, { margin: 2, width: 480, errorCorrectionLevel: "M" });
   return null;
 }
-export const metadata = { title: "Booking kamu", robots: { index: false } };
+export async function generateMetadata() {
+  const { t } = await getI18n();
+  return { title: t("bk.metaTitle"), robots: { index: false } };
+}
 
 export default async function BookingStatus({ params }: { params: Promise<{ code: string }> }) {
   const { code } = await params;
@@ -68,6 +74,8 @@ export default async function BookingStatus({ params }: { params: Promise<{ code
   const mine = me?.id === b.clientId;
   const justBooked = (await cookies()).get("fazt-new-booking")?.value === b.code;
   const tz = b.city.timezone;
+  const { t, locale, lp: L } = await getI18n();
+  const fmt = (d: Date) => (locale === "id" ? fmtDateTime(d, tz) : d.toLocaleString(LOCALE_META[locale].intl, { timeZone: tz, weekday: "short", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }));
   const changeable = clientCanChange(b);
   const pendingRs = b.reschedules.find((r) => r.status === "PENDING");
   const lastRs = b.reschedules[0];
@@ -93,10 +101,10 @@ export default async function BookingStatus({ params }: { params: Promise<{ code
   let payChannels: Record<"dp" | "full", { code: string; name: string; group: string; logo: string | null; fee: number; type: "DIRECT" | "REDIRECT" }[]> = { dp: [], full: [] };
   if (onlineDue > 0 && !pendingOnline) {
     const dp = amountDue(b, "dp"), full = amountDue(b, "full");
-    payOptions = dp.amount < full.amount ? [{ key: "dp", label: "Bayar DP", amount: dp.amount }, { key: "full", label: "Bayar lunas", amount: full.amount }] : [{ key: "full", label: full.kind === "DP" ? "Bayar DP" : "Pelunasan", amount: full.amount }];
+    payOptions = dp.amount < full.amount ? [{ key: "dp", label: t("pay.payDp"), amount: dp.amount }, { key: "full", label: t("pay.payFull"), amount: full.amount }] : [{ key: "full", label: full.kind === "DP" ? t("pay.payDp") : t("pay.payRest"), amount: full.amount }];
     try {
       for (const o of payOptions) {
-        payChannels[o.key] = (await channelsFor(o.amount)).map((c) => ({ code: c.code, name: c.name, group: channelGroup(c), logo: c.logo, fee: c.customerFee, type: c.type }));
+        payChannels[o.key] = (await channelsFor(o.amount)).map((c) => ({ code: c.code, name: c.name, group: t(`pay.group${channelGroup(c)}` as never), logo: c.logo, fee: c.customerFee, type: c.type }));
       }
     } catch (e) {
       console.error("[sakurupiah] channel", (e as Error).message);
@@ -116,11 +124,11 @@ export default async function BookingStatus({ params }: { params: Promise<{ code
         payLink: pendingOnline.payNo && /^(https?|gojek|shopeeid|dana):\/\//i.test(pendingOnline.payNo) ? pendingOnline.payNo : null,
         qrDataUrl: pendingQr,
         checkoutUrl: pendingOnline.checkoutUrl,
-        expires: pendingOnline.expiresAt ? fmtDateTime(pendingOnline.expiresAt, tz) : null,
+        expires: pendingOnline.expiresAt ? fmt(pendingOnline.expiresAt) : null,
         redirect: !pendingQr && (!pendingOnline.payNo || /^[a-z][a-z0-9+.-]*:\/\//i.test(pendingOnline.payNo)), // tanpa QR / nomor bayar → tombol utama ke halaman pembayaran
       }
     : null;
-  const waText = `Halo Fazt ${b.city.name}, saya ${b.client.name}. Booking ${b.code}. Berikut bukti transfer DP ${rupiah(depositDue)}.`;
+  const waText = t("bk.waText", { city: b.city.name, name: b.client.name, code: b.code, amount: rupiah(depositDue) });
   const published = b.status === "PUBLISHED" || b.status === "COMPLETED";
 
   return (
@@ -136,15 +144,15 @@ export default async function BookingStatus({ params }: { params: Promise<{ code
             <h1 className="text-4xl">{b.code}</h1>
           </div>
           <Badge className="rounded-full px-3 py-1" variant={b.status === "PENDING_DP" ? "outline" : "default"}>
-            {STATUS_LABEL[b.status]}
+            {t(`status.${b.status}`)}
           </Badge>
         </div>
 
         {b.status === "CANCELLED" && (
           <div className="rounded-3xl border border-destructive/30 bg-destructive/5 p-5 text-sm">
-            <p className="font-semibold text-destructive">Booking dibatalkan{b.cancelledAt ? ` · ${fmtDateTime(b.cancelledAt, tz)}` : ""}</p>
-            {b.cancelReason && <p className="mt-1 text-muted-foreground">Alasan: {b.cancelReason}</p>}
-            <p className="mt-1 text-muted-foreground">DP yang sudah dibayar tidak dapat dikembalikan.</p>
+            <p className="font-semibold text-destructive">{t("bk.cancelled")}{b.cancelledAt ? ` · ${fmt(b.cancelledAt)}` : ""}</p>
+            {b.cancelReason && <p className="mt-1 text-muted-foreground">{t("bk.reason", { r: b.cancelReason })}</p>}
+            <p className="mt-1 text-muted-foreground">{t("bk.dpNoRefund")}</p>
           </div>
         )}
 
@@ -153,15 +161,13 @@ export default async function BookingStatus({ params }: { params: Promise<{ code
             <Wallet className="mt-0.5 size-5 shrink-0 text-primary" />
             <div>
               <p className="font-semibold">
-                {pendingProof > 0 ? "Bukti bayar sedang dicek tim Fazt" : `Langkah berikutnya: bayar DP ${rupiah(depositDue)}`}
+                {pendingProof > 0 ? t("bk.proofChecking") : t("bk.nextPayDp", { amount: rupiah(depositDue) })}
               </p>
-              {b.city.paymentInstructions && (
+              {b.city.paymentInstructions && locale === "id" && (
                 <p className="mt-1 text-sm whitespace-pre-line text-muted-foreground">{b.city.paymentInstructions}</p>
               )}
               <p className="mt-1 text-sm text-muted-foreground">
-                {showOnline
-                  ? "Bayar online di bawah (QRIS, Virtual Account, e-wallet): jadwal langsung terkunci otomatis. Bisa juga transfer manual lalu upload bukti."
-                  : "Setelah transfer, upload bukti bayar di bawah. Jadwal terkunci setelah tim mengonfirmasi."}
+                {showOnline ? t("bk.payOnlineHint") : t("bk.transferHint")}
               </p>
             </div>
           </div>
@@ -171,16 +177,16 @@ export default async function BookingStatus({ params }: { params: Promise<{ code
           <div className="flex gap-4 rounded-3xl border border-amber-500/40 bg-amber-500/5 p-5 text-sm" data-testid="reschedule-pending">
             <CalendarClock className="mt-0.5 size-5 shrink-0 text-amber-600" />
             <div>
-              <p className="font-semibold">Reschedule menunggu konfirmasi tim</p>
+              <p className="font-semibold">{t("bk.rsPending")}</p>
               <p className="mt-1 text-muted-foreground">
-                Dari {fmtDateTime(pendingRs.fromStartAt, tz)} → <strong className="text-foreground">{fmtDateTime(pendingRs.toStartAt, tz)}</strong>. Jadwal lama tetap berlaku sampai dikonfirmasi.
+                {t("bk.rsFromTo", { from: fmt(pendingRs.fromStartAt), to: fmt(pendingRs.toStartAt) })}
               </p>
             </div>
           </div>
         )}
         {!pendingRs && lastRs?.status === "REJECTED" && b.status !== "CANCELLED" && (
           <p className="rounded-2xl bg-muted px-4 py-3 text-sm">
-            Permintaan reschedule ke {fmtDateTime(lastRs.toStartAt, tz)} <strong>tidak disetujui</strong>{lastRs.decisionNote ? `: ${lastRs.decisionNote}` : "."}
+            {t("bk.rsRejected", { to: fmt(lastRs.toStartAt) })}{lastRs.decisionNote ? `: ${lastRs.decisionNote}` : "."}
           </p>
         )}
 
@@ -189,7 +195,7 @@ export default async function BookingStatus({ params }: { params: Promise<{ code
         {published && b.gallery && (
           <Button asChild size="lg" className="h-12 w-full rounded-full text-base">
             <Link href={`/g/${b.gallery.token}`}>
-              Buka galeri foto <ArrowRight />
+              {t("bk.openGallery")} <ArrowRight />
             </Link>
           </Button>
         )}
@@ -197,7 +203,7 @@ export default async function BookingStatus({ params }: { params: Promise<{ code
         {canReview(b) && (
           <section id="review" className="scroll-mt-24 space-y-3" data-testid="review-section">
             <div>
-              <h2 className="text-2xl">{b.review ? "Review kamu" : "Gimana sesi foto kamu?"}</h2>
+              <h2 className="text-2xl">{b.review ? t("bk.yourReview") : t("bk.howWasIt")}</h2>
               <p className="text-sm text-muted-foreground">Kirim kartu pos ke tim Fazt {b.city.name}. Masukanmu bikin kami makin baik.</p>
             </div>
             {mine ? (
@@ -218,7 +224,7 @@ export default async function BookingStatus({ params }: { params: Promise<{ code
                 }
               />
             ) : (
-              <div className="rounded-3xl border bg-background p-6"><LoginHint code={b.code} text="Masuk ke akun kamu untuk mengirim review." /></div>
+              <div className="rounded-3xl border bg-background p-6"><LoginHint code={b.code} text={t("bk.loginReview")} /></div>
             )}
           </section>
         )}
@@ -226,7 +232,7 @@ export default async function BookingStatus({ params }: { params: Promise<{ code
         <div className="rounded-3xl border bg-background p-6">
           <div className="space-y-1.5 text-sm">
             <p className="flex items-center gap-2 font-semibold">
-              <CalendarDays className="size-4 text-muted-foreground" /> {fmtDateTime(b.startAt, tz)} · Fazt {b.city.name}
+              <CalendarDays className="size-4 text-muted-foreground" /> {fmt(b.startAt)} · Fazt {cityName(locale, b.city.name)}
             </p>
             <p className="flex items-center gap-2 text-muted-foreground">
               <MapPin className="size-4" /> {b.location}
@@ -255,28 +261,28 @@ export default async function BookingStatus({ params }: { params: Promise<{ code
               <dt>
                 Total
                 {b.taxName && b.taxInclusive && (
-                  <span className="block text-xs font-normal text-muted-foreground">termasuk {b.taxName} {rupiah(b.taxAmount)}</span>
+                  <span className="block text-xs font-normal text-muted-foreground">{t("bk.taxIncluded", { tax: b.taxName, amount: rupiah(b.taxAmount) })}</span>
                 )}
               </dt>
               <dd className="tabular-nums">{rupiah(b.total)}</dd>
             </div>
             <div className="flex justify-between gap-4 py-2.5 text-muted-foreground">
-              <dt>Sudah dibayar</dt>
+              <dt>{t("bk.paid")}</dt>
               <dd className="tabular-nums">{rupiah(b.paidAmount)}</dd>
             </div>
             <div className="flex justify-between gap-4 py-2.5">
-              <dt>Sisa</dt>
+              <dt>{t("bk.due")}</dt>
               <dd className="tabular-nums">{rupiah(due)}</dd>
             </div>
           </dl>
           <a href={`/api/b/${b.code}/invoice`} download className="mt-4 inline-flex h-10 items-center gap-2 rounded-full border px-4 text-sm font-semibold hover:bg-muted" data-testid="invoice-download">
-            <FileDown className="size-4" /> Download invoice (PDF)
+            <FileDown className="size-4" /> {t("bk.invoice")}
           </a>
         </div>
 
         {b.proofs.length > 0 && (
           <div className="rounded-3xl border bg-background p-6" data-testid="proofs">
-            <p className="flex items-center gap-2 font-semibold"><FileCheck2 className="size-4 text-muted-foreground" /> Bukti bayar</p>
+            <p className="flex items-center gap-2 font-semibold"><FileCheck2 className="size-4 text-muted-foreground" /> {t("bk.proofs")}</p>
             <ul className="mt-3 divide-y text-sm">
               {b.proofs.map((p) => (
                 <li key={p.id} className="flex items-start justify-between gap-3 py-2.5">
@@ -284,11 +290,11 @@ export default async function BookingStatus({ params }: { params: Promise<{ code
                     <p className="font-medium tabular-nums">{rupiah(p.amount)} · {p.bankName} a.n. {p.accountName}</p>
                     <p className="text-xs text-muted-foreground">
                       {fmtDateTime(p.createdAt, tz)}
-                      {mine && <> · <a href={`/api/proof/${p.id}`} target="_blank" rel="noreferrer" className="underline">lihat</a></>}
+                      {mine && <> · <a href={`/api/proof/${p.id}`} target="_blank" rel="noreferrer" className="underline">{t("bk.view")}</a></>}
                     </p>
-                    {p.status === "REJECTED" && p.reviewNote && <p className="mt-1 text-xs text-destructive">Alasan: {p.reviewNote}</p>}
+                    {p.status === "REJECTED" && p.reviewNote && <p className="mt-1 text-xs text-destructive">{t("bk.reason", { r: p.reviewNote })}</p>}
                   </div>
-                  <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium ${PROOF_CLASS[p.status]}`}>{PROOF_LABEL[p.status]}</span>
+                  <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium ${PROOF_CLASS[p.status]}`}>{t(`bk.proof${p.status}`)}</span>
                 </li>
               ))}
             </ul>
@@ -303,15 +309,15 @@ export default async function BookingStatus({ params }: { params: Promise<{ code
 
         {b.status !== "CANCELLED" && due - pendingProof > 0 && !pendingOnline && (
           <div className="rounded-3xl border bg-background p-6" data-testid="proof-form">
-            {showOnline && <p className="mb-3 text-sm font-semibold text-muted-foreground">Atau transfer manual & upload bukti</p>}
+            {showOnline && <p className="mb-3 text-sm font-semibold text-muted-foreground">{t("bk.orManual")}</p>}
             {mine ? (
               <ProofForm
                 code={b.code}
                 suggested={b.status === "PENDING_DP" ? Math.max(0, depositDue - pendingProof) : due - pendingProof}
-                label={b.status === "PENDING_DP" ? "Upload bukti bayar DP" : "Upload bukti pelunasan"}
+                label={b.status === "PENDING_DP" ? t("bk.uploadDp") : t("bk.uploadRest")}
               />
             ) : (
-              <LoginHint code={b.code} text="Masuk ke akun kamu untuk upload bukti bayar." />
+              <LoginHint code={b.code} text={t("bk.loginUpload")} />
             )}
           </div>
         )}
@@ -328,11 +334,11 @@ export default async function BookingStatus({ params }: { params: Promise<{ code
             <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
               <Clock className="size-3.5" />
               {b.rescheduleCount >= RESCHEDULE_LIMIT
-                ? "Jatah reschedule sudah terpakai."
-                : `Reschedule maks. ${RESCHEDULE_LIMIT}x, wajib dikonfirmasi tim.`}{" "}
-              Pembatalan: DP tidak dapat dikembalikan.
+                ? t("bk.rsUsed")
+                : t("bk.rsLimit", { n: RESCHEDULE_LIMIT })}{" "}
+              {t("bk.cancelNote")}
             </p>
-            {!mine && <LoginHint code={b.code} text="Masuk ke akun kamu untuk reschedule atau membatalkan." />}
+            {!mine && <LoginHint code={b.code} text={t("bk.loginChange")} />}
           </div>
         )}
 
@@ -340,12 +346,12 @@ export default async function BookingStatus({ params }: { params: Promise<{ code
           {b.city.whatsapp && (
             <Button asChild variant="outline" size="lg" className="rounded-full">
               <a href={waLink(b.city.whatsapp, waText)} target="_blank" rel="noreferrer">
-                <MessageCircle /> Chat admin via WhatsApp
+                <MessageCircle /> {t("bk.chatAdmin")}
               </a>
             </Button>
           )}
           <Button asChild variant="ghost" size="lg" className="rounded-full">
-            <Link href="/akun">Ke akun saya</Link>
+            <Link href={L("/akun")}>{t("bk.myAccount")}</Link>
           </Button>
         </div>
       </main>
@@ -354,9 +360,10 @@ export default async function BookingStatus({ params }: { params: Promise<{ code
   );
 }
 
-function LoginHint({ code, text }: { code: string; text: string }) {
+async function LoginHint({ code, text }: { code: string; text: string }) {
+  const { lp } = await getI18n();
   return (
-    <Link href={`/masuk?next=${encodeURIComponent(`/b/${code}`)}`} className="flex items-center gap-2 text-sm font-medium text-primary hover:underline">
+    <Link href={lp(`/masuk?next=${encodeURIComponent(lp(`/b/${code}`))}`)} className="flex items-center gap-2 text-sm font-medium text-primary hover:underline">
       <LogIn className="size-4" /> {text}
     </Link>
   );
