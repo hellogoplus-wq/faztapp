@@ -1,10 +1,12 @@
 import Link from "next/link";
+import { getI18n } from "@/i18n/server";
 import { ArrowRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PromoMeta } from "./promo-popup";
 import type { PromoView } from "@/lib/promo";
 
-export function PromoCard({ promo }: { promo: PromoView }) {
+export async function PromoCard({ promo }: { promo: PromoView }) {
+  const { t } = await getI18n();
   return (
     <article className="flex flex-col overflow-hidden rounded-3xl border bg-background" data-testid="promo-card">
       {promo.image && <img src={promo.image} alt="" className="aspect-[16/9] w-full object-cover" loading="lazy" />}
@@ -16,7 +18,7 @@ export function PromoCard({ promo }: { promo: PromoView }) {
           <PromoMeta promo={promo} />
           {promo.ctaUrl && (
             <Button asChild className="rounded-full">
-              <Link href={promo.ctaUrl}>{promo.ctaLabel || "Lihat promo"} <ArrowRight /></Link>
+              <Link href={promo.ctaUrl}>{promo.ctaLabel || t("pages.seePromo")} <ArrowRight /></Link>
             </Button>
           )}
         </div>

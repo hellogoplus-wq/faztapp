@@ -207,6 +207,10 @@ export async function createBooking(_prev: BookingFormState, form: FormData): Pr
   if (typeof result === "string") return { error: result === "TAKEN" ? t("booking.errTaken") : SLOT_REASON[result] };
   if (!me) await startClientSession(result.clientId);
   const bookingId = result.id;
+  // Simpan bahasa klien: email & notifikasi dikirim dalam bahasa yang sama.
+  const { locale } = await getI18n();
+  await db.booking.update({ where: { id: bookingId }, data: { locale } });
+  await db.client.update({ where: { id: result.clientId }, data: { locale } }).catch(() => {});
   after(() => notifyBooking("bookingCreated", bookingId));
   after(() => notifyTeamNewBooking(bookingId));
   after(() => sendServerEvent("Lead", bookingId));

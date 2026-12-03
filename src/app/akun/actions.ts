@@ -24,6 +24,8 @@ const safeNext = (n: unknown) => {
 export async function clientLoginAction(_: FormState, f: FormData): Promise<FormState> {
   const ok = await clientLogin(String(f.get("email") ?? ""), String(f.get("password") ?? ""));
   if (!ok) return { error: "Email atau password salah" };
+  const { locale } = await (await import("@/i18n/server")).getI18n();
+  await db.client.updateMany({ where: { email: normEmail(String(f.get("email") ?? "")) }, data: { locale } });
   redirect(safeNext(f.get("next")));
 }
 
@@ -38,7 +40,7 @@ export async function clientRegisterAction(_: FormState, f: FormData): Promise<F
   if (password.length < PASSWORD_MIN) return { error: `Password minimal ${PASSWORD_MIN} karakter` };
   if (await db.client.findUnique({ where: { email } })) return { error: "Email sudah terdaftar. Silakan masuk." };
   const c = await db.client
-    .create({ data: { name, phone, email, passwordHash: await hashClientPassword(password) } })
+    .create({ data: { name, phone, email, passwordHash: await hashClientPassword(password), locale: (await (await import("@/i18n/server")).getI18n()).locale } })
     .catch(() => null);
   if (!c) return { error: "Email sudah terdaftar. Silakan masuk." };
   await startClientSession(c.id);

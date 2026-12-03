@@ -11,6 +11,7 @@ import { Check, F } from "@/components/admin/form-bits";
 import { db } from "@/lib/db";
 import { requirePagePerm } from "@/lib/auth";
 import { deleteCity, saveCity } from "../../actions";
+import { TranslationFields } from "@/components/admin/translation-fields";
 import { CityLocationField } from "@/components/admin/city-location";
 import { cityPhotographers } from "@/lib/availability";
 
@@ -79,6 +80,15 @@ function CityForm({ city, overseas = false }: { city?: City; overseas?: boolean 
         <Label>Instruksi pembayaran (tampil ke klien)</Label>
         <Textarea name="paymentInstructions" rows={3} defaultValue={city?.paymentInstructions ?? ""} placeholder="Nomor rekening / QRIS dan cara konfirmasi" />
       </div>
+      <TranslationFields
+        idPrefix={`city-${city?.id ?? (overseas ? "new-os" : "new")}`}
+        value={city?.i18n}
+        fields={[
+          { name: "about", label: "Tentang kota (hero)", textarea: true },
+          { name: "seoIntro", label: "Intro SEO", textarea: true, rows: 3 },
+          { name: "serviceNote", label: "Catatan layanan", textarea: true },
+        ]}
+      />
       <Check label="Aktif (tampil di situs)" name="active" defaultChecked={city?.active ?? true} />
     </ActionForm>
   );

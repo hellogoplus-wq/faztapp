@@ -7,6 +7,7 @@ import { db } from "@/lib/db";
 import { requirePagePerm } from "@/lib/auth";
 import { durationLabel } from "@/lib/catalog";
 import { saveAddOn, savePackage, saveService } from "../../actions";
+import { TranslationFields } from "@/components/admin/translation-fields";
 
 type Pkg = { id: string; name: string; durationMin: number; maxPeople: number | null; selectionQuota: number | null; description: string | null; active: boolean; sort: number };
 
@@ -48,6 +49,7 @@ export default async function CatalogPage() {
               <F label="Deskripsi" name="description" defaultValue={s.description ?? ""} className="sm:col-span-2" />
               <F label="Urutan" name="sort" type="number" defaultValue={s.sort} />
             </div>
+            <TranslationFields idPrefix={`svc-${s.id}`} value={s.i18n} fields={[{ name: "name", label: "Nama layanan" }, { name: "description", label: "Deskripsi", textarea: true }]} />
             <Check label="Aktif" name="active" defaultChecked={s.active} />
           </ActionForm>
           <div className="mt-5 space-y-2">
@@ -79,6 +81,7 @@ export default async function CatalogPage() {
             <F label="Deskripsi" name="description" className="sm:col-span-2" />
             <F label="Urutan" name="sort" type="number" defaultValue={services.length} />
           </div>
+          <TranslationFields idPrefix="svc-new" fields={[{ name: "name", label: "Nama layanan" }, { name: "description", label: "Deskripsi", textarea: true }]} />
           <Check label="Aktif" name="active" defaultChecked />
         </ActionForm>
       </Panel>

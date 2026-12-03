@@ -12,6 +12,7 @@ import { Check, F } from "@/components/admin/form-bits";
 import { db } from "@/lib/db";
 import { requirePagePerm } from "@/lib/auth";
 import { deletePromo, savePromo } from "../../actions";
+import { TranslationFields } from "@/components/admin/translation-fields";
 
 type P = Awaited<ReturnType<typeof db.promo.findMany>>[number];
 const TZ = "Asia/Makassar";
@@ -86,6 +87,16 @@ export default async function PromoAdmin() {
         </div>
         <F label="Urutan" name="sort" type="number" defaultValue={p?.sort ?? 0} />
       </div>
+      <TranslationFields
+        idPrefix={`promo-${p?.id ?? "new"}`}
+        value={p?.i18n}
+        fields={[
+          { name: "title", label: "Judul" },
+          { name: "body", label: "Isi", textarea: true },
+          { name: "badge", label: "Badge" },
+          { name: "ctaLabel", label: "Teks tombol" },
+        ]}
+      />
       <div className="flex flex-wrap gap-5">
         <Check label="Tampilkan sebagai popup" name="showPopup" defaultChecked={p?.showPopup ?? true} />
         <Check label="Aktif" name="active" defaultChecked={p?.active ?? true} />

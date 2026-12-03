@@ -1,5 +1,7 @@
 "use client";
 
+import { useI18n } from "@/i18n/client";
+
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { ChevronLeft, ChevronRight, Download, Heart, MessageCircle, Check, Share2, X } from "lucide-react";
@@ -31,6 +33,7 @@ export function GalleryClient({
   openId?: string | null;
   photos: Photo[];
 }) {
+  const { t } = useI18n();
   const [photos, setPhotos] = useState(initial);
   const [filter, setFilter] = useState<Filter>("all");
   const [openId, setOpenId] = useState<string | null>(initial.some((p) => p.id === initialOpen) ? initialOpen : null);
@@ -57,7 +60,7 @@ export function GalleryClient({
     });
     if (!res.ok) {
       setPhotos((all) => all.map((x) => (x.id === p.id ? { ...x, [field]: !next } : x)));
-      flash((await res.json().catch(() => ({}))).error ?? "Gagal menyimpan");
+      flash((await res.json().catch(() => ({}))).error ?? t("gallery.saveFail"));
     }
   }
 
@@ -67,7 +70,7 @@ export function GalleryClient({
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ body }),
     });
-    if (!res.ok) return flash("Komentar gagal dikirim");
+    if (!res.ok) return flash(t("gallery.commentFail"));
     const c = await res.json();
     setPhotos((all) =>
       all.map((x) => (x.id === p.id ? { ...x, comments: [...x.comments, { ...c, createdAt: c.createdAt }] } : x)),
@@ -80,7 +83,7 @@ export function GalleryClient({
       const blob = await (await fetch(url)).blob();
       const file = new File([blob], p.filename.replace(/\.\w+$/, "") + ".jpg", { type: "image/jpeg" });
       if (navigator.canShare?.({ files: [file] })) {
-        await navigator.share({ files: [file], text: "Foto oleh @fazt.photo ⚡ Fazt jadinya, abadi kenangannya." });
+        await navigator.share({ files: [file], text: t("gallery.shareText") });
         return;
       }
     } catch (e) {
@@ -90,7 +93,7 @@ export function GalleryClient({
     const a = document.createElement("a");
     a.href = `${base}/p/${p.id}/web?dl=1`;
     a.click();
-    flash("Foto diunduh. Buka Instagram untuk mengunggahnya, tag @fazt.photo ya!");
+    flash(t("gallery.downloaded"));
   }
 
   const go = useCallback(
@@ -130,13 +133,13 @@ export function GalleryClient({
       <div className="sticky top-0 z-20 border-b bg-background/85 backdrop-blur-xl">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3">
           <div className="flex flex-wrap gap-2" role="tablist">
-            {tab("all", <>Semua ({photos.length})</>)}
-            {tab("loved", <>♥ Favorit ({lovedCount})</>)}
-            {tab("selected", <>✓ Dipilih ({selectedCount}{quota ? `/${quota}` : ""})</>)}
+            {tab("all", <>{t("gallery.all", { n: photos.length })}</>)}
+            {tab("loved", <>{t("gallery.loved", { n: lovedCount })}</>)}
+            {tab("selected", <>{t("gallery.selected", { n: `${selectedCount}${quota ? `/${quota}` : ""}` })}</>)}
           </div>
           <Button asChild size="lg" className="rounded-full">
             <a href={`${base}/zip${filter === "all" ? "" : `?f=${filter}`}`}>
-              <Download /> Download {filter === "all" ? "semua" : filter === "loved" ? "favorit" : "pilihan"} (ZIP)
+              <Download /> {filter === "all" ? t("gallery.dlAll") : filter === "loved" ? t("gallery.dlLoved") : t("gallery.dlSelected")}
             </a>
           </Button>
         </div>
@@ -145,7 +148,7 @@ export function GalleryClient({
       <div className="mx-auto max-w-6xl px-4">
         {shown.length === 0 ? (
           <p className="py-16 text-center text-muted-foreground">
-            {photos.length === 0 ? "Foto sedang diproses. Cek lagi sebentar ya." : "Belum ada foto di sini."}
+            {photos.length === 0 ? t("gallery.processing") : t("gallery.emptyFilter")}
           </p>
         ) : (
           <div className="columns-2 gap-2 py-4 md:columns-3 md:gap-3 lg:columns-4">
@@ -180,13 +183,13 @@ export function GalleryClient({
         <div className="fixed inset-0 z-50 grid grid-rows-[1fr_auto] bg-black/95 text-white" role="dialog" aria-modal="true" aria-label={open.filename}>
           <div className="relative flex min-h-0 items-center justify-center p-3">
             <img src={`${base}/p/${open.id}/web`} alt={open.filename} className="max-h-full max-w-full object-contain" />
-            <button className="absolute top-1/2 left-2 -translate-y-1/2 rounded-full bg-white/10 p-3 hover:bg-white/20" onClick={() => go(-1)} aria-label="Sebelumnya">
+            <button className="absolute top-1/2 left-2 -translate-y-1/2 rounded-full bg-white/10 p-3 hover:bg-white/20" onClick={() => go(-1)} aria-label={t("gallery.prev")}>
               <ChevronLeft />
             </button>
-            <button className="absolute top-1/2 right-2 -translate-y-1/2 rounded-full bg-white/10 p-3 hover:bg-white/20" onClick={() => go(1)} aria-label="Berikutnya">
+            <button className="absolute top-1/2 right-2 -translate-y-1/2 rounded-full bg-white/10 p-3 hover:bg-white/20" onClick={() => go(1)} aria-label={t("gallery.next")}>
               <ChevronRight />
             </button>
-            <button className="absolute top-3 right-3 rounded-full bg-white/10 p-2 hover:bg-white/20" onClick={() => setOpenId(null)} aria-label="Tutup">
+            <button className="absolute top-3 right-3 rounded-full bg-white/10 p-2 hover:bg-white/20" onClick={() => setOpenId(null)} aria-label={t("gallery.close")}>
               <X />
             </button>
           </div>
@@ -194,16 +197,16 @@ export function GalleryClient({
             <div className="mx-auto max-w-3xl">
               <div className="flex flex-wrap items-center gap-2">
                 <LbButton on={open.loved} onClick={() => toggle(open, "loved")}>
-                  <Heart className={cn("size-4", open.loved && "fill-current")} /> {open.loved ? "Favorit" : "Love"}
+                  <Heart className={cn("size-4", open.loved && "fill-current")} /> {open.loved ? t("gallery.favourite") : t("gallery.love")}
                 </LbButton>
                 <LbButton on={open.selected} onClick={() => toggle(open, "selected")}>
-                  <Check className="size-4" /> {open.selected ? "Dipilih" : "Pilih"}
+                  <Check className="size-4" /> {open.selected ? t("gallery.picked") : t("gallery.pick")}
                 </LbButton>
                 <LbButton href={`${base}/p/${open.id}/full?dl=1`}>
-                  <Download className="size-4" /> Download
+                  <Download className="size-4" /> {t("gallery.download")}
                 </LbButton>
                 <LbButton onClick={() => share(open)}>
-                  <Share2 className="size-4" /> Share
+                  <Share2 className="size-4" /> {t("gallery.share")}
                 </LbButton>
                 <span className="ml-auto text-xs text-white/50">
                   {idx + 1}/{shown.length} · {code}
@@ -227,13 +230,13 @@ export function GalleryClient({
                   <MessageCircle className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-white/40" />
                   <input
                     name="c"
-                    placeholder="Tulis komentar (mis. tolong cerahkan sedikit)"
+                    placeholder={t("gallery.commentPh")}
                     maxLength={1000}
                     className="h-10 w-full rounded-full border border-white/15 bg-white/5 pr-3 pl-9 text-sm outline-none placeholder:text-white/40 focus:border-white/40"
                   />
                 </div>
                 <Button type="submit" size="lg" className="h-10 rounded-full bg-white text-black hover:bg-white/90">
-                  Kirim
+                  {t("gallery.send")}
                 </Button>
               </form>
             </div>

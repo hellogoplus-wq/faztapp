@@ -69,7 +69,44 @@ const ok = (cond, msg) => {
   ok(await seen(p.getByText("Awaiting deposit")) && await seen(p.getByText(/Next step: pay the Rp[\d.]+ deposit/)), "halaman booking berbahasa Inggris (status & langkah bayar)");
   ok(await seen(p.getByRole("link", { name: "Download invoice (PDF)" })), "tombol invoice berbahasa Inggris");
   const code = p.url().split("/b/")[1];
+
+  // ── Tahap 2: panel klien, email, akun, legal, konten database ──
+  ok(await seen(p.getByText("Upload deposit proof")) || await seen(p.getByRole("button", { name: "Send payment proof" })), "form bukti bayar berbahasa Inggris");
+  ok(await seen(p.getByRole("button", { name: "Cancel booking" })), "tombol batal berbahasa Inggris");
+  ok(sql(`select locale from "Booking" where code='${code}'`) === "en", "bahasa booking tersimpan (en)");
+  ok(sql(`select locale from "Client" where email='guest-${RUN}@uji.fazt.photo'`) === "en", "bahasa klien tersimpan (en)");
+  let subj = "";
+  for (let i = 0; i < 20 && !subj; i++) {
+    subj = sql(`select subject from "EmailLog" where "to"='guest-${RUN}@uji.fazt.photo' order by "createdAt" desc limit 1`);
+    if (!subj) await p.waitForTimeout(500);
+  }
+  ok(/^Booking FZ-\S+ received · pay the Rp[\d.]+ deposit$/.test(subj), `email booking dalam bahasa Inggris (${subj})`);
+  await p.goto(`${BASE}/en/akun`);
+  ok(await seen(p.getByRole("tab", { name: /Sessions/ })) && await seen(p.getByRole("button", { name: "Sign out" })), "halaman akun berbahasa Inggris");
+  ok(await seen(p.locator(`a[href="/en/b/${code}"]`)), "link sesi di akun tetap /en/");
+  await p.goto(`${BASE}/ko/akun?tab=profil`);
+  ok(await seen(p.getByRole("button", { name: "프로필 저장" })), "akun berbahasa Korea (tab profil)");
   sql(`delete from "Booking" where code='${code}'`);
+
+  await p.goto(`${BASE}/en/syarat`);
+  ok((await p.getByRole("heading", { level: 1 }).innerText()) === "Terms of Service" && await seen(p.locator("[data-testid=legal-prevails]")), "Syarat Layanan bahasa Inggris + catatan versi Indonesia berlaku");
+  ok(await seen(p.getByText("Deposits are non-refundable", { exact: false })), "isi syarat diterjemahkan");
+  await p.goto(`${BASE}/zh/privasi`);
+  ok((await p.getByRole("heading", { level: 1 }).innerText()) === "隐私政策", "judul Kebijakan Privasi Mandarin");
+  await p.goto(`${BASE}/syarat`);
+  ok((await p.getByRole("heading", { level: 1 }).innerText()) === "Syarat Layanan" && !(await p.locator("[data-testid=legal-prevails]").count()), "versi Indonesia tetap asli");
+
+  const faqId = sql(`insert into "Faq"(id, question, answer, sort, active, i18n, "createdAt") values ('faq-uji-${RUN}', 'Pertanyaan uji ${RUN}?', 'Jawaban uji', 999, true, '{"en":{"question":"Test question ${RUN}?","answer":"Test answer"}}', now()) returning id`);
+  await p.goto(`${BASE}/en/faq`);
+  ok(await seen(p.getByText(`Test question ${RUN}?`)), "FAQ dari database tampil terjemahan Inggris");
+  await p.goto(`${BASE}/faq`);
+  ok(await seen(p.getByText(`Pertanyaan uji ${RUN}?`)), "FAQ Indonesia tetap asli");
+  sql(`delete from "Faq" where id='${faqId}'`);
+
+  const robots = await (await p.request.get(`${BASE}/robots.txt`)).text();
+  ok(robots.includes("Allow: /api/kota/") && robots.includes("Disallow: /en/akun"), "robots: gambar kota boleh, akun /en ditutup");
+  const av = await p.request.get(`${BASE}/api/staff/avatar/x`);
+  ok(av.status() === 401 && (av.headers()["x-robots-tag"] ?? "").includes("noindex"), "endpoint pribadi 401 + X-Robots-Tag noindex");
 
   // Admin tetap Bahasa Indonesia.
   await p.goto(`${BASE}/en/admin/login`);

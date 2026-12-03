@@ -32,8 +32,8 @@ export function waLink(phone: string, text: string): string {
 }
 
 /** Format tanggal/jam di zona waktu kota. */
-export function fmtDateTime(d: Date, tz: string): string {
-  return d.toLocaleString("id-ID", {
+export function fmtDateTime(d: Date, tz: string, intl = "id-ID"): string {
+  return d.toLocaleString(intl, {
     timeZone: tz,
     weekday: "short",
     day: "numeric",

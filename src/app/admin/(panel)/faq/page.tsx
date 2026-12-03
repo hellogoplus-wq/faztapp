@@ -9,8 +9,9 @@ import { Check, F } from "@/components/admin/form-bits";
 import { db } from "@/lib/db";
 import { requirePagePerm } from "@/lib/auth";
 import { deleteFaq, saveFaq } from "../../actions";
+import { TranslationFields } from "@/components/admin/translation-fields";
 
-type Faq = { id: string; question: string; answer: string; sort: number; active: boolean };
+type Faq = { id: string; question: string; answer: string; sort: number; active: boolean; i18n?: unknown };
 
 function FaqForm({ faq, next }: { faq?: Faq; next?: number }) {
   return (
@@ -24,6 +25,7 @@ function FaqForm({ faq, next }: { faq?: Faq; next?: number }) {
         <Label>Jawaban</Label>
         <Textarea name="answer" rows={4} defaultValue={faq?.answer} required />
       </div>
+      <TranslationFields idPrefix={`faq-${faq?.id ?? "new"}`} value={faq?.i18n} fields={[{ name: "question", label: "Pertanyaan" }, { name: "answer", label: "Jawaban", textarea: true, rows: 3 }]} />
       <Check label="Tampilkan" name="active" defaultChecked={faq?.active ?? true} />
     </ActionForm>
   );

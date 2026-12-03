@@ -37,6 +37,7 @@ model City {
   latitude            Float?
   longitude           Float?
   about               String?  @db.Text // deskripsi singkat di halaman kota
+  i18n                Json? // terjemahan: { en: { about, seoIntro }, ko: {...}, zh: {...} }
   province            String? // mis. "Jawa Barat" (SEO & pengelompokan daftar kota)
   heroKey             String? // foto hero halaman kota (contoh foto di kota itu)
   heroAlt             String?
@@ -65,6 +66,7 @@ model Service {
   slug        String          @unique
   name        String
   description String?         @db.Text
+  i18n        Json? // terjemahan: { en: { name, description }, ko: {...}, zh: {...} }
   active      Boolean         @default(true)
   sort        Int             @default(0)
   packages    Package[]
@@ -191,6 +193,7 @@ model Client {
   id            String             @id @default(cuid())
   name          String
   phone         String
+  locale        String             @default("id") // bahasa terakhir yang dipakai (email & notifikasi)
   email         String?            @unique // akun klien: login dengan email + password
   passwordHash  String?
   lastLoginAt   DateTime?
@@ -217,6 +220,7 @@ enum BookingStatus {
 model Booking {
   id                      String        @id @default(cuid())
   code                    String        @unique // kode pendek untuk klien, mis. FZ-7K3Q9
+  locale                  String        @default("id") // bahasa saat booking dibuat
   cityId                  String
   clientId                String
   packageId               String
@@ -564,6 +568,7 @@ model Faq {
   id        String   @id @default(cuid())
   question  String
   answer    String   @db.Text
+  i18n      Json? // terjemahan: { en: { question, answer }, ko: {...}, zh: {...} }
   sort      Int      @default(0)
   active    Boolean  @default(true)
   createdAt DateTime @default(now())
@@ -574,6 +579,7 @@ model Promo {
   id         String   @id @default(cuid())
   title      String
   body       String?  @db.Text
+  i18n       Json? // terjemahan: { en: { title, body, badge, ctaLabel }, ko: {...}, zh: {...} }
   badge      String? // mis. "Launch deal", "Xmas promo"
   ctaLabel   String?
   ctaUrl     String?

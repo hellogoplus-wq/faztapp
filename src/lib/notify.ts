@@ -4,6 +4,10 @@ import { esc, layout, sendEmail } from "./email";
 import { getSetting } from "./settings";
 import { rupiah } from "./pricing";
 import { fmtDateTime } from "./util";
+import { translator } from "@/i18n/server";
+import { isLocale, LOCALE_META, type Locale } from "@/i18n/config";
+import { tr } from "@/i18n/content";
+import { cityName, packageName } from "@/i18n/places";
 
 export type NotifyKind = "bookingCreated" | "paymentReceived" | "proofRejected" | "rescheduleApproved" | "rescheduleRejected" | "galleryReady" | "cancelled" | "referralReward" | "photographerAsk";
 
@@ -30,68 +34,69 @@ export async function notifyBooking(kind: NotifyKind, bookingId: string, extra: 
       db.emailLog.create({ data: { to: b.client.email ?? `(tanpa email) ${b.client.name}`, subject: `${kind} · ${b.code}`, kind, status: "SKIPPED", error: why } }).catch(() => {});
     if (!cfg[kind]) return skip("Notifikasi ini dimatikan di Admin → Email");
     if (!b.client.email) return skip("Klien tidak punya email");
+    const locale: Locale = isLocale(b.locale) ? b.locale : isLocale(b.client.locale) ? b.client.locale : "id";
+    const { t, lp: L } = translator(locale);
     const app = process.env.APP_URL ?? "";
-    const link = `${app}/b/${b.code}`;
-    const when = fmtDateTime(b.startAt, b.city.timezone);
+    const link = `${app}${L(`/b/${b.code}`)}`;
+    const invoice = `<a href="${app}/api/b/${b.code}/invoice">${t("mail.invoice")}</a>`;
+    const when = fmtDateTime(b.startAt, b.city.timezone, LOCALE_META[locale].intl);
     const name = esc(b.client.name.split(" ")[0]);
-    const what = `${esc(b.package.service.name)} · ${esc(b.package.name)}`;
-    let mail: { subject: string; title: string; lines: string[]; cta?: { label: string; url: string } };
+    const service = tr(b.package.service, locale, "name");
+    const what = `${esc(service)} · ${esc(packageName(locale, b.package.name))}`;
+    const reason = t("mail.reason", { r: esc(extra.note ?? "-") });
+    let mail: { subject: string; title: string; lines: string[]; cta?: { label: string; url: string }; footer?: string };
     switch (kind) {
       case "bookingCreated":
         mail = {
-          subject: `Booking ${b.code} diterima · bayar DP ${rupiah(Math.max(0, b.depositAmount - b.paidAmount))}`,
-          title: `Halo ${name}, booking kamu sudah masuk!`,
+          subject: t("mail.createdSubject", { code: b.code, amount: rupiah(Math.max(0, b.depositAmount - b.paidAmount)) }),
+          title: t("mail.createdTitle", { name }),
           lines: [
-            `<b>${what}</b><br>${esc(when)} · Fazt ${esc(b.city.name)}<br>${esc(b.location)}`,
-            `Total <b>${rupiah(b.total)}</b>. Kunci jadwal dengan DP <b>${rupiah(b.depositAmount)}</b>.`,
-            ...(b.city.paymentInstructions ? [esc(b.city.paymentInstructions)] : []),
-            "Bayar online (QRIS / Virtual Account / e-wallet) di halaman booking agar langsung terkonfirmasi, atau transfer lalu upload bukti bayar.",
-            `<a href="${app}/api/b/${b.code}/invoice">Download invoice (PDF)</a>`,
+            `<b>${what}</b><br>${esc(when)} · Fazt ${esc(cityName(locale, b.city.name))}<br>${esc(b.location)}`,
+            t("mail.createdTotal", { total: rupiah(b.total), dp: rupiah(b.depositAmount) }),
+            ...(b.city.paymentInstructions && locale === "id" ? [esc(b.city.paymentInstructions)] : []),
+            t("mail.createdPay"),
+            invoice,
           ],
-          cta: { label: "Lihat booking & upload bukti", url: link },
+          cta: { label: t("mail.createdCta"), url: link },
         };
         break;
       case "paymentReceived":
         mail = {
-          subject: `Pembayaran ${rupiah(extra.amount ?? 0)} diterima · ${b.code}`,
-          title: "Pembayaran diterima, terima kasih!",
+          subject: t("mail.paidSubject", { amount: rupiah(extra.amount ?? 0), code: b.code }),
+          title: t("mail.paidTitle"),
           lines: [
-            `Pembayaran <b>${rupiah(extra.amount ?? 0)}</b> untuk ${what} (${esc(when)}) sudah kami terima.`,
-            b.total - b.paidAmount > 0 ? `Sisa pelunasan: <b>${rupiah(b.total - b.paidAmount)}</b>.` : "Booking kamu sudah <b>lunas</b>.",
-            b.status === "CONFIRMED" ? "Jadwal kamu terkunci. QR check-in muncul di halaman booking 2 jam sebelum sesi." : "",
-            `<a href="${app}/api/b/${b.code}/invoice">Download invoice (PDF)</a>`,
+            t("mail.paidLine", { amount: rupiah(extra.amount ?? 0), what, when: esc(when) }),
+            b.total - b.paidAmount > 0 ? t("mail.paidRest", { amount: rupiah(b.total - b.paidAmount) }) : t("mail.paidFull"),
+            b.status === "CONFIRMED" ? t("mail.paidLocked") : "",
+            invoice,
           ].filter(Boolean),
-          cta: { label: "Buka halaman booking", url: link },
+          cta: { label: t("mail.openBooking"), url: link },
         };
         break;
       case "proofRejected":
-        mail = {
-          subject: `Bukti bayar perlu dicek ulang · ${b.code}`,
-          title: "Bukti bayar belum bisa kami konfirmasi",
-          lines: [`Alasan: <b>${esc(extra.note ?? "-")}</b>`, "Silakan upload ulang bukti yang benar atau hubungi admin via WhatsApp."],
-          cta: { label: "Upload ulang bukti bayar", url: link },
-        };
+        mail = { subject: t("mail.proofSubject", { code: b.code }), title: t("mail.proofTitle"), lines: [reason, t("mail.proofLine")], cta: { label: t("mail.proofCta"), url: link } };
         break;
       case "rescheduleApproved":
-        mail = { subject: `Jadwal baru dikonfirmasi · ${b.code}`, title: "Reschedule disetujui", lines: [`Jadwal baru sesi kamu: <b>${esc(when)}</b>.`, "Sampai jumpa di sesi foto!"], cta: { label: "Tambah ke kalender", url: link } };
+        mail = { subject: t("mail.rsOkSubject", { code: b.code }), title: t("mail.rsOkTitle"), lines: [t("mail.rsOkLine", { when: esc(when) }), t("mail.seeYou")], cta: { label: t("mail.addCal"), url: link } };
         break;
       case "rescheduleRejected":
-        mail = { subject: `Reschedule belum bisa disetujui · ${b.code}`, title: "Reschedule tidak disetujui", lines: [`Alasan: <b>${esc(extra.note ?? "-")}</b>`, `Jadwal tetap: <b>${esc(when)}</b>. Kamu bisa ajukan jadwal lain dari halaman booking.`], cta: { label: "Buka booking", url: link } };
+        mail = { subject: t("mail.rsNoSubject", { code: b.code }), title: t("mail.rsNoTitle"), lines: [reason, t("mail.rsNoLine", { when: esc(when) })], cta: { label: t("mail.openBooking"), url: link } };
         break;
       case "galleryReady":
         mail = {
-          subject: `Foto kamu sudah jadi! ⚡ ${b.package.service.name}`,
-          title: `${name}, galeri kamu sudah siap`,
-          lines: ["Semua foto sudah di-tone Fazt style. Love, pilih, komentar, dan download satu per satu atau sekaligus.", "Suka hasilnya? Kirim review ke tim kami, ada kupon terima kasih untuk sesi berikutnya 💙"],
-          cta: { label: "Buka galeri", url: b.gallery ? `${app}/g/${b.gallery.token}` : `${app}/akun?tab=galeri` },
+          subject: t("mail.galSubject", { service }),
+          title: t("mail.galTitle", { name }),
+          lines: [t("mail.galLine1"), t("mail.galLine2")],
+          cta: { label: t("mail.galCta"), url: b.gallery ? `${app}${L(`/g/${b.gallery.token}`)}` : `${app}${L("/akun")}?tab=galeri` },
         };
         break;
       case "cancelled":
-        mail = { subject: `Booking ${b.code} dibatalkan`, title: "Booking dibatalkan", lines: [`Booking ${what} (${esc(when)}) sudah dibatalkan.`, "DP yang sudah dibayar tidak dapat dikembalikan. Semoga bisa foto bareng Fazt lain waktu!"] };
+        mail = { subject: t("mail.cxSubject", { code: b.code }), title: t("mail.cxTitle"), lines: [t("mail.cxLine", { what, when: esc(when) }), t("mail.cxNote")] };
         break;
       default:
         return;
     }
+    mail.footer = t("mail.footer");
     const { html, text } = layout(mail);
     await sendEmail({ to: b.client.email, subject: mail.subject, html, text, kind });
   } catch (e) {
@@ -106,12 +111,14 @@ export async function notifyReferralReward(clientId: string, couponCode: string,
     if (!cfg.referralReward) return;
     const c = await db.client.findUnique({ where: { id: clientId } });
     if (!c?.email) return;
+    const { t, lp: L } = translator(isLocale(c.locale) ? c.locale : "id");
     const { html, text } = layout({
-      title: `Kredit ${rupiah(amount)} untuk kamu!`,
-      lines: [`Teman kamu baru saja booking Fazt pakai kode kamu. Ini kredit <b>${rupiah(amount)}</b> untuk sesi berikutnya:`, `<span style="font-family:monospace;font-size:20px;font-weight:700;color:#0200A9">${esc(couponCode)}</span>`],
-      cta: { label: "Lihat kupon saya", url: `${process.env.APP_URL ?? ""}/akun?tab=kupon` },
+      title: t("mail.refTitle", { amount: rupiah(amount) }),
+      lines: [t("mail.refLine", { amount: rupiah(amount) }), `<span style="font-family:monospace;font-size:20px;font-weight:700;color:#0200A9">${esc(couponCode)}</span>`],
+      cta: { label: t("mail.refCta"), url: `${process.env.APP_URL ?? ""}${L("/akun")}?tab=kupon` },
+      footer: t("mail.footer"),
     });
-    await sendEmail({ to: c.email, subject: `Kredit ajak teman ${rupiah(amount)} masuk 🎉`, html, text, kind: "referralReward" });
+    await sendEmail({ to: c.email, subject: t("mail.refSubject", { amount: rupiah(amount) }), html, text, kind: "referralReward" });
   } catch (e) {
     console.error("[notify] referral", (e as Error).message);
   }

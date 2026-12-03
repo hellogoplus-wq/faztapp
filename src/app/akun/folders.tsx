@@ -7,6 +7,7 @@ import GlassFolder, { type FolderFile } from "@/components/ui/glass-folder-cards
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { setPortfolioConsent } from "./actions";
+import { useI18n } from "@/i18n/client";
 
 export type FolderData = {
   bookingId: string;
@@ -34,16 +35,17 @@ export function GalleryFolders({ folders }: { folders: FolderData[] }) {
 
 function Folder({ f, i }: { f: FolderData; i: number }) {
   const [pending, start] = useTransition();
+  const { t, lp: L } = useI18n();
   const files: FolderFile[] = f.photos.map((p) => ({
     name: p.name,
     image: `/api/g/${f.token}/p/${p.id}/thumb`,
-    href: `/g/${f.token}?foto=${p.id}`,
+    href: L(`/g/${f.token}?foto=${p.id}`),
   }));
   return (
     <div className="flex w-full max-w-[320px] flex-col items-center gap-4" data-testid="gallery-folder">
       <GlassFolder
         label={f.label}
-        meta={`${f.date} · ${f.count} foto`}
+        meta={`${f.date} · ${t("acct.photos", { n: f.count })}`}
         art={f.cover ? "none" : ARTS[i % ARTS.length]}
         image={f.cover ?? undefined}
         seed={i + 3}
@@ -55,8 +57,8 @@ function Folder({ f, i }: { f: FolderData; i: number }) {
       />
       <div className="flex w-full items-center justify-between gap-3">
         <Button asChild size="lg" className="rounded-full">
-          <Link href={`/g/${f.token}`}>
-            <Images /> Buka galeri <ArrowUpRight />
+          <Link href={L(`/g/${f.token}`)}>
+            <Images /> {t("acct.openGallery")} <ArrowUpRight />
           </Link>
         </Button>
         <label className="flex items-center gap-2 text-xs text-muted-foreground">
@@ -64,9 +66,9 @@ function Folder({ f, i }: { f: FolderData; i: number }) {
             checked={f.consent}
             disabled={pending}
             onCheckedChange={(v) => start(() => setPortfolioConsent(f.bookingId, v))}
-            aria-label="Izinkan sebagai portfolio Fazt"
+            aria-label={t("acct.allowPortfolio")}
           />
-          Portfolio
+          {t("common.portfolio")}
         </label>
       </div>
     </div>

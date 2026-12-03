@@ -14,6 +14,7 @@ import { getI18n } from "@/i18n/server";
 import { LOCALE_META, languageAlternates, lp } from "@/i18n/config";
 import { areaLocalized } from "@/i18n/area";
 import { cityName, countryName } from "@/i18n/places";
+import { tr } from "@/i18n/content";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { locale, t } = await getI18n();
@@ -236,8 +237,8 @@ export default async function Home() {
             return (
               <div key={s.id} className="flex flex-col rounded-2xl border p-6">
                 <Camera className="size-6 text-primary" />
-                <h3 className="mt-5 text-2xl">{s.name}</h3>
-                <p className="mt-1 flex-1 text-sm text-muted-foreground">{s.description}</p>
+                <h3 className="mt-5 text-2xl">{tr(s, locale, "name")}</h3>
+                <p className="mt-1 flex-1 text-sm text-muted-foreground">{tr(s, locale, "description")}</p>
                 {from !== null && (
                   <p className="mt-6 text-sm text-muted-foreground">
                     {t("common.from")} <span className="font-display text-3xl text-foreground">{rupiah(from)}</span>
@@ -253,7 +254,7 @@ export default async function Home() {
         <section id="faq" className="mx-auto max-w-3xl scroll-mt-20 px-4 pb-20">
           <p className="text-sm font-semibold tracking-widest text-primary uppercase">FAQ</p>
           <h2 className="mt-2 text-4xl md:text-5xl">{t("home.faqTitle")}</h2>
-          <div className="mt-8"><FaqList items={faqs} /></div>
+          <div className="mt-8"><FaqList items={faqs.map((f) => ({ ...f, question: tr(f, locale, "question"), answer: tr(f, locale, "answer") }))} /></div>
           <Link href={L("/faq")} className="mt-4 inline-flex items-center gap-1 text-sm font-semibold text-primary hover:underline">{t("home.allFaq")} <ArrowRight className="size-4" /></Link>
         </section>
       )}

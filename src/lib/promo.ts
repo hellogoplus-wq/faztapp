@@ -33,14 +33,20 @@ export type PromoView = {
 export async function toView(promos: Awaited<ReturnType<typeof activePromos>>): Promise<PromoView[]> {
   const ids = [...new Set(promos.flatMap((p) => p.cityIds))];
   const cities = ids.length ? await db.city.findMany({ where: { id: { in: ids } }, select: { id: true, name: true } }) : [];
-  const name = new Map(cities.map((c) => [c.id, c.name]));
+  // Teks promo sesuai bahasa halaman (terjemahan diisi di admin, fallback Bahasa Indonesia).
+  const { getLocale } = await import("@/i18n/server");
+  const { tr } = await import("@/i18n/content");
+  const { lp } = await import("@/i18n/config");
+  const { cityName } = await import("@/i18n/places");
+  const locale = await getLocale();
+  const name = new Map(cities.map((c) => [c.id, cityName(locale, c.name)]));
   return promos.map((p) => ({
     id: p.id,
-    title: p.title,
-    body: p.body,
-    badge: p.badge,
-    ctaLabel: p.ctaLabel,
-    ctaUrl: p.ctaUrl,
+    title: tr(p, locale, "title"),
+    body: tr(p, locale, "body") || null,
+    badge: tr(p, locale, "badge") || null,
+    ctaLabel: tr(p, locale, "ctaLabel") || null,
+    ctaUrl: p.ctaUrl ? lp(locale, p.ctaUrl) : p.ctaUrl,
     couponCode: p.couponCode,
     image: p.imageKey ? `/api/promo/${p.id}/image?v=${p.imageKey.split("/").pop()}` : null,
     endAt: p.endAt.toISOString(),

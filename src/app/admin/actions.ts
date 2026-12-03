@@ -18,6 +18,8 @@ import { maybePurchase } from "@/lib/tracking";
 import { askPhotographer, assignedData, tellPhotographerCancelled } from "@/lib/assignment";
 
 import type { FormState } from "@/lib/form";
+import { Prisma } from "@prisma/client";
+import { i18nFromForm } from "@/i18n/content";
 export type { FormState };
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
@@ -170,6 +172,7 @@ export async function saveService(_: FormState, f: FormData): Promise<FormState>
       description: str(f, "description") || null,
       active: f.get("active") === "on",
       sort: num(f, "sort") ?? 0,
+      i18n: i18nFromForm(f, ["name", "description"]) ?? Prisma.DbNull,
     };
     if (id) {
       await db.service.update({ where: { id }, data });
@@ -368,6 +371,7 @@ export async function saveCity(_: FormState, f: FormData): Promise<FormState> {
       paymentInstructions: str(f, "paymentInstructions") || null,
       depositPercent: dp,
       bufferMinutes: Math.min(600, Math.max(0, num(f, "bufferMinutes") ?? 60)),
+      i18n: i18nFromForm(f, ["about", "seoIntro", "serviceNote"]) ?? Prisma.DbNull,
       ...hours,
       active: f.get("active") === "on",
     };
@@ -905,7 +909,7 @@ export async function saveFaq(_: FormState, f: FormData): Promise<FormState> {
     const question = str(f, "question");
     const answer = str(f, "answer");
     if (question.length < 3 || answer.length < 2) return { error: "Isi pertanyaan dan jawaban" };
-    const data = { question, answer, sort: num(f, "sort") ?? 0, active: f.get("active") === "on" };
+    const data = { question, answer, sort: num(f, "sort") ?? 0, active: f.get("active") === "on", i18n: i18nFromForm(f, ["question", "answer"]) ?? Prisma.DbNull };
     if (id) await db.faq.update({ where: { id }, data });
     else await db.faq.create({ data });
     await audit(u.id, id ? "faq.update" : "faq.create", "Faq", id || undefined);
@@ -959,6 +963,7 @@ export async function savePromo(_: FormState, f: FormData): Promise<FormState> {
       showPopup: f.get("showPopup") === "on",
       active: f.get("active") === "on",
       sort: num(f, "sort") ?? 0,
+      i18n: i18nFromForm(f, ["title", "body", "badge", "ctaLabel"]) ?? Prisma.DbNull,
     };
     const promo = id ? await db.promo.update({ where: { id }, data }) : await db.promo.create({ data });
 

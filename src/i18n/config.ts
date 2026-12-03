@@ -15,7 +15,7 @@ export const isLocale = (x: unknown): x is Locale => typeof x === "string" && (L
 /** Tambahkan awalan bahasa ke path internal: lp("en", "/kota") → "/en/kota". */
 export function lp(locale: Locale, path: string): string {
   if (locale === DEFAULT_LOCALE || !path.startsWith("/") || path.startsWith("//")) return path;
-  if (/^\/(api|admin|fotografer|g|checkin)(\/|$)/.test(path)) return path; // bukan halaman publik berbahasa
+  if (/^\/(api|admin|fotografer|checkin)(\/|$)/.test(path)) return path; // bukan halaman publik berbahasa
   if (path === "/") return `/${locale}`;
   if (path.startsWith("/#") || path.startsWith("/?")) return `/${locale}${path.slice(1)}`;
   return `/${locale}${path}`;

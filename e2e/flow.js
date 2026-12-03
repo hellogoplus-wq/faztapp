@@ -79,7 +79,7 @@ async function staffLogin(page, email, password) {
   const PHOTOS = await makePhotos();
   const browser = await chromium.launch();
   const errors = [];
-  const track = (p, tag) => p.on("pageerror", (e) => errors.push(`${tag}: ${e.message}`));
+  const track = (p, tag) => p.on("pageerror", (e) => errors.push(`${tag} ${p.url()}: ${e.message}`));
 
   // ── 1. Situs publik ──
   const client = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });

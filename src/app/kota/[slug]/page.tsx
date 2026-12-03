@@ -25,6 +25,7 @@ import { formatForeign, isForeign, priceLabel } from "@/lib/money";
 import { getI18n, translator } from "@/i18n/server";
 import { LOCALE_META, languageAlternates, type Locale } from "@/i18n/config";
 import { cityName, countryName, packageName } from "@/i18n/places";
+import { hasTr, tr as trc } from "@/i18n/content";
 
 export const dynamic = "force-dynamic";
 
@@ -143,10 +144,12 @@ export default async function CityPage({ params }: { params: Promise<{ slug: str
   const intro =
     locale === "id"
       ? city.seoIntro || autoCityIntro(city, services.map((s) => s.name), fromText, rating)
-      : (isForeign(city.currency)
+      : hasTr(city, locale, "seoIntro")
+        ? trc(city, locale, "seoIntro")
+        : (isForeign(city.currency)
           ? t("city.introOverseas", { city: cName, country: cCountry, price: fromText ?? "-", n: city.deliveryDays })
           : t("city.introDomestic", { area: city.province ? `${cName}, ${city.province}` : cName, city: cName, list: services.map((s) => s.name).join(", "), price: fromText ?? "-" })) + ratingLine;
-  const serviceNote = city.serviceNote ? (locale === "id" ? city.serviceNote : isForeign(city.currency) ? t("cityFaq.overseasFees") : null) : null;
+  const serviceNote = city.serviceNote ? (hasTr(city, locale, "serviceNote") ? trc(city, locale, "serviceNote") : isForeign(city.currency) ? t("cityFaq.overseasFees") : null) : null;
   const heroSrc = city.heroKey ? `/api/kota/${city.slug}/hero?v=${city.updatedAt.getTime()}` : null;
   const others = all.filter((c) => c.slug !== city.slug);
   const taxNote =
@@ -184,7 +187,7 @@ export default async function CityPage({ params }: { params: Promise<{ slug: str
           </div>
           <p className={`mt-8 text-sm font-semibold tracking-widest uppercase ${heroSrc ? "text-white/80" : "text-primary"}`}>{t("city.eyebrow", { city: cName })}</p>
           <h1 className={`mt-2 max-w-3xl text-4xl leading-[1.05] md:text-6xl ${heroSrc ? "md:mt-24" : ""}`}>{t("city.h1", { city: cName })}</h1>
-          {city.about && locale === "id" && <p className={`mt-3 max-w-xl text-lg whitespace-pre-line ${heroSrc ? "text-white/90" : ""}`}>{city.about}</p>}
+          {city.about && hasTr(city, locale, "about") && <p className={`mt-3 max-w-xl text-lg whitespace-pre-line ${heroSrc ? "text-white/90" : ""}`}>{trc(city, locale, "about")}</p>}
           <ul className={`mt-5 flex flex-wrap gap-2 text-sm ${heroSrc ? "" : "text-foreground"}`}>
             {fromText && <li className={`rounded-full px-3 py-1 font-semibold ${heroSrc ? "bg-white text-brand" : "bg-primary text-primary-foreground"}`} data-testid="city-from">{t("city.fromChip", { price: fromText })}</li>}
             {rating.count > 0 && (
@@ -243,9 +246,9 @@ export default async function CityPage({ params }: { params: Promise<{ slug: str
         {services.map((s) => (
           <div key={s.id} className="grid gap-6 md:grid-cols-[280px_1fr]">
             <div>
-              <h2 className="text-3xl">{s.name}</h2>
+              <h2 className="text-3xl">{trc(s, locale, "name")}</h2>
               <p className="mt-1 text-sm font-medium text-primary">{t("city.inCity", { city: cName })}</p>
-              {locale === "id" && <p className="mt-2 text-sm text-muted-foreground">{s.description}</p>}
+              {hasTr(s, locale, "description") && <p className="mt-2 text-sm text-muted-foreground">{trc(s, locale, "description")}</p>}
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
               {s.packages.map((p) => (

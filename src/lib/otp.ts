@@ -1,4 +1,6 @@
 import "server-only";
+import { translator } from "@/i18n/server";
+import type { Locale } from "@/i18n/config";
 import { createHmac, randomInt, timingSafeEqual } from "node:crypto";
 import bcrypt from "bcryptjs";
 import { db } from "./db";
@@ -20,7 +22,7 @@ function hash(email: string, code: string) {
  * Kirim kode OTP 6 digit ke email. Jawaban selalu sama apakah email terdaftar atau tidak
  * (mencegah orang menebak email siapa saja yang punya akun).
  */
-export async function requestReset(rawEmail: string, kind: ResetKind): Promise<{ ok: true } | { error: string }> {
+export async function requestReset(rawEmail: string, kind: ResetKind, locale: Locale = "id"): Promise<{ ok: true } | { error: string }> {
   const email = norm(rawEmail);
   if (!/^\S+@\S+\.\S+$/.test(email)) return { error: "Email tidak valid" };
   if (!emailStatus().configured) return { error: "Pengiriman email belum diatur. Hubungi admin Fazt via WhatsApp untuk reset password." };
@@ -33,16 +35,18 @@ export async function requestReset(rawEmail: string, kind: ResetKind): Promise<{
   if (!exists) return { ok: true };
   const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
   await db.passwordReset.create({ data: { email, kind, codeHash: hash(email, code), expiresAt: new Date(Date.now() + TTL_MIN * 60_000) } });
+  const { t } = translator(locale);
   const { html, text } = layout({
-    title: "Kode reset password Fazt",
+    title: t("mail.otpTitle"),
     lines: [
-      "Masukkan kode ini untuk membuat password baru:",
+      t("mail.otpLine1"),
       `<span style="display:inline-block;font-family:monospace;font-size:32px;font-weight:800;letter-spacing:8px;color:#0200A9">${code}</span>`,
-      `Kode berlaku ${TTL_MIN} menit. Jangan berikan kode ini ke siapa pun, termasuk yang mengaku tim Fazt.`,
-      "Tidak merasa meminta? Abaikan email ini, password kamu tetap aman.",
+      t("mail.otpLine2", { n: TTL_MIN }),
+      t("mail.otpLine3"),
     ],
+    footer: t("mail.footer"),
   });
-  await sendEmail({ to: email, subject: `${code} adalah kode reset password Fazt`, html, text, kind: "otp" });
+  await sendEmail({ to: email, subject: t("mail.otpSubject", { code }), html, text, kind: "otp" });
   return { ok: true };
 }
 

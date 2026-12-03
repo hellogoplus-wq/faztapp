@@ -4,7 +4,7 @@ import { abs } from "@/lib/seo";
 import { LOCALES, languageAlternates, lp } from "@/i18n/config";
 
 /** Halaman yang sudah diterjemahkan: satu entri per bahasa + tautan hreflang antarbahasa. */
-const multi = (path: string, base: { lastModified: Date; changeFrequency: "weekly" | "daily" | "monthly"; priority: number; images?: string[] }) => {
+const multi = (path: string, base: { lastModified: Date; changeFrequency: "weekly" | "daily" | "monthly" | "yearly"; priority: number; images?: string[] }) => {
   const languages = Object.fromEntries(Object.entries(languageAlternates(path)).filter(([k]) => k !== "x-default").map(([k, v]) => [k, abs(v)]));
   return LOCALES.map((l) => ({ url: abs(lp(l, path)), ...base, priority: l === "id" ? base.priority : Math.max(0.1, base.priority - 0.1), alternates: { languages } }));
 };
@@ -30,16 +30,16 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         priority: 0.9,
         ...(c.heroKey ? { images: [abs(`/api/kota/${c.slug}/hero?v=${c.updatedAt.getTime()}`)] } : {}),
       }),
-      { url: abs(`/portfolio?kota=${c.slug}`), lastModified: now, changeFrequency: "weekly" as const, priority: 0.6 },
+      ...multi(`/portfolio?kota=${c.slug}`, { lastModified: now, changeFrequency: "weekly", priority: 0.6 }),
     ]),
     ...multi("/kota", { lastModified: now, changeFrequency: "weekly", priority: 0.8 }),
-    { url: abs("/portfolio"), lastModified: now, changeFrequency: "weekly", priority: 0.7 },
-    { url: abs("/promo"), lastModified: lastPromo?.createdAt ?? now, changeFrequency: "daily", priority: 0.6 },
-    { url: abs("/syarat"), lastModified: now, changeFrequency: "yearly", priority: 0.2 },
-    { url: abs("/privasi"), lastModified: now, changeFrequency: "yearly", priority: 0.2 },
+    ...multi("/portfolio", { lastModified: now, changeFrequency: "weekly", priority: 0.7 }),
+    ...multi("/promo", { lastModified: lastPromo?.createdAt ?? now, changeFrequency: "daily", priority: 0.6 }),
+    ...multi("/syarat", { lastModified: now, changeFrequency: "yearly", priority: 0.2 }),
+    ...multi("/privasi", { lastModified: now, changeFrequency: "yearly", priority: 0.2 }),
     { url: abs("/syarat-fotografer"), lastModified: now, changeFrequency: "yearly", priority: 0.2 },
     { url: abs("/jadi-fotografer"), lastModified: now, changeFrequency: "monthly", priority: 0.5 },
-    { url: abs("/faq"), lastModified: lastFaq?.createdAt ?? now, changeFrequency: "monthly", priority: 0.5 },
+    ...multi("/faq", { lastModified: lastFaq?.createdAt ?? now, changeFrequency: "monthly", priority: 0.5 }),
     { url: abs("/llms.txt"), lastModified: now, changeFrequency: "weekly", priority: 0.3 },
   ];
 }

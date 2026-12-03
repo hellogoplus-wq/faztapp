@@ -8,6 +8,8 @@ import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import type { FormState } from "@/lib/form";
 import type { Globe } from "./globe-scene";
+import { useI18n } from "@/i18n/client";
+import { LOCALE_META } from "@/i18n/config";
 
 type Recipient = { city: string; lat: number; lng: number };
 type Initial = { rating: number; message: string; isPublic: boolean; sentAt: string } | null;
@@ -30,10 +32,11 @@ function PaperPlane({ className }: { className?: string }) {
 }
 
 function Stars({ value, onChange, size = "size-7", readOnly }: { value: number; onChange?: (n: number) => void; size?: string; readOnly?: boolean }) {
+  const { t } = useI18n();
   const [hover, setHover] = useState(0);
   const shown = hover || value;
   return (
-    <div role={readOnly ? undefined : "radiogroup"} aria-label="Rating" className="flex gap-0.5" onMouseLeave={() => setHover(0)}>
+    <div role={readOnly ? undefined : "radiogroup"} aria-label={t("rv.rating")} className="flex gap-0.5" onMouseLeave={() => setHover(0)}>
       {[1, 2, 3, 4, 5].map((n) =>
         readOnly ? (
           <Star key={n} className={cn(size, n <= value ? "fill-amber-400 text-amber-400" : "text-neutral-300")} />
@@ -43,7 +46,7 @@ function Stars({ value, onChange, size = "size-7", readOnly }: { value: number; 
             type="button"
             role="radio"
             aria-checked={value === n}
-            aria-label={`${n} bintang`}
+            aria-label={t("rv.stars", { n })}
             onMouseEnter={() => setHover(n)}
             onClick={() => onChange?.(n)}
             className="rounded-md p-0.5 outline-none transition-transform hover:scale-110 focus-visible:ring-2 focus-visible:ring-[#0200A9]"
@@ -56,7 +59,6 @@ function Stars({ value, onChange, size = "size-7", readOnly }: { value: number; 
   );
 }
 
-const RATING_WORD = ["", "Kurang", "Cukup", "Bagus", "Bagus banget", "Luar biasa!"];
 
 /**
  * Review sebagai kartu pos: setelah dikirim, kartu dilipat jadi pesawat kertas dan terbang
@@ -79,6 +81,7 @@ export function ReviewPostcard({
 }) {
   const reduce = useReducedMotion();
   const router = useRouter();
+  const { t, locale } = useI18n();
   const fieldId = useId();
   const [phase, setPhase] = useState<Phase>(initial ? "done" : "idle");
   const [rating, setRating] = useState(initial?.rating ?? 0);
@@ -249,8 +252,8 @@ export function ReviewPostcard({
     e?.preventDefault();
     const text = message.trim();
     if (phase !== "idle") return;
-    if (!rating) return toast.error("Pilih bintang dulu ya");
-    if (text.length < 5) return toast.error("Tulis review minimal 5 karakter");
+    if (!rating) return toast.error(t("rv.pickStar"));
+    if (text.length < 5) return toast.error(t("rv.minChars"));
     setPhase("sending");
     setPin(null);
     const request = submit({ code, rating, message: text, isPublic });
@@ -274,7 +277,7 @@ export function ReviewPostcard({
 
   const sending = phase === "sending";
   const done = phase === "done";
-  const today = new Date().toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" });
+  const today = new Date().toLocaleDateString(LOCALE_META[locale].intl, { day: "numeric", month: "short", year: "numeric" });
 
   return (
     <div
@@ -288,7 +291,7 @@ export function ReviewPostcard({
       <div ref={glHost} aria-hidden className="pointer-events-none absolute inset-0 -z-[1]" />
 
       <div className="absolute inset-x-0 top-4 text-center text-white">
-        <p className="text-xs font-semibold tracking-[0.25em] text-white/60 uppercase">Review untuk Fazt</p>
+        <p className="text-xs font-semibold tracking-[0.25em] text-white/60 uppercase">{t("rv.header")}</p>
       </div>
 
       {/* Jejak terbang */}
@@ -338,7 +341,7 @@ export function ReviewPostcard({
               transition={{ type: "spring", duration: 0.5, bounce: 0.2, delay: 0.3 }}
             >
               <img src="/logo.webp" alt="" className="h-4 w-6 rounded-[3px] object-cover" />
-              Mendarat di Fazt {recipient.city}
+              {t("rv.landed", { city: recipient.city })}
             </motion.span>
           </motion.div>
         )}
@@ -355,25 +358,25 @@ export function ReviewPostcard({
             <motion.div key="done" initial={{ opacity: 0, y: 8, filter: "blur(4px)" }} animate={{ opacity: 1, y: 0, filter: "blur(0px)" }} exit={{ opacity: 0 }} transition={{ duration: 0.35, ease: EASE }} className="rounded-[14px] bg-white p-4" data-testid="review-sent">
               <p className="flex items-center gap-2 text-sm font-semibold">
                 <span className="grid size-5 place-items-center rounded-full bg-emerald-500 text-white"><Check className="size-3" /></span>
-                Terkirim ke Tim Fazt {recipient.city}
+                {t("rv.sentTo", { city: recipient.city })}
                 {sentAt && <span className="ml-auto text-xs font-normal text-muted-foreground tabular-nums">{sentAt}</span>}
               </p>
               <div className="mt-2"><Stars value={rating} readOnly size="size-4" /></div>
               <p className="mt-1.5 line-clamp-3 text-sm text-muted-foreground">&ldquo;{message.trim()}&rdquo;</p>
               <p className="mt-2 text-xs text-muted-foreground">
-                Terima kasih, {clientName.split(" ")[0]}! Review kamu langsung dibaca tim kami.
-                {isPublic ? " Jika dipilih tim, review tampil di website Fazt." : ""}
+                {t("rv.thanks", { name: clientName.split(" ")[0] })}
+                {isPublic ? t("rv.maybePublic") : ""}
               </p>
               {reward && (
                 <div className="mt-3 flex items-center gap-3 rounded-xl border border-dashed border-[#0200A9]/40 bg-[#0200A9]/[0.04] p-3" data-testid="review-reward">
                   <Gift className="size-5 shrink-0 text-[#0200A9]" />
                   <div className="min-w-0 flex-1 text-xs">
                     <p className="font-semibold text-foreground">{reward.label}</p>
-                    <p className="text-muted-foreground">Untuk sesi berikutnya · berlaku s/d {reward.until}</p>
+                    <p className="text-muted-foreground">{t("rv.nextSession", { d: reward.until })}</p>
                   </div>
                   <button
                     type="button"
-                    onClick={() => navigator.clipboard?.writeText(reward.code).then(() => toast.success("Kode disalin"))}
+                    onClick={() => navigator.clipboard?.writeText(reward.code).then(() => toast.success(t("acct.codeCopied")))}
                     className="inline-flex items-center gap-1 rounded-md bg-white px-2 py-1 font-mono text-xs font-bold text-[#0200A9] ring-1 ring-[#0200A9]/20"
                   >
                     {reward.code} <Copy className="size-3" />
@@ -381,24 +384,24 @@ export function ReviewPostcard({
                 </div>
               )}
               <button type="button" onClick={edit} className="mt-3 inline-flex h-9 items-center gap-1.5 rounded-lg bg-neutral-100 px-3 text-sm font-medium hover:bg-neutral-200">
-                <PencilLine className="size-4" /> Edit & kirim ulang
+                <PencilLine className="size-4" /> {t("rv.editResend")}
               </button>
             </motion.div>
           ) : (
             <motion.div key="form" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }}>
               <div className="rounded-[14px] bg-white shadow-sm ring-1 ring-black/[0.06]">
                 <div className="flex items-center gap-2 px-3 pt-2.5">
-                  <span className="text-xs text-muted-foreground">Untuk</span>
+                  <span className="text-xs text-muted-foreground">{t("rv.to")}</span>
                   <img src="/logo.webp" alt="Fazt" className="h-4 w-6 rounded-[3px] object-cover" />
                   <span className="inline-flex items-center gap-1 rounded-full bg-neutral-100 px-2 py-0.5 text-xs font-medium text-neutral-700">
-                    <MapPin className="size-3" /> Tim Fazt · {recipient.city}
+                    <MapPin className="size-3" /> {t("rv.team", { city: recipient.city })}
                   </span>
                 </div>
                 <div className="flex items-center gap-2 px-2.5 pt-2">
                   <Stars value={rating} onChange={setRating} />
-                  <span className="text-xs font-medium text-muted-foreground">{RATING_WORD[rating]}</span>
+                  <span className="text-xs font-medium text-muted-foreground">{rating ? t(`rv.w${rating}`) : ""}</span>
                 </div>
-                <label htmlFor={fieldId} className="sr-only">Review</label>
+                <label htmlFor={fieldId} className="sr-only">{t("rv.review")}</label>
                 <textarea
                   ref={field}
                   id={fieldId}
@@ -408,14 +411,14 @@ export function ReviewPostcard({
                   readOnly={sending}
                   rows={3}
                   maxLength={1500}
-                  placeholder="Ceritakan pengalaman sesi foto kamu…"
+                  placeholder={t("rv.placeholder")}
                   className={cn("block w-full resize-none bg-transparent px-3 py-2 text-[15px]/6 outline-none placeholder:text-muted-foreground transition-opacity", sending && "opacity-0")}
                 />
               </div>
               <div className="flex items-center gap-2 px-1.5 pt-1.5 pb-0.5">
                 <label className="flex min-w-0 flex-1 items-center gap-2 text-xs text-neutral-600">
                   <input type="checkbox" checked={isPublic} onChange={(e) => setIsPublic(e.target.checked)} disabled={sending} className="size-3.5 accent-[#0200A9]" />
-                  Boleh tampil di website Fazt
+                  {t("rv.allowPublic")}
                 </label>
                 <motion.button
                   type="submit"
@@ -423,7 +426,7 @@ export function ReviewPostcard({
                   whileTap={reduce ? undefined : { scale: 0.96 }}
                   className="inline-flex h-9 shrink-0 items-center gap-2 rounded-[10px] bg-[linear-gradient(rgb(255_255_255/0.14),rgb(255_255_255/0)_50%),linear-gradient(#1a18d6,#0200A9)] px-3.5 text-sm font-semibold text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.25),0_0_0_1px_#01007a,0_3px_8px_-2px_rgb(2_0_169/0.45)] disabled:opacity-90"
                 >
-                  {sending ? "Mengirim" : "Kirim"}
+                  {sending ? t("rv.sending") : t("rv.send")}
                   {sending ? <Loader2 className="size-4 animate-spin" /> : <PaperPlane className="size-4" />}
                 </motion.button>
               </div>

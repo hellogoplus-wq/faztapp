@@ -254,8 +254,13 @@ async function staffLogin(page, email, password) {
   if (!(await addFaq.evaluate((el) => el.open))) await addFaq.locator("summary").click();
   await addFaq.locator("input[name=question]").fill(`Pertanyaan uji ${RUN}?`);
   await addFaq.locator("textarea[name=answer]").fill("Jawaban uji.");
+  await addFaq.getByRole("button", { name: /Terjemahan/ }).click();
+  await addFaq.locator("input[name=i18n_en_question]").fill(`Test question ${RUN}?`);
+  await addFaq.locator("textarea[name=i18n_en_answer]").fill("Test answer.");
   await addFaq.getByRole("button", { name: "Tambah FAQ" }).click();
-  ok(await toast(owner, "FAQ disimpan"), "owner menambah FAQ");
+  ok(await toast(owner, "FAQ disimpan"), "owner menambah FAQ (dengan terjemahan Inggris)");
+  await guest.goto(`${BASE}/en/faq`);
+  ok(await seen(guest.locator("[data-testid=faq-list]", { hasText: `Test question ${RUN}?` })), "terjemahan FAQ dari admin tampil di /en/faq");
   await guest.goto(`${BASE}/faq`);
   ok(await seen(guest.locator("[data-testid=faq-list]", { hasText: `Pertanyaan uji ${RUN}?` })), "FAQ baru tampil di halaman FAQ");
   await owner.goto(`${BASE}/admin/faq`);

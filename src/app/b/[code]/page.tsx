@@ -194,7 +194,7 @@ export default async function BookingStatus({ params }: { params: Promise<{ code
 
         {published && b.gallery && (
           <Button asChild size="lg" className="h-12 w-full rounded-full text-base">
-            <Link href={`/g/${b.gallery.token}`}>
+            <Link href={L(`/g/${b.gallery.token}`)}>
               {t("bk.openGallery")} <ArrowRight />
             </Link>
           </Button>
@@ -289,7 +289,7 @@ export default async function BookingStatus({ params }: { params: Promise<{ code
                   <div>
                     <p className="font-medium tabular-nums">{rupiah(p.amount)} · {p.bankName} a.n. {p.accountName}</p>
                     <p className="text-xs text-muted-foreground">
-                      {fmtDateTime(p.createdAt, tz)}
+                      {fmt(p.createdAt)}
                       {mine && <> · <a href={`/api/proof/${p.id}`} target="_blank" rel="noreferrer" className="underline">{t("bk.view")}</a></>}
                     </p>
                     {p.status === "REJECTED" && p.reviewNote && <p className="mt-1 text-xs text-destructive">{t("bk.reason", { r: p.reviewNote })}</p>}
@@ -327,7 +327,7 @@ export default async function BookingStatus({ params }: { params: Promise<{ code
             <div className="flex flex-wrap gap-3">
               <AddToCalendar icsUrl={`/api/b/${b.code}/ics`} googleUrl={googleCalendarUrl(bookingEvent(b))} />
               {mine && !pendingRs && b.rescheduleCount < RESCHEDULE_LIMIT && (
-                <RescheduleButton code={b.code} minDate={minDate} current={fmtDateTime(b.startAt, tz)} />
+                <RescheduleButton code={b.code} minDate={minDate} current={fmt(b.startAt)} />
               )}
               {mine && <CancelButton code={b.code} paid={b.paidAmount > 0 ? rupiah(b.paidAmount) : null} />}
             </div>

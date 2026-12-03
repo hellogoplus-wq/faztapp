@@ -5,20 +5,29 @@ import { db } from "@/lib/db";
 import { portfolioPhotos } from "@/lib/portfolio";
 import { cn } from "@/lib/utils";
 import { SafeFigure } from "@/components/site/safe-img";
+import { getI18n } from "@/i18n/server";
+import { LOCALE_META, languageAlternates } from "@/i18n/config";
+import { cityName } from "@/i18n/places";
+import { tr } from "@/i18n/content";
 
 export const dynamic = "force-dynamic";
 export async function generateMetadata({ searchParams }: { searchParams: Promise<{ kota?: string }> }) {
   const { kota } = await searchParams;
+  const { t, locale, lp } = await getI18n();
   const city = kota ? await db.city.findFirst({ where: { slug: kota, active: true }, select: { name: true, slug: true } }) : null;
+  const name = city ? cityName(locale, city.name) : "";
+  const path = city ? `/portfolio?kota=${city.slug}` : "/portfolio";
   return {
-    title: city ? `Portfolio fotografer ${city.name}: wisuda, keluarga & couple` : "Portfolio foto wisuda, keluarga & couple",
-    description: `Hasil foto klien Fazt Photo${city ? ` di ${city.name}` : ""}: wisuda, keluarga, couple, personal & event. Semua di-tone Fazt style, galeri siap 24 jam.`,
-    alternates: { canonical: city ? `/portfolio?kota=${city.slug}` : "/portfolio" },
+    title: city ? t("pages.pfMetaTitleCity", { city: name }) : t("pages.pfMetaTitle"),
+    description: t("pages.pfMetaDesc", { where: city ? t("pages.pfWhere", { city: name }) : "" }),
+    alternates: { canonical: lp(path), languages: languageAlternates(path) },
+    openGraph: { locale: LOCALE_META[locale].og },
   };
 }
 
 export default async function PortfolioPage({ searchParams }: { searchParams: Promise<{ layanan?: string; kota?: string }> }) {
   const { layanan, kota } = await searchParams;
+  const { t, locale, lp } = await getI18n();
   const [services, cities, photos] = await Promise.all([
     db.service.findMany({ where: { active: true }, orderBy: { sort: "asc" } }),
     db.city.findMany({ where: { active: true }, orderBy: { name: "asc" }, select: { slug: true, name: true } }),
@@ -27,7 +36,7 @@ export default async function PortfolioPage({ searchParams }: { searchParams: Pr
   const city = cities.find((c) => c.slug === kota);
   const href = (p: { layanan?: string; kota?: string }) => {
     const q = new URLSearchParams(Object.entries(p).filter(([, v]) => v) as [string, string][]).toString();
-    return `/portfolio${q ? `?${q}` : ""}`;
+    return lp(`/portfolio${q ? `?${q}` : ""}`);
   };
   const chip = (href: string, label: string, on: boolean) => (
     <Link
@@ -43,19 +52,19 @@ export default async function PortfolioPage({ searchParams }: { searchParams: Pr
       <SiteHeader />
       <main className="mx-auto max-w-6xl px-4 py-12">
         <p className="text-sm font-semibold tracking-widest text-primary uppercase">Portfolio</p>
-        <h1 className="mt-2 text-4xl md:text-5xl">{city ? `Momen klien Fazt ${city.name}.` : "Momen klien Fazt."}</h1>
+        <h1 className="mt-2 text-4xl md:text-5xl">{city ? t("pages.pfTitleCity", { city: cityName(locale, city.name) }) : t("pages.pfTitle")}</h1>
         {cities.length > 1 && (
           <div className="mt-6 flex flex-wrap gap-2" data-testid="portfolio-cities">
-            {chip(href({ layanan }), "Semua kota", !kota)}
-            {cities.map((c) => chip(href({ layanan, kota: c.slug }), c.name, kota === c.slug))}
+            {chip(href({ layanan }), t("pages.allCities"), !kota)}
+            {cities.map((c) => chip(href({ layanan, kota: c.slug }), cityName(locale, c.name), kota === c.slug))}
           </div>
         )}
         <div className="mt-4 flex flex-wrap gap-2">
-          {chip(href({ kota }), "Semua", !layanan)}
-          {services.map((s) => chip(href({ layanan: s.slug, kota }), s.name, layanan === s.slug))}
+          {chip(href({ kota }), t("pages.all"), !layanan)}
+          {services.map((s) => chip(href({ layanan: s.slug, kota }), tr(s, locale, "name"), layanan === s.slug))}
         </div>
         {photos.length === 0 ? (
-          <p className="py-20 text-center text-muted-foreground">Belum ada foto di kategori ini.</p>
+          <p className="py-20 text-center text-muted-foreground">{t("pages.noPhotos")}</p>
         ) : (
           <div className="mt-8 columns-2 gap-3 md:columns-3 lg:columns-4" data-testid="portfolio-grid">
             {photos.map((p) => (
