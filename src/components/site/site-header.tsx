@@ -8,7 +8,8 @@ import { cn } from "@/lib/utils";
 import { getI18n } from "@/i18n/server";
 import { LangSwitcher } from "./lang-switcher";
 
-export async function SiteHeader({ tone = "light" }: { tone?: "light" | "dark" }) {
+/** tone "overlay": transparan di atas foto hero (landing), teks putih, tidak sticky. */
+export async function SiteHeader({ tone = "light" }: { tone?: "light" | "dark" | "overlay" }) {
   const [client, cities] = await Promise.all([
     currentClient(),
     db.city.findMany({ where: { active: true }, orderBy: { name: "asc" }, select: { slug: true }, take: 2 }),
@@ -16,11 +17,17 @@ export async function SiteHeader({ tone = "light" }: { tone?: "light" | "dark" }
   const avatar = client ? (await db.client.findUnique({ where: { id: client.id }, select: { avatarKey: true } }))?.avatarKey : null;
   const { t, lp } = await getI18n();
   const bookingHref = lp(cities.length === 1 ? `/kota/${cities[0].slug}` : "/#kota");
-  const dark = tone === "dark";
+  const overlay = tone === "overlay";
+  const dark = tone !== "light";
   return (
-    <header className={cn("sticky top-0 z-40 border-b backdrop-blur-xl", dark ? "border-white/10 bg-brand/80 text-white" : "bg-background/80")}>
-      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4">
-        <Logo tone={tone} href={lp("/")} />
+    <header
+      className={cn(
+        overlay ? "absolute inset-x-0 top-0 z-40 text-white" : "sticky top-0 z-40 border-b backdrop-blur-xl",
+        !overlay && (dark ? "border-white/10 bg-brand/80 text-white" : "bg-background/80"),
+      )}
+    >
+      <div className={cn("mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4", overlay && "h-20 md:px-8")}>
+        <Logo tone={dark ? "dark" : "light"} href={lp("/")} />
         <nav className={cn("hidden items-center gap-6 text-sm font-medium md:flex", dark ? "text-white/80" : "text-muted-foreground")}>
           <Link href={lp("/kota")} className="hover:text-current">{t("nav.cities")}</Link>
           <Link href={lp("/portfolio")} className="hover:text-current">{t("nav.portfolio")}</Link>

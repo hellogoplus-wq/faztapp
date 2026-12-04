@@ -1,10 +1,8 @@
 import Link from "next/link";
 import { ArrowRight, CalendarCheck, Camera, Download, QrCode, Sparkles, Zap } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { SiteHeader } from "@/components/site/site-header";
 import { SiteFooter } from "@/components/site/site-footer";
-import { HeroFolder } from "@/components/site/hero-folder";
+import { HeroSearch } from "@/components/site/hero-search";
 import { CityPicker } from "@/components/site/city-picker";
 import { publicCities } from "@/lib/cities";
 import { JsonLd } from "@/components/seo/json-ld";
@@ -61,6 +59,8 @@ import { rupiah } from "@/lib/pricing";
 
 export const dynamic = "force-dynamic";
 
+const FLOAT_POS = ["left-[7%] top-[38%]", "right-[8%] top-[30%]", "left-[14%] bottom-[30%]", "right-[12%] bottom-[34%]"];
+
 const STEPS = [
   { icon: CalendarCheck, n: 1 },
   { icon: QrCode, n: 2 },
@@ -86,8 +86,10 @@ export default async function Home() {
     publicReviews({ take: 6 }),
     ratingSummary(),
   ]);
+  const heroCity = cityList.find((c) => c.hasHero && !c.overseas) ?? cityList.find((c) => c.hasHero);
+  const heroImg = heroCity ? `/api/kota/${heroCity.slug}/hero?v=${heroCity.v}` : photos[0] ? `${photos[0].src}/web` : null;
+  const inlineThumb = photos[heroImg && !heroCity ? 1 : 0] ? `${photos[heroImg && !heroCity ? 1 : 0].src}/thumb` : null;
   const popup = promos.filter((p) => p.cities.length === 0);
-  const firstCity = cities[0];
   const startFrom = (s: (typeof services)[number]) => {
     const all = s.packages.flatMap((p) => p.prices.map((x) => x.amount));
     return all.length ? Math.min(...all) : null;
@@ -96,68 +98,87 @@ export default async function Home() {
   return (
     <div className="bg-background">
       <JsonLd data={[organizationLd(cities), websiteLd(), ...(faqs.length ? [faqLd(faqs)] : [])]} />
-      <SiteHeader tone="dark" />
-
-      {/* Hero */}
-      <section className="relative overflow-hidden bg-brand text-white">
-        <div
-          aria-hidden
-          className="pointer-events-none absolute inset-0 opacity-[0.12]"
-          style={{ backgroundImage: "radial-gradient(currentColor 1px, transparent 1.3px)", backgroundSize: "22px 22px" }}
-        />
-        <div className="relative mx-auto grid max-w-6xl items-center gap-10 px-4 pt-14 pb-10 md:grid-cols-[1.4fr_1fr] md:pt-20">
-          <div className="space-y-6">
-            <Badge className="rounded-full border-white/20 bg-white/10 px-3 py-1 text-white">
+      {/* Hero: kartu foto rounded, nav overlay, headline besar di tengah, kartu cari menumpuk di bawah */}
+      <section className="px-2 pt-2 md:px-4 md:pt-4">
+        <div className="relative isolate overflow-hidden rounded-[28px] bg-brand text-white md:rounded-[36px]">
+          {heroImg && <img src={heroImg} alt="" aria-hidden className="absolute inset-0 -z-20 size-full object-cover" />}
+          <div aria-hidden className="absolute inset-0 -z-10 bg-gradient-to-b from-brand/90 via-brand/55 to-black/45" />
+          <SiteHeader tone="overlay" />
+          <div className="relative mx-auto flex max-w-5xl flex-col items-center px-4 pt-32 pb-40 text-center md:pt-40 md:pb-56">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-xs font-semibold ring-1 ring-white/25 backdrop-blur">
               <Zap className="size-3.5" /> {t("home.badge")}
-            </Badge>
-            <h1 className="text-4xl leading-[1.05] sm:text-5xl xl:text-6xl">
-              {t("home.h1a")}
-              <br />
-              {t("home.h1b")}
+            </span>
+            <h1 className="mt-6 text-[2.6rem] leading-[1.02] sm:text-6xl lg:text-7xl xl:text-[5.5rem]">
+              <span>{t("home.h1a")}</span>{" "}
+              {inlineThumb && (
+                <img src={inlineThumb} alt="" aria-hidden className="mx-1 inline-block h-[0.8em] w-[1.6em] -translate-y-[0.06em] rounded-full object-cover align-middle ring-2 ring-white/70" />
+              )}{" "}
+              <span className="text-white/55">{t("home.h1b")}</span>
             </h1>
-            <p className="max-w-lg text-lg text-white/80">
-              {t("home.lead")}
-            </p>
-            <div className="flex flex-wrap gap-3">
-              {firstCity && (
-                <Button asChild size="lg" className="h-12 rounded-full bg-white px-6 text-base text-brand hover:bg-white/90">
-                  <Link href={cities.length === 1 ? L(`/kota/${firstCity.slug}`) : "#kota"}>
-                    {t("home.bookNow")} <ArrowRight />
-                  </Link>
-                </Button>
-              )}
-              <Button asChild size="lg" variant="ghost" className="h-12 rounded-full px-6 text-base text-white hover:bg-white/10 hover:text-white">
-                <Link href="#portfolio">{t("home.seePortfolio")}</Link>
-              </Button>
-            </div>
+            <p className="mt-6 max-w-xl text-base text-white/80 md:text-lg">{t("home.lead")}</p>
+            <Link href="#portfolio" className="mt-6 inline-flex items-center gap-1 text-sm font-semibold text-white/90 hover:underline">
+              {t("home.seePortfolio")} <ArrowRight className="size-4" />
+            </Link>
           </div>
-          <div className="flex justify-center md:justify-end">
-            <HeroFolder photos={photos.map((p) => ({ src: `${p.src}/thumb`, label: p.label }))} />
-          </div>
+          {/* Label layanan melayang (desktop) */}
+          {services.slice(0, 4).map((s, i) => (
+            <Link
+              key={s.id}
+              href="#layanan"
+              className={`absolute hidden items-center gap-2 rounded-full bg-white/15 px-3 py-1.5 text-xs font-semibold ring-1 ring-white/30 backdrop-blur-md hover:bg-white/25 lg:inline-flex ${FLOAT_POS[i]}`}
+            >
+              <span className="size-2 rounded-full bg-white shadow-[0_0_0_4px_rgba(255,255,255,0.25)]" />
+              {tr(s, locale, "name")}
+            </Link>
+          ))}
         </div>
-        {/* Pilih kota langsung di atas: maks. 8 kota, sisanya lewat "+N kota lainnya" → /kota (peta). */}
-        <div id="kota" className="relative mx-auto max-w-6xl scroll-mt-20 px-4 pb-14">
-          <div className="rounded-3xl bg-white/[0.07] p-5 ring-1 ring-white/15 backdrop-blur md:p-7">
-            <div className="mb-4 flex flex-wrap items-end justify-between gap-2">
-              <div>
-                <h2 className="font-sans text-xl font-bold tracking-normal md:text-2xl">{t("home.bookInCity")}</h2>
-                <p className="text-sm text-white/70">{t("home.pricesByCity")}</p>
-              </div>
-              <div className="flex flex-wrap items-center gap-3">
-                {cityList.some((c) => c.overseas) && (
-                  <Link href={L("/kota#overseas")} data-testid="overseas-link" className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-sm font-semibold text-white ring-1 ring-white/30 hover:bg-white/25">
-                    {t("home.overseas", { n: cityList.filter((c) => c.overseas).length })}
-                  </Link>
-                )}
-                {cities.length > 1 && (
-                  <Link href={L("/kota")} className="inline-flex items-center gap-1 text-sm font-semibold text-white/90 hover:underline">
-                    {t("home.seeMap")} <ArrowRight className="size-4" />
-                  </Link>
-                )}
-              </div>
-            </div>
-            <CityPicker cities={cityList.map((c) => ({ slug: c.slug, name: cityName(locale, c.name), lat: c.lat, lng: c.lng, province: c.overseas ? countryName(locale, c.country) : c.province }))} />
+        {cityList.length > 0 && (
+          <div className="relative z-10 mx-auto -mt-24 max-w-5xl px-2 md:-mt-32 md:px-6">
+            <HeroSearch
+              cities={cityList.map((c) => ({ slug: c.slug, name: cityName(locale, c.name), overseas: c.overseas }))}
+              cityIds={Object.fromEntries(cities.map((c) => [c.slug, c.id]))}
+              services={services
+                .map((s) => ({ id: s.id, name: tr(s, locale, "name"), pkgs: s.packages.map((p) => ({ id: p.id, cityIds: [...new Set(p.prices.map((x) => x.cityId))] })) }))
+                .filter((s) => s.pkgs.some((p) => p.cityIds.length))}
+              rating={rating.avg != null ? { avg: rating.avg, count: rating.count } : null}
+            />
           </div>
+        )}
+      </section>
+
+      {/* About */}
+      <section className="mx-auto max-w-4xl px-4 pt-24 pb-8 text-center md:pt-32">
+        <span className="inline-flex items-center gap-2 rounded-full border px-3 py-1 text-xs font-semibold tracking-widest text-primary uppercase">
+          <span className="size-1.5 rounded-full bg-primary" /> {t("home.aboutEyebrow")}
+        </span>
+        <p className="mt-6 font-sans text-2xl leading-snug font-semibold tracking-tight text-balance md:text-4xl md:leading-tight">
+          {t("home.aboutStrong")}
+          <span className="text-muted-foreground/60">{t("home.aboutRest")}</span>
+        </p>
+      </section>
+
+      {/* Pilih kota: maks. 8 kota, sisanya lewat "+N kota lainnya" → /kota (peta). */}
+      <section id="kota" className="mx-auto max-w-6xl scroll-mt-20 px-4 pt-12">
+        <div className="rounded-3xl border bg-paper p-5 md:p-7">
+          <div className="mb-4 flex flex-wrap items-end justify-between gap-2">
+            <div>
+              <h2 className="font-sans text-xl font-bold tracking-normal md:text-2xl">{t("home.bookInCity")}</h2>
+              <p className="text-sm text-muted-foreground">{t("home.pricesByCity")}</p>
+            </div>
+            <div className="flex flex-wrap items-center gap-3">
+              {cityList.some((c) => c.overseas) && (
+                <Link href={L("/kota#overseas")} data-testid="overseas-link" className="inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-3 py-1 text-sm font-semibold text-primary ring-1 ring-primary/20 hover:bg-primary/15">
+                  {t("home.overseas", { n: cityList.filter((c) => c.overseas).length })}
+                </Link>
+              )}
+              {cities.length > 1 && (
+                <Link href={L("/kota")} className="inline-flex items-center gap-1 text-sm font-semibold text-primary hover:underline">
+                  {t("home.seeMap")} <ArrowRight className="size-4" />
+                </Link>
+              )}
+            </div>
+          </div>
+          <CityPicker tone="light" cities={cityList.map((c) => ({ slug: c.slug, name: cityName(locale, c.name), lat: c.lat, lng: c.lng, province: c.overseas ? countryName(locale, c.country) : c.province }))} />
         </div>
       </section>
 
