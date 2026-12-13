@@ -8,11 +8,13 @@ import { requirePagePerm } from "@/lib/auth";
 import { AUTO_PICK } from "@/lib/portfolio";
 import { deletePortfolioItem } from "../../actions";
 import { PortfolioUploader } from "./uploader";
+import { AlbumForm } from "./album-form";
 
 export default async function PortfolioAdmin() {
   await requirePagePerm("portfolio.manage");
-  const [items, services, cities, consented] = await Promise.all([
-    db.portfolioItem.findMany({ orderBy: [{ sort: "asc" }, { createdAt: "desc" }], include: { service: true, city: true } }),
+  const [albums, items, services, cities, consented] = await Promise.all([
+    db.portfolioAlbum.findMany({ orderBy: [{ sort: "asc" }, { createdAt: "desc" }], include: { _count: { select: { items: true } }, items: { take: 1, orderBy: [{ sort: "asc" }, { createdAt: "asc" }], select: { id: true } } } }),
+    db.portfolioItem.findMany({ where: { albumId: null }, orderBy: [{ sort: "asc" }, { createdAt: "desc" }], include: { service: true, city: true } }),
     db.service.findMany({ where: { active: true }, orderBy: { sort: "asc" } }),
     db.city.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } }),
     db.booking.findMany({
@@ -29,7 +31,36 @@ export default async function PortfolioAdmin() {
       description="Tampil di landing page, halaman /portfolio, dan halaman kota: foto upload manual + foto dari galeri klien yang mengizinkan (otomatis masuk portfolio kota sesinya)."
       actions={<Button asChild variant="outline" size="sm"><Link href="/portfolio" target="_blank"><ExternalLink /> Lihat halaman</Link></Button>}
     >
-      <Panel title="Upload manual">
+      <Panel title={`Album (${albums.length})`} description="Satu album = satu cerita (wedding, prewed, dll.). Tampil sebagai kartu di landing & /portfolio, dibuka jadi galeri lengkap. Download file asli pakai password per album. Terpisah dari galeri booking klien.">
+        {albums.length > 0 && (
+          <ul className="mb-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3" data-testid="album-list">
+            {albums.map((a) => {
+              const cover = a.coverId ?? a.items[0]?.id;
+              return (
+                <li key={a.id}>
+                  <Link href={`/admin/portfolio/album/${a.id}`} className="flex items-center gap-3 rounded-xl border p-2 hover:bg-muted/50">
+                    {cover ? <img src={`/api/portfolio/m/${cover}/thumb`} alt="" className="size-14 rounded-lg object-cover" /> : <span className="size-14 rounded-lg bg-muted" />}
+                    <span className="min-w-0">
+                      <span className="block truncate font-semibold">{a.title}</span>
+                      <span className="block text-xs text-muted-foreground">
+                        {a._count.items} foto{a.downloadHash ? " · 🔒 download" : ""}{a.featured ? " · landing" : ""}{a.active ? "" : " · nonaktif"}
+                      </span>
+                    </span>
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        <details className="rounded-xl border p-3" open={albums.length === 0}>
+          <summary className="cursor-pointer text-sm font-semibold">+ Album baru</summary>
+          <div className="mt-3">
+            <AlbumForm services={services.map((s) => ({ id: s.id, name: s.name }))} cities={cities} />
+          </div>
+        </details>
+      </Panel>
+
+      <Panel title="Upload manual (foto lepas)">
         <PortfolioUploader services={services.map((s) => ({ id: s.id, name: s.name }))} cities={cities} />
       </Panel>
 

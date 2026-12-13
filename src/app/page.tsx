@@ -3,6 +3,8 @@ import { ArrowRight, CalendarCheck, Camera, Download, QrCode, Sparkles, Zap } fr
 import { SiteHeader } from "@/components/site/site-header";
 import { SiteFooter } from "@/components/site/site-footer";
 import { HeroSearch } from "@/components/site/hero-search";
+import { AlbumCards } from "@/components/site/album-cards";
+import { publicAlbums } from "@/lib/album";
 import { CityPicker } from "@/components/site/city-picker";
 import { publicCities } from "@/lib/cities";
 import { JsonLd } from "@/components/seo/json-ld";
@@ -80,11 +82,12 @@ export default async function Home() {
     portfolioPhotos(18),
   ]);
   const cityList = await publicCities();
-  const [promos, faqs, reviews, rating] = await Promise.all([
+  const [promos, faqs, reviews, rating, albums] = await Promise.all([
     activePromos().then(toView),
     db.faq.findMany({ where: { active: true }, orderBy: [{ sort: "asc" }, { createdAt: "asc" }], take: 6 }),
     publicReviews({ take: 6 }),
     ratingSummary(),
+    publicAlbums({ featured: true, take: 6 }),
   ]);
   const heroCity = cityList.find((c) => c.hasHero && !c.overseas) ?? cityList.find((c) => c.hasHero);
   const heroImg = heroCity ? `/api/kota/${heroCity.slug}/hero?v=${heroCity.v}` : photos[0] ? `${photos[0].src}/web` : null;
@@ -215,7 +218,7 @@ export default async function Home() {
       </section>
 
       {/* Portfolio */}
-      {photos.length > 0 && (
+      {(photos.length > 0 || albums.length > 0) && (
         <section id="portfolio" className="scroll-mt-20 bg-paper py-20">
           <div className="mx-auto max-w-6xl px-4">
             <div className="flex flex-wrap items-end justify-between gap-4">
@@ -230,6 +233,17 @@ export default async function Home() {
                 </Link>
               </div>
             </div>
+            {albums.length > 0 && (
+              <div id="album" className="mt-10 scroll-mt-20">
+                <div className="mb-4 flex flex-wrap items-end justify-between gap-2">
+                  <h3 className="font-sans text-xl font-bold tracking-tight md:text-2xl">{t("album.title")}</h3>
+                  <Link href={L("/portfolio#album")} className="inline-flex items-center gap-1 text-sm font-semibold text-primary hover:underline">
+                    {t("album.seeAll")} <ArrowRight className="size-4" />
+                  </Link>
+                </div>
+                <AlbumCards albums={albums} locale={locale} lp={L} t={t} />
+              </div>
+            )}
             <div className="mt-10 columns-2 gap-3 md:columns-3">
               {photos.map((p) => (
                 <SafeFigure key={p.key} figureClassName="group relative mb-3 break-inside-avoid overflow-hidden rounded-xl bg-muted" src={`${p.src}/web`}

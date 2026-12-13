@@ -686,10 +686,87 @@ export async function deletePortfolioItem(id: string) {
   const item = await db.portfolioItem.findUnique({ where: { id } });
   if (!item) return;
   await db.portfolioItem.delete({ where: { id } });
-  await Promise.all([item.webKey, item.thumbKey].map((k) => storage().remove(k).catch(() => {})));
+  await removePortfolioFiles([item]);
+  if (item.albumId) {
+    await db.portfolioAlbum.updateMany({ where: { id: item.albumId, coverId: id }, data: { coverId: null } });
+    revalidatePath(`/admin/portfolio/album/${item.albumId}`);
+  }
   await audit(u.id, "portfolio.delete", "PortfolioItem", id);
   revalidatePath("/admin/portfolio");
   revalidatePath("/");
+}
+
+async function removePortfolioFiles(items: { webKey: string; thumbKey: string; origKey: string | null }[]) {
+  const keys = items.flatMap((i) => [i.webKey, i.thumbKey, i.origKey]).filter((k): k is string => !!k);
+  await Promise.all(keys.map((k) => storage().remove(k).catch(() => {})));
+}
+
+// ───────── Album portfolio (wedding, prewed, dst.) ─────────
+
+export async function saveAlbum(_: FormState, f: FormData): Promise<FormState> {
+  let createdId: string | null = null;
+  try {
+    const u = await requirePerm("portfolio.manage");
+    const id = str(f, "id");
+    const title = str(f, "title");
+    if (!title) return { error: "Isi judul album" };
+    const { albumSlug } = await import("@/lib/album");
+    let slug = albumSlug(str(f, "slug") || title);
+    const taken = await db.portfolioAlbum.findFirst({ where: { slug, ...(id ? { NOT: { id } } : {}) }, select: { id: true } });
+    if (taken) {
+      if (str(f, "slug")) return { error: `Link /portfolio/album/${slug} sudah dipakai album lain` };
+      slug = `${slug}-${Math.random().toString(36).slice(2, 6)}`;
+    }
+    const ed = str(f, "eventDate");
+    if (ed && !/^\d{4}-\d{2}-\d{2}$/.test(ed)) return { error: "Tanggal acara tidak valid" };
+    const pw = str(f, "downloadPassword");
+    if (pw && pw.length < 4) return { error: "Password download minimal 4 karakter" };
+    const data = {
+      title,
+      slug,
+      subtitle: str(f, "subtitle") || null,
+      story: str(f, "story") || null,
+      serviceId: str(f, "serviceId") || null,
+      cityId: str(f, "cityId") || null,
+      eventDate: ed ? new Date(`${ed}T00:00:00Z`) : null,
+      featured: f.get("featured") === "on",
+      active: f.get("active") === "on",
+      sort: num(f, "sort") ?? 0,
+      i18n: i18nFromForm(f, ["title", "subtitle", "story"]) ?? Prisma.DbNull,
+      ...(pw ? { downloadHash: await hashPassword(pw) } : f.get("removePassword") === "on" ? { downloadHash: null } : {}),
+    };
+    const album = id ? await db.portfolioAlbum.update({ where: { id }, data }) : await db.portfolioAlbum.create({ data });
+    // Layanan/kota album juga dipakai untuk filter foto-fotonya.
+    await db.portfolioItem.updateMany({ where: { albumId: album.id }, data: { serviceId: album.serviceId, cityId: album.cityId } });
+    await audit(u.id, id ? "album.update" : "album.create", "PortfolioAlbum", album.id, { passwordChanged: !!pw });
+    revalidatePath("/admin/portfolio");
+    revalidatePath(`/admin/portfolio/album/${album.id}`);
+    revalidatePath("/");
+    if (!id) createdId = album.id;
+    else return { ok: pw ? "Album & password download tersimpan" : "Album tersimpan" };
+  } catch (e) {
+    return fail(e);
+  }
+  redirect(`/admin/portfolio/album/${createdId}`);
+}
+
+export async function setAlbumCover(albumId: string, itemId: string) {
+  const u = await requirePerm("portfolio.manage");
+  await db.portfolioAlbum.update({ where: { id: albumId }, data: { coverId: itemId } });
+  await audit(u.id, "album.cover", "PortfolioAlbum", albumId, { itemId });
+  revalidatePath(`/admin/portfolio/album/${albumId}`);
+  revalidatePath("/");
+}
+
+export async function deleteAlbum(albumId: string) {
+  const u = await requirePerm("portfolio.manage");
+  const items = await db.portfolioItem.findMany({ where: { albumId }, select: { webKey: true, thumbKey: true, origKey: true } });
+  await db.portfolioAlbum.delete({ where: { id: albumId } }); // foto ikut terhapus (cascade)
+  await removePortfolioFiles(items);
+  await audit(u.id, "album.delete", "PortfolioAlbum", albumId, { photos: items.length });
+  revalidatePath("/admin/portfolio");
+  revalidatePath("/");
+  redirect("/admin/portfolio");
 }
 
 // ───────── Kalender: libur kota & jam tidak tersedia ─────────

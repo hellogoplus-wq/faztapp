@@ -13,12 +13,13 @@ export const dynamic = "force-dynamic";
 export const revalidate = 3600;
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const [cities, lastPrice, lastFaq, lastPromo] = await Promise.all([
+  const [cities, lastPrice, lastFaq, lastPromo, albums] = await Promise.all([
     // Hanya kota yang sudah punya paket (kota "segera hadir" di-noindex).
     db.city.findMany({ where: { active: true, prices: { some: { active: true } } }, select: { slug: true, updatedAt: true, heroKey: true } }),
     db.price.findFirst({ orderBy: { updatedAt: "desc" }, select: { updatedAt: true } }),
     db.faq.findFirst({ orderBy: { createdAt: "desc" }, select: { createdAt: true } }),
     db.promo.findFirst({ orderBy: { createdAt: "desc" }, select: { createdAt: true } }),
+    db.portfolioAlbum.findMany({ where: { active: true, items: { some: { active: true } } }, select: { slug: true, updatedAt: true } }),
   ]);
   const now = new Date();
   return [
@@ -34,6 +35,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     ]),
     ...multi("/kota", { lastModified: now, changeFrequency: "weekly", priority: 0.8 }),
     ...multi("/portfolio", { lastModified: now, changeFrequency: "weekly", priority: 0.7 }),
+    ...albums.flatMap((a) => multi(`/portfolio/album/${a.slug}`, { lastModified: a.updatedAt, changeFrequency: "monthly", priority: 0.6 })),
     ...multi("/promo", { lastModified: lastPromo?.createdAt ?? now, changeFrequency: "daily", priority: 0.6 }),
     ...multi("/syarat", { lastModified: now, changeFrequency: "yearly", priority: 0.2 }),
     ...multi("/privasi", { lastModified: now, changeFrequency: "yearly", priority: 0.2 }),

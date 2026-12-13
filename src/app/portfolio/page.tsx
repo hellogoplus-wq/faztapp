@@ -9,6 +9,8 @@ import { getI18n } from "@/i18n/server";
 import { LOCALE_META, languageAlternates } from "@/i18n/config";
 import { cityName } from "@/i18n/places";
 import { tr } from "@/i18n/content";
+import { AlbumCards } from "@/components/site/album-cards";
+import { publicAlbums } from "@/lib/album";
 
 export const dynamic = "force-dynamic";
 export async function generateMetadata({ searchParams }: { searchParams: Promise<{ kota?: string }> }) {
@@ -28,10 +30,11 @@ export async function generateMetadata({ searchParams }: { searchParams: Promise
 export default async function PortfolioPage({ searchParams }: { searchParams: Promise<{ layanan?: string; kota?: string }> }) {
   const { layanan, kota } = await searchParams;
   const { t, locale, lp } = await getI18n();
-  const [services, cities, photos] = await Promise.all([
+  const [services, cities, photos, albums] = await Promise.all([
     db.service.findMany({ where: { active: true }, orderBy: { sort: "asc" } }),
     db.city.findMany({ where: { active: true }, orderBy: { name: "asc" }, select: { slug: true, name: true } }),
     portfolioPhotos(120, layanan, kota),
+    publicAlbums({ serviceSlug: layanan, citySlug: kota }),
   ]);
   const city = cities.find((c) => c.slug === kota);
   const href = (p: { layanan?: string; kota?: string }) => {
@@ -63,9 +66,15 @@ export default async function PortfolioPage({ searchParams }: { searchParams: Pr
           {chip(href({ kota }), t("pages.all"), !layanan)}
           {services.map((s) => chip(href({ layanan: s.slug, kota }), tr(s, locale, "name"), layanan === s.slug))}
         </div>
-        {photos.length === 0 ? (
+        {albums.length > 0 && (
+          <section id="album" className="mt-8 scroll-mt-20">
+            <h2 className="mb-4 font-sans text-xl font-bold tracking-tight md:text-2xl">{t("album.title")}</h2>
+            <AlbumCards albums={albums} locale={locale} lp={lp} t={t} />
+          </section>
+        )}
+        {photos.length === 0 && albums.length === 0 ? (
           <p className="py-20 text-center text-muted-foreground">{t("pages.noPhotos")}</p>
-        ) : (
+        ) : photos.length === 0 ? null : (
           <div className="mt-8 columns-2 gap-3 md:columns-3 lg:columns-4" data-testid="portfolio-grid">
             {photos.map((p) => (
               <SafeFigure key={p.key} figureClassName="group relative mb-3 break-inside-avoid overflow-hidden rounded-xl bg-muted" src={`${p.src}/web`} alt={p.label} width={p.width} height={p.height} loading="lazy" className="w-full transition-transform duration-500 group-hover:scale-[1.03]">

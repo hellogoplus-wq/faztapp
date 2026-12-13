@@ -98,6 +98,7 @@ export async function portfolioPhotos(take = 18, serviceSlug?: string, citySlug?
     db.portfolioItem.findMany({
       where: {
         active: true,
+        albumId: null, // foto album tampil lewat kartu album, bukan grid campuran
         ...(serviceSlug ? { service: { slug: serviceSlug } } : {}),
         ...(citySlug ? { city: { slug: citySlug } } : {}),
       },

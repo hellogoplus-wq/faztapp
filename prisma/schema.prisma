@@ -56,6 +56,7 @@ model City {
   bookings  Booking[]
   userRoles UserRole[]
   portfolio PortfolioItem[]
+  albums    PortfolioAlbum[]
   applications PhotographerApplication[]
 }
 
@@ -71,6 +72,7 @@ model Service {
   sort        Int             @default(0)
   packages    Package[]
   portfolio   PortfolioItem[]
+  albums      PortfolioAlbum[]
   presets     ColorPreset[]
 }
 
@@ -558,8 +560,37 @@ model PortfolioItem {
   sort      Int      @default(0)
   active    Boolean  @default(true)
   createdAt DateTime @default(now())
+  albumId   String? // foto milik album (wedding, prewed, dst.); tidak ikut grid portfolio campuran
+  origKey   String? // file asli untuk download (hanya foto album)
+  filename  String?
   service   Service? @relation(fields: [serviceId], references: [id], onDelete: SetNull)
   city      City?    @relation(fields: [cityId], references: [id], onDelete: SetNull)
+  album     PortfolioAlbum? @relation(fields: [albumId], references: [id], onDelete: Cascade)
+
+  @@index([albumId, sort])
+}
+
+/// Album portfolio publik (mis. satu wedding/prewed). Lihat bebas; download pakai password (jika diisi).
+model PortfolioAlbum {
+  id           String    @id @default(cuid())
+  slug         String    @unique
+  title        String
+  subtitle     String? // mis. "Rina & Dimas"
+  story        String?   @db.Text
+  i18n         Json? // { en: { title, subtitle, story }, ko: {...}, zh: {...} }
+  serviceId    String?
+  cityId       String?
+  coverId      String? // PortfolioItem.id
+  eventDate    DateTime?
+  featured     Boolean   @default(true) // tampil di landing page
+  active       Boolean   @default(true)
+  sort         Int       @default(0)
+  downloadHash String? // bcrypt; null = download tidak tersedia
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  service      Service?  @relation(fields: [serviceId], references: [id], onDelete: SetNull)
+  city         City?     @relation(fields: [cityId], references: [id], onDelete: SetNull)
+  items        PortfolioItem[]
 }
 
 // ───────── Konten: FAQ & promo ─────────
