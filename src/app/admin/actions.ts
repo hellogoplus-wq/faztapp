@@ -20,6 +20,7 @@ import { askPhotographer, assignedData, tellPhotographerCancelled } from "@/lib/
 import type { FormState } from "@/lib/form";
 import { Prisma } from "@prisma/client";
 import { i18nFromForm } from "@/i18n/content";
+import { rupiah } from "@/lib/pricing";
 export type { FormState };
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
@@ -699,6 +700,52 @@ export async function deletePortfolioItem(id: string) {
 async function removePortfolioFiles(items: { webKey: string; thumbKey: string; origKey: string | null }[]) {
   const keys = items.flatMap((i) => [i.webKey, i.thumbKey, i.origKey]).filter((k): k is string => !!k);
   await Promise.all(keys.map((k) => storage().remove(k).catch(() => {})));
+}
+
+// ───────── Tagihan pelunasan (link bayar online baru) ─────────
+
+/**
+ * Kirim tagihan sisa pembayaran ke klien: (opsional) tambah biaya tambahan ke booking, batalkan invoice online
+ * lama yang nominalnya sudah tidak cocok, lalu email link bayar. Link = halaman booking (tanpa login) bagian bayar.
+ */
+export async function requestBalance(_: FormState, f: FormData): Promise<FormState> {
+  try {
+    const b = await bookingOr404(str(f, "bookingId"));
+    const u = await requirePerm("payments.manage", b.cityId);
+    if (b.status === "CANCELLED") return { error: "Booking sudah dibatalkan" };
+    const extraName = str(f, "extraName").slice(0, 80);
+    const extraAmount = num(f, "extraAmount") ?? 0;
+    if (extraAmount < 0) return { error: "Biaya tambahan tidak boleh negatif" };
+    if (extraAmount > 0 && !extraName) return { error: "Isi keterangan biaya tambahan (mis. Transport ke Bunaken)" };
+    if (extraAmount > 0) {
+      const { quote } = await import("@/lib/pricing");
+      const items = await db.bookingItem.findMany({ where: { bookingId: b.id } });
+      const q = quote(
+        [...items.map((i) => i.amount), extraAmount],
+        { enabled: !!b.taxName, name: b.taxName ?? "", rateBp: b.taxRateBp, inclusive: b.taxInclusive },
+        0,
+        b.discountAmount,
+      );
+      await db.$transaction([
+        db.bookingItem.create({ data: { bookingId: b.id, kind: "EXTRA", refId: u.id, name: extraName, qty: 1, unitPrice: extraAmount, amount: extraAmount } }),
+        db.booking.update({ where: { id: b.id }, data: { subtotal: q.subtotal, taxAmount: q.taxAmount, total: q.total } }),
+      ]);
+    }
+    const fresh = await db.booking.findUniqueOrThrow({ where: { id: b.id }, select: { total: true, paidAmount: true, code: true } });
+    const due = fresh.total - fresh.paidAmount;
+    if (due <= 0) return { error: "Booking ini sudah lunas, tidak ada yang perlu ditagih" };
+    // Invoice online lama dengan nominal lain → tandai kedaluwarsa supaya klien memilih ulang dengan nominal baru.
+    // (Kalau ternyata tetap dibayar, callback tetap mencatatnya.)
+    await db.onlinePayment.updateMany({ where: { bookingId: b.id, status: "PENDING", amount: { not: due } }, data: { status: "EXPIRED" } });
+    const sendMail = f.get("sendEmail") === "on";
+    if (sendMail) after(() => notifyBooking("balanceRequest", b.id, { note: extraAmount > 0 ? `${extraName} ${rupiah(extraAmount)}` : undefined }));
+    await audit(u.id, "payment.request", "Booking", b.id, { due, extraName: extraName || null, extraAmount, email: sendMail });
+    revalidatePath(`/admin/bookings/${b.id}`);
+    revalidatePath(`/b/${fresh.code}`);
+    return { ok: `Tagihan ${rupiah(due)} siap${sendMail ? " & email terkirim ke klien" : ""}. Kirim juga lewat WhatsApp di bawah.` };
+  } catch (e) {
+    return fail(e);
+  }
 }
 
 // ───────── Album portfolio (wedding, prewed, dst.) ─────────

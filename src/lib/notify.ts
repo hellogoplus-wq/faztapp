@@ -9,7 +9,7 @@ import { isLocale, LOCALE_META, type Locale } from "@/i18n/config";
 import { tr } from "@/i18n/content";
 import { cityName, packageName } from "@/i18n/places";
 
-export type NotifyKind = "bookingCreated" | "paymentReceived" | "proofRejected" | "rescheduleApproved" | "rescheduleRejected" | "galleryReady" | "cancelled" | "referralReward" | "photographerAsk";
+export type NotifyKind = "bookingCreated" | "paymentReceived" | "proofRejected" | "rescheduleApproved" | "rescheduleRejected" | "galleryReady" | "cancelled" | "referralReward" | "photographerAsk" | "balanceRequest";
 
 export const NOTIFY_LABEL: Record<NotifyKind, string> = {
   bookingCreated: "Booking dibuat (invoice & instruksi DP)",
@@ -21,6 +21,7 @@ export const NOTIFY_LABEL: Record<NotifyKind, string> = {
   cancelled: "Booking dibatalkan",
   referralReward: "Kredit ajak teman masuk",
   photographerAsk: "Ke fotografer: sesi baru (terima/tolak) & sesi dibatalkan",
+  balanceRequest: "Tagihan pelunasan (link bayar online, dikirim manual dari detail booking)",
 };
 
 /** Kirim notifikasi email ke klien pemilik booking. Aman dipanggil di mana saja (tidak melempar error). */
@@ -90,6 +91,22 @@ export async function notifyBooking(kind: NotifyKind, bookingId: string, extra: 
           cta: { label: t("mail.galCta"), url: b.gallery ? `${app}${L(`/g/${b.gallery.token}`)}` : `${app}${L("/akun")}?tab=galeri` },
         };
         break;
+      case "balanceRequest": {
+        const due = Math.max(0, b.total - b.paidAmount);
+        mail = {
+          subject: t("mail.balSubject", { amount: rupiah(due), code: b.code }),
+          title: t("mail.balTitle", { name }),
+          lines: [
+            t("mail.balLine", { what, when: esc(when) }),
+            t("mail.balAmount", { total: rupiah(b.total), paid: rupiah(b.paidAmount), due: rupiah(due) }),
+            ...(extra.note ? [t("mail.balExtra", { note: esc(extra.note) })] : []),
+            t("mail.balHow"),
+            invoice,
+          ],
+          cta: { label: t("mail.balCta"), url: `${link}?bayar=1#bayar` },
+        };
+        break;
+      }
       case "cancelled":
         mail = { subject: t("mail.cxSubject", { code: b.code }), title: t("mail.cxTitle"), lines: [t("mail.cxLine", { what, when: esc(when) }), t("mail.cxNote")] };
         break;

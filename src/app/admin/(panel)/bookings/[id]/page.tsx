@@ -19,10 +19,12 @@ import type { Permission } from "@/lib/permissions";
 import { percentFromBp, rupiah } from "@/lib/pricing";
 import { fmtDateTime, waLink } from "@/lib/util";
 import { cn } from "@/lib/utils";
-import { addPayment, assignPhotographer, decideReschedule, deleteBooking, deleteGallery, deletePayment, deletePhoto, reviewProof, setBookingStatus, togglePortfolioPhoto } from "../../../actions";
+import { requestBalance, addPayment, assignPhotographer, decideReschedule, deleteBooking, deleteGallery, deletePayment, deletePhoto, reviewProof, setBookingStatus, togglePortfolioPhoto } from "../../../actions";
 import { Textarea } from "@/components/ui/textarea";
 import { RawFilesPanel } from "@/components/staff/raw-files";
 import { ConfirmButton } from "@/components/admin/confirm-button";
+import { CopyLink } from "@/components/admin/copy-link";
+import { isLocale, lp as lpFor } from "@/i18n/config";
 
 type Transition = { to: string; label: string; perm: Permission; variant?: "default" | "outline" | "destructive"; confirm?: string };
 
@@ -85,6 +87,12 @@ export default async function BookingDetail({ params }: { params: Promise<{ id: 
     transitions.push({ to: "CANCELLED", label: "Batalkan booking", perm: "bookings.manage", variant: "destructive", confirm: "Batalkan booking ini?" });
 
   const waGallery = `Halo ${b.client.name}! Foto sesi Fazt kamu sudah jadi ⚡\n\nBuka & download di sini:\n${galleryUrl}\n\nAtau masuk ke akun kamu di ${appUrl}/akun untuk melihat semua galeri.${due > 0 ? `\n\nSisa pelunasan: ${rupiah(due)}.` : ""}\n\nFazt jadinya, abadi kenangannya. 📸`;
+  const payLink = `${appUrl}${lpFor(isLocale(b.locale) ? b.locale : "id", `/b/${b.code}`)}?bayar=1#bayar`;
+  const lastRequest = await db.auditLog.findFirst({ where: { entity: "Booking", entityId: b.id, action: "payment.request" }, orderBy: { createdAt: "desc" }, include: { user: { select: { name: true } } } });
+  const waBalance =
+    b.locale === "id" || !isLocale(b.locale)
+      ? `Halo ${b.client.name}, terima kasih sudah sesi bersama Fazt ${b.city.name}! 📸\n\nKode: ${b.code}\nTotal: ${rupiah(b.total)}\nSudah dibayar: ${rupiah(b.paidAmount)}\nSisa pelunasan: *${rupiah(due)}*\n\nBayar online (QRIS / Virtual Account / e-wallet), otomatis terkonfirmasi:\n${payLink}\n\nSetelah lunas, galeri langsung kami kirim. Terima kasih! 🙏`
+      : `Hi ${b.client.name}, thank you for your session with Fazt ${b.city.name}! 📸\n\nBooking: ${b.code}\nTotal: ${rupiah(b.total)}\nPaid: ${rupiah(b.paidAmount)}\nRemaining: *${rupiah(due)}*\n\nPay online (QRIS / Virtual Account / e-wallet), confirmed automatically:\n${payLink}\n\nWe'll deliver your gallery as soon as it's paid. Thank you! 🙏`;
   const waInvoice = `Halo ${b.client.name}, terima kasih sudah booking Fazt ${b.city.name}!\n\nKode: ${b.code}\nJadwal: ${fmtDateTime(b.startAt, tz)}\nLokasi: ${b.location}\nTotal: ${rupiah(b.total)}\nDP: ${rupiah(b.depositAmount)}\n\nDetail & status booking:\n${appUrl}/b/${b.code}`;
 
   return (
@@ -373,6 +381,41 @@ export default async function BookingDetail({ params }: { params: Promise<{ id: 
                 </div>
               </div>
             </ActionForm>
+          )}
+          {can("payments.manage") && b.status !== "CANCELLED" && b.status !== "PENDING_DP" && (
+            <div className="mt-4 border-t pt-4" data-testid="balance-request">
+              <p className="font-semibold">Tagihan pelunasan (link bayar online)</p>
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                Klien bayar sisa tagihan lewat payment gateway tanpa login. Bisa tambah biaya tambahan dulu (transport, tambah foto, dll.); invoice online lama otomatis diganti dengan nominal baru.
+                {lastRequest && <> Terakhir dikirim {fmtDateTime(lastRequest.createdAt, tz)}{lastRequest.user ? ` oleh ${lastRequest.user.name}` : ""}.</>}
+              </p>
+              <ActionForm action={requestBalance} submitLabel={due > 0 ? `Kirim tagihan ${rupiah(due)}` : "Tambah biaya & kirim tagihan"} submitSize="default" className="mt-3">
+                <input type="hidden" name="bookingId" value={b.id} />
+                <div className="grid gap-3 sm:grid-cols-[2fr_1fr]">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="extraName">Biaya tambahan (opsional)</Label>
+                    <Input id="extraName" name="extraName" placeholder="mis. Transport ke Bunaken" />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="extraAmount">Nominal (Rp)</Label>
+                    <Input id="extraAmount" name="extraAmount" inputMode="numeric" placeholder="0" />
+                  </div>
+                </div>
+                <label className="flex items-center gap-2 text-sm">
+                  <input type="checkbox" name="sendEmail" defaultChecked={!!b.client.email} disabled={!b.client.email} className="accent-[var(--primary)]" />
+                  Kirim email ke klien{b.client.email ? ` (${b.client.email})` : " (klien tidak punya email)"}
+                </label>
+              </ActionForm>
+              {due > 0 && (
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  <Button asChild size="sm" className="bg-[#25D366] text-white hover:bg-[#1ebe5b]">
+                    <a href={waLink(b.client.phone, waBalance)} target="_blank" rel="noreferrer" data-testid="balance-wa"><MessageCircle /> Kirim via WhatsApp</a>
+                  </Button>
+                  <CopyLink text={payLink} />
+                  <a href={payLink} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline" data-testid="balance-link"><ExternalLink className="size-4" /> Buka link bayar</a>
+                </div>
+              )}
+            </div>
           )}
         </Panel>
       </div>

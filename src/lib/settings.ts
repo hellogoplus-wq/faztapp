@@ -31,6 +31,7 @@ export const DEFAULTS = {
     cancelled: true,
     referralReward: true,
     photographerAsk: true,
+    balanceRequest: true,
   },
   // Kurs untuk kota luar negeri: harga tampil dalam mata uang kota, klien membayar Rupiah = harga × kurs.
   fx: {

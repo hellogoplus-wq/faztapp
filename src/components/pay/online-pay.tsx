@@ -110,6 +110,12 @@ export function OnlinePay({ code, options, channels, pending }: { code: string; 
   return (
     <div className="space-y-4" data-testid="online-pay">
       <p className="flex items-center gap-2 font-semibold"><QrCode className="size-4 text-primary" /> {t("pay.title")}</p>
+      {options.length === 1 && (
+        <p className="flex items-baseline justify-between gap-2 rounded-xl bg-muted/50 px-4 py-3" data-testid="pay-single">
+          <span className="text-sm font-semibold">{options[0].label}</span>
+          <span className="font-display text-2xl tabular-nums">{rp(options[0].amount)}</span>
+        </p>
+      )}
       {options.length > 1 && (
         <div className="flex flex-wrap gap-2" role="radiogroup" aria-label={t("pay.amountGroup")}>
           {options.map((o) => (

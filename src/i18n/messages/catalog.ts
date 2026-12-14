@@ -529,6 +529,13 @@ export const CATALOG = {
     other: ["iPhone / Apple / Outlook / HP lain", "iPhone / Apple / Outlook / other phones", "iPhone / Apple / Outlook / 기타 휴대폰", "iPhone / Apple / Outlook / 其他手机"],
   },
   mail: {
+    balSubject: ["Tagihan pelunasan {amount} · {code}", "Final payment of {amount} due · {code}", "잔금 {amount} 결제 요청 · {code}", "尾款 {amount} 待支付 · {code}"],
+    balTitle: ["Halo {name}, ini tagihan pelunasan kamu", "Hi {name}, here's your final payment", "{name}님, 잔금 결제 안내입니다", "{name}，您好，这是您的尾款账单"],
+    balLine: ["Untuk sesi <b>{what}</b>, {when}.", "For your <b>{what}</b> session, {when}.", "<b>{what}</b> 촬영, {when}.", "拍摄项目 <b>{what}</b>，{when}。"],
+    balAmount: ["Total {total} · sudah dibayar {paid} · <b>sisa {due}</b>.", "Total {total} · paid {paid} · <b>{due} remaining</b>.", "총액 {total} · 결제 완료 {paid} · <b>잔액 {due}</b>.", "总计 {total} · 已付 {paid} · <b>待付 {due}</b>。"],
+    balExtra: ["Termasuk biaya tambahan: {note}.", "Includes an extra charge: {note}.", "추가 요금 포함: {note}.", "包含额外费用：{note}。"],
+    balHow: ["Bayar online lewat tombol di bawah (QRIS, Virtual Account, e-wallet). Status otomatis terkonfirmasi dan galeri bisa segera diserahkan.", "Pay online with the button below (QRIS, Virtual Account, e-wallet). It's confirmed automatically so we can deliver your gallery right away.", "아래 버튼으로 온라인 결제하세요 (QRIS, 가상계좌, 전자지갑). 자동으로 확인되어 갤러리를 바로 전달해 드려요.", "点击下方按钮在线支付（QRIS、虚拟账户、电子钱包），系统自动确认，我们即可尽快交付相册。"],
+    balCta: ["Bayar pelunasan", "Pay now", "잔금 결제하기", "立即支付尾款"],
     footer: ["Fazt jadinya, abadi kenangannya. Email ini dikirim otomatis, balas via WhatsApp admin jika ada pertanyaan.", "Fazt Photo: photos today, gallery tomorrow. This email was sent automatically; message us on WhatsApp if you have questions.", "Fazt Photo: 오늘 촬영, 내일 갤러리. 자동 발송 메일이에요. 문의는 WhatsApp으로 보내 주세요.", "Fazt Photo：今天拍摄，明天出片。本邮件为自动发送，如有疑问请通过 WhatsApp 联系我们。"],
     invoice: ["Download invoice (PDF)", "Download invoice (PDF)", "인보이스 다운로드 (PDF)", "下载发票（PDF）"],
     reason: ["Alasan: <b>{r}</b>", "Reason: <b>{r}</b>", "사유: <b>{r}</b>", "原因：<b>{r}</b>"],

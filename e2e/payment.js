@@ -122,6 +122,35 @@ const callback = async (body, sig) => {
   await owner.goto(`${BASE}/admin/bookings?q=${code}`);
   await owner.locator("tbody a").first().click();
   ok(await seen(owner.locator("[data-testid=admin-online-payments]", { hasText: "lunas" })), "admin booking: riwayat invoice online");
+
+  // Tagihan pelunasan baru: admin tambah biaya tambahan → email + WA berisi link bayar → klien bayar via gateway.
+  const bal = owner.locator("[data-testid=balance-request]");
+  ok(await seen(bal), "admin booking: panel 'Tagihan pelunasan'");
+  await bal.locator("#extraName").fill("Transport ke Bunaken");
+  await bal.locator("#extraAmount").fill("150000");
+  await bal.getByRole("button", { name: /Tambah biaya & kirim tagihan/ }).click();
+  ok(await toast(owner, "Tagihan Rp"), "tagihan dibuat (toast)");
+  const taxed = sql(`select total from "Booking" where code='${code}'`);
+  ok(Number(taxed) - total >= 150000, `biaya tambahan masuk ke total (${total} → ${taxed})`);
+  ok(sql(`select count(*) from "BookingItem" i join "Booking" b on b.id=i."bookingId" where b.code='${code}' and i.kind='EXTRA' and i.name='Transport ke Bunaken'`) === "1", "item 'Transport ke Bunaken' tercatat di booking");
+  for (let i = 0; i < 30 && !sql(`select id from "EmailLog" where "to"='${email}' and kind='balanceRequest' limit 1`); i++) await new Promise((r) => setTimeout(r, 300));
+  ok(!!sql(`select id from "EmailLog" where "to"='${email}' and kind='balanceRequest' limit 1`), "email tagihan pelunasan terkirim ke klien");
+  await owner.reload();
+  const wa = await owner.locator("[data-testid=balance-wa]").getAttribute("href");
+  ok(decodeURIComponent(wa).includes(`/b/${code}?bayar=1#bayar`) && decodeURIComponent(wa).includes("Sisa pelunasan"), "tombol WhatsApp berisi sisa tagihan & link bayar");
+  ok(await seen(owner.getByText(/Terakhir dikirim/)), "admin: catatan kapan tagihan terakhir dikirim");
+  const link = await owner.locator("[data-testid=balance-link]").getAttribute("href");
+  await c.goto(link.replace(/^https?:\/\/[^/]+/, BASE));
+  const pay2 = c.locator("[data-testid=online-pay]");
+  ok(await seen(pay2, 15000), "link tagihan → panel bayar online muncul lagi (tanpa login)");
+  ok(await seen(pay2.locator("[data-testid=pay-single]", { hasText: "Pelunasan" })) && (await pay2.innerText()).includes("150.000"), "pilihan Pelunasan dengan sisa tagihan Rp150.000");
+  await pay2.locator("[data-testid=pay-channel][data-code=QRIS]").click();
+  ok(await seen(c.locator("[data-testid=online-qr]"), 15000), "invoice QRIS pelunasan dibuat");
+  const op3 = sql(`select "merchantRef"||'|'||"trxId"||'|'||amount from "OnlinePayment" o join "Booking" b on b.id=o."bookingId" where b.code='${code}' and o.status='PENDING' order by o."createdAt" desc limit 1`).split("|");
+  ok(Number(op3[2]) === Number(taxed) - total && op3[0].includes("-PL-"), `invoice gateway untuk sisa ${op3[2]} (jenis pelunasan)`);
+  ok((await callback({ trx_id: op3[1], merchant_ref: op3[0], status: "berhasil", status_kode: 1 })).json.success === true, "callback pelunasan diterima");
+  ok(sql(`select ("paidAmount" = total)::text from "Booking" where code='${code}'`) === "true", "booking lunas lagi setelah bayar tagihan baru");
+
   ok(errors.length === 0, `tidak ada error JS ${errors.join(" | ")}`);
   await browser.close();
   console.log("\nSEMUA UJI PEMBAYARAN ONLINE LOLOS");
