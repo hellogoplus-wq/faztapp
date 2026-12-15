@@ -46,3 +46,26 @@ describe("rate per paket per cabang", () => {
     expect(sessionCommission({ total: 1_110_000, taxAmount: 110_000, addonAmount: 100_000 }, pct)).toBe(350_000);
   });
 });
+
+import { balanceDueAt, needsBalanceReminder } from "../src/lib/balance-pure";
+
+describe("tagihan pelunasan H-7", () => {
+  const now = new Date("2026-12-15T02:00:00Z");
+  const day = 86_400_000;
+  const base = { status: "CONFIRMED", total: 1_000_000, paidAmount: 500_000, balanceReminderAt: null as Date | null };
+  it("tenggat = H-7 sebelum sesi", () => {
+    expect(balanceDueAt(new Date("2026-12-22T02:00:00Z"), 7).toISOString()).toBe("2026-12-15T02:00:00.000Z");
+  });
+  it("kirim saat sudah masuk H-7, belum lunas, DP sudah masuk, belum pernah dikirim", () => {
+    expect(needsBalanceReminder({ ...base, startAt: new Date(now.getTime() + 6 * day) }, 7, now)).toBe(true);
+    expect(needsBalanceReminder({ ...base, startAt: new Date(now.getTime() + 7 * day) }, 7, now)).toBe(true);
+    expect(needsBalanceReminder({ ...base, startAt: new Date(now.getTime() + 8 * day) }, 7, now)).toBe(false);
+  });
+  it("tidak dikirim bila lunas, masih menunggu DP, sudah dikirim, atau sesi sudah lewat", () => {
+    const soon = new Date(now.getTime() + 2 * day);
+    expect(needsBalanceReminder({ ...base, startAt: soon, paidAmount: 1_000_000 }, 7, now)).toBe(false);
+    expect(needsBalanceReminder({ ...base, startAt: soon, status: "PENDING_DP" }, 7, now)).toBe(false);
+    expect(needsBalanceReminder({ ...base, startAt: soon, balanceReminderAt: now }, 7, now)).toBe(false);
+    expect(needsBalanceReminder({ ...base, startAt: new Date(now.getTime() - day) }, 7, now)).toBe(false);
+  });
+});

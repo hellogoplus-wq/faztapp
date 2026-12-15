@@ -28,6 +28,7 @@ import { LOCALE_META } from "@/i18n/config";
 import { cityName } from "@/i18n/places";
 import { AutoRefresh } from "@/components/site/auto-refresh";
 import { OnlinePay } from "@/components/pay/online-pay";
+import { getSetting } from "@/lib/settings";
 import { amountDue, channelGroup, channelsFor, reconcileBooking } from "@/lib/online-pay";
 import QRCode from "qrcode";
 
@@ -84,6 +85,7 @@ export default async function BookingStatus({ params }: { params: Promise<{ code
   const rewardCoupon = mine && b.review ? await db.coupon.findUnique({ where: { code: `TQ${b.code.replace(/^FZ-/, "")}` } }) : null;
   const live = b.status === "CONFIRMED" || b.checkedOutAt ? await liveState(b.code) : null;
   const due = b.total - b.paidAmount;
+  const balanceBy = new Date(b.startAt.getTime() - (await getSetting("payments")).balanceDays * 86_400_000);
   const depositDue = Math.max(0, b.depositAmount - b.paidAmount);
   // ── Pembayaran online ──
   // Cadangan bila callback belum sampai: cek status invoice yang menunggu (maks. ±4 detik).
@@ -275,6 +277,11 @@ export default async function BookingStatus({ params }: { params: Promise<{ code
               <dd className="tabular-nums">{rupiah(due)}</dd>
             </div>
           </dl>
+          {b.status === "CONFIRMED" && due > 0 && (
+            <p className="mt-3 rounded-xl bg-amber-500/10 px-3 py-2 text-sm font-medium" data-testid="balance-deadline">
+              {balanceBy.getTime() > Date.now() ? t("bk.balanceBy", { amount: rupiah(due), date: fmt(balanceBy) }) : t("bk.balanceNow", { amount: rupiah(due) })}
+            </p>
+          )}
           <a href={`/api/b/${b.code}/invoice`} download className="mt-4 inline-flex h-10 items-center gap-2 rounded-full border px-4 text-sm font-semibold hover:bg-muted" data-testid="invoice-download">
             <FileDown className="size-4" /> {t("bk.invoice")}
           </a>

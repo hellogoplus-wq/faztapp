@@ -9,7 +9,7 @@ import { isLocale, LOCALE_META, type Locale } from "@/i18n/config";
 import { tr } from "@/i18n/content";
 import { cityName, packageName } from "@/i18n/places";
 
-export type NotifyKind = "bookingCreated" | "paymentReceived" | "proofRejected" | "rescheduleApproved" | "rescheduleRejected" | "galleryReady" | "cancelled" | "referralReward" | "photographerAsk" | "balanceRequest";
+export type NotifyKind = "bookingCreated" | "paymentReceived" | "proofRejected" | "rescheduleApproved" | "rescheduleRejected" | "galleryReady" | "cancelled" | "referralReward" | "photographerAsk" | "balanceRequest" | "photographerBalance";
 
 export const NOTIFY_LABEL: Record<NotifyKind, string> = {
   bookingCreated: "Booking dibuat (invoice & instruksi DP)",
@@ -21,7 +21,8 @@ export const NOTIFY_LABEL: Record<NotifyKind, string> = {
   cancelled: "Booking dibatalkan",
   referralReward: "Kredit ajak teman masuk",
   photographerAsk: "Ke fotografer: sesi baru (terima/tolak) & sesi dibatalkan",
-  balanceRequest: "Tagihan pelunasan (link bayar online, dikirim manual dari detail booking)",
+  balanceRequest: "Tagihan pelunasan ke klien (otomatis H-N sebelum sesi + manual dari detail booking)",
+  photographerBalance: "Ke fotografer: minta follow-up pelunasan klien (otomatis H-N sebelum sesi)",
 };
 
 /** Kirim notifikasi email ke klien pemilik booking. Aman dipanggil di mana saja (tidak melempar error). */
@@ -93,6 +94,8 @@ export async function notifyBooking(kind: NotifyKind, bookingId: string, extra: 
         break;
       case "balanceRequest": {
         const due = Math.max(0, b.total - b.paidAmount);
+        const { balanceDays } = await getSetting("payments");
+        const by = new Date(b.startAt.getTime() - balanceDays * 86_400_000);
         mail = {
           subject: t("mail.balSubject", { amount: rupiah(due), code: b.code }),
           title: t("mail.balTitle", { name }),
@@ -100,6 +103,7 @@ export async function notifyBooking(kind: NotifyKind, bookingId: string, extra: 
             t("mail.balLine", { what, when: esc(when) }),
             t("mail.balAmount", { total: rupiah(b.total), paid: rupiah(b.paidAmount), due: rupiah(due) }),
             ...(extra.note ? [t("mail.balExtra", { note: esc(extra.note) })] : []),
+            by.getTime() > Date.now() ? t("mail.balBy", { date: esc(fmtDateTime(by, b.city.timezone, LOCALE_META[locale].intl)) }) : t("mail.balBySession"),
             t("mail.balHow"),
             invoice,
           ],

@@ -3,8 +3,8 @@
 // Catatan: draf operasional. Sebaiknya ditinjau konsultan hukum sebelum dipakai luas.
 import type { TermsSection } from "./partner-terms";
 
-export const CLIENT_TERMS_VERSION = "1.0";
-export const CLIENT_TERMS_DATE = "2026-12-01";
+export const CLIENT_TERMS_VERSION = "1.1";
+export const CLIENT_TERMS_DATE = "2026-12-15";
 export const CONTACT_EMAIL = "hi@fazt.photo";
 
 export const CLIENT_TERMS_SUMMARY = [
@@ -28,7 +28,7 @@ export const CLIENT_TERMS: TermsSection[] = [
       "Harga paket, add-on, pajak (bila ada), dan total tagihan tampil di halaman booking dan invoice sebelum kamu membayar.",
       "Jadwal baru terkunci setelah DP diterima dan dikonfirmasi tim Fazt. Sebelum DP masuk, jadwal dapat diambil klien lain.",
       "Pembayaran dilakukan sesuai instruksi di halaman booking. Unggah bukti transfer di halaman booking agar dapat dicek tim.",
-      "Sisa tagihan (pelunasan) dibayarkan paling lambat sebelum galeri diserahkan, kecuali disepakati lain.",
+      "Sisa tagihan (pelunasan) dibayarkan paling lambat H-7 sebelum jadwal sesi. Untuk booking yang dibuat kurang dari 7 hari sebelum sesi, pelunasan dibayarkan sebelum sesi dimulai. Tagihan & link pembayaran online dikirim otomatis, kecuali disepakati lain.",
       "Kupon, diskon ulang tahun, kode ajak teman, dan kredit berlaku sesuai ketentuan masing-masing, tidak dapat diuangkan, dan dapat dibatalkan bila disalahgunakan.",
     ],
   },

@@ -25,7 +25,7 @@ export const CLIENT_TERMS_EN: TermsSection[] = [
       "Your slot is locked only after the deposit is received and confirmed. Until then, the slot may be taken by another client.",
       "Pay according to the instructions on the booking page. Online payments are confirmed automatically; for manual transfers, upload the proof on the booking page so our team can check it.",
       "For overseas destinations, prices are shown in USD and charged in Indonesian Rupiah at the exchange rate shown at booking.",
-      "The remaining balance is due before the gallery is delivered, unless agreed otherwise.",
+      "The remaining balance is due no later than 7 days before the session. For bookings made less than 7 days before the session, it is due before the session starts. The invoice and online payment link are sent automatically, unless agreed otherwise.",
       "Coupons, birthday discounts, referral codes and credits follow their own terms, cannot be exchanged for cash, and may be cancelled if misused.",
     ],
   },

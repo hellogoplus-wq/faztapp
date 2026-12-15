@@ -24,6 +24,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { RawFilesPanel } from "@/components/staff/raw-files";
 import { ConfirmButton } from "@/components/admin/confirm-button";
 import { CopyLink } from "@/components/admin/copy-link";
+import { getSetting } from "@/lib/settings";
 import { isLocale, lp as lpFor } from "@/i18n/config";
 
 type Transition = { to: string; label: string; perm: Permission; variant?: "default" | "outline" | "destructive"; confirm?: string };
@@ -88,6 +89,7 @@ export default async function BookingDetail({ params }: { params: Promise<{ id: 
 
   const waGallery = `Halo ${b.client.name}! Foto sesi Fazt kamu sudah jadi ⚡\n\nBuka & download di sini:\n${galleryUrl}\n\nAtau masuk ke akun kamu di ${appUrl}/akun untuk melihat semua galeri.${due > 0 ? `\n\nSisa pelunasan: ${rupiah(due)}.` : ""}\n\nFazt jadinya, abadi kenangannya. 📸`;
   const payLink = `${appUrl}${lpFor(isLocale(b.locale) ? b.locale : "id", `/b/${b.code}`)}?bayar=1#bayar`;
+  const payCfg = await getSetting("payments");
   const lastRequest = await db.auditLog.findFirst({ where: { entity: "Booking", entityId: b.id, action: "payment.request" }, orderBy: { createdAt: "desc" }, include: { user: { select: { name: true } } } });
   const waBalance =
     b.locale === "id" || !isLocale(b.locale)
@@ -389,6 +391,13 @@ export default async function BookingDetail({ params }: { params: Promise<{ id: 
                 Klien bayar sisa tagihan lewat payment gateway tanpa login. Bisa tambah biaya tambahan dulu (transport, tambah foto, dll.); invoice online lama otomatis diganti dengan nominal baru.
                 {lastRequest && <> Terakhir dikirim {fmtDateTime(lastRequest.createdAt, tz)}{lastRequest.user ? ` oleh ${lastRequest.user.name}` : ""}.</>}
               </p>
+              {due > 0 && b.status === "CONFIRMED" && (
+                <p className="mt-1 text-xs font-medium" data-testid="balance-auto">
+                  {b.balanceReminderAt
+                    ? `✓ Tagihan otomatis H-${payCfg.balanceDays} terkirim ${fmtDateTime(b.balanceReminderAt, tz)} (klien + fotografer diminta follow-up).`
+                    : `⏰ Tagihan otomatis H-${payCfg.balanceDays} akan dikirim ${fmtDateTime(new Date(Math.max(Date.now(), b.startAt.getTime() - payCfg.balanceDays * 86_400_000)), tz)}.`}
+                </p>
+              )}
               <ActionForm action={requestBalance} submitLabel={due > 0 ? `Kirim tagihan ${rupiah(due)}` : "Tambah biaya & kirim tagihan"} submitSize="default" className="mt-3">
                 <input type="hidden" name="bookingId" value={b.id} />
                 <div className="grid gap-3 sm:grid-cols-[2fr_1fr]">

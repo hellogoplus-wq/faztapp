@@ -11,12 +11,14 @@ export async function savePaymentSettings(_: FormState, f: FormData): Promise<Fo
     const { saveSetting } = await import("@/lib/settings");
     const hours = Number(f.get("expiredHours"));
     if (!Number.isInteger(hours) || hours < 1 || hours > 72) return { error: "Batas waktu bayar 1–72 jam" };
+    const balanceDays = Number(f.get("balanceDays") ?? 7);
+    if (!Number.isInteger(balanceDays) || balanceDays < 0 || balanceDays > 60) return { error: "Tenggat pelunasan 0–60 hari sebelum sesi" };
     const methods = String(f.get("methods") ?? "")
       .split(/[\s,]+/)
       .map((m) => m.trim().toUpperCase())
       .filter(Boolean)
       .join(",");
-    const value = { onlineEnabled: f.get("onlineEnabled") === "on", customerPaysFee: f.get("customerPaysFee") === "on", expiredHours: hours, methods };
+    const value = { onlineEnabled: f.get("onlineEnabled") === "on", customerPaysFee: f.get("customerPaysFee") === "on", expiredHours: hours, methods, balanceDays };
     await saveSetting("payments", value);
     await audit(u.id, "settings.payments", "AppSetting", "payments", value);
     revalidatePath("/admin/pembayaran");

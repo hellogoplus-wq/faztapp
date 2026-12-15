@@ -32,6 +32,7 @@ export const DEFAULTS = {
     referralReward: true,
     photographerAsk: true,
     balanceRequest: true,
+    photographerBalance: true,
   },
   // Kurs untuk kota luar negeri: harga tampil dalam mata uang kota, klien membayar Rupiah = harga × kurs.
   fx: {
@@ -43,6 +44,7 @@ export const DEFAULTS = {
     customerPaysFee: false, // true = biaya channel (QRIS/VA) dibebankan ke klien
     expiredHours: 24, // batas waktu bayar invoice
     methods: "", // kode channel yang ditampilkan, pisah koma (kosong = semua yang aktif)
+    balanceDays: 7, // pelunasan paling lambat H-N sebelum sesi; tagihan otomatis dikirim saat H-N
   },
   // Aturan mitra fotografer (dipakai di Syarat & Ketentuan + pengingat upload).
   partner: {

@@ -80,7 +80,11 @@ export default async function PaymentsPage() {
           <div className="grid gap-3 sm:grid-cols-2">
             <F label="Batas waktu bayar (jam)" name="expiredHours" type="number" min={1} max={72} defaultValue={cfg.expiredHours} />
             <F label="Kode channel yang ditampilkan (kosong = semua aktif)" name="methods" defaultValue={cfg.methods} placeholder="mis. QRIS,BRIVA,BNIVA,DANA" />
+            <F label="Pelunasan paling lambat H-… sebelum sesi" name="balanceDays" type="number" min={0} max={60} defaultValue={cfg.balanceDays} data-testid="balance-days" />
           </div>
+          <p className="text-xs text-muted-foreground">
+            Saat H-{cfg.balanceDays}, klien yang belum lunas otomatis menerima email tagihan + link bayar online, dan fotografernya diminta follow-up lewat WhatsApp. Booking yang dibuat kurang dari {cfg.balanceDays} hari sebelum sesi ditagih segera setelah DP masuk.
+          </p>
         </ActionForm>
       </Panel>
 
