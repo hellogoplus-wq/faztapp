@@ -103,7 +103,7 @@ export async function notifyBooking(kind: NotifyKind, bookingId: string, extra: 
             t("mail.balAmount", { total: rupiah(b.total), paid: rupiah(b.paidAmount), due: rupiah(due) }),
             ...(extra.note ? [t("mail.balExtra", { note: esc(extra.note) })] : []),
             by.getTime() > Date.now() ? t("mail.balBy", { date: esc(fmtDateTime(by, b.city.timezone, LOCALE_META[locale].intl)) }) : t("mail.balBySession"),
-            t("mail.balHow"),
+            t(b.startAt.getTime() > Date.now() ? "mail.balHow" : "mail.balHowShot"),
             invoice,
           ],
           cta: { label: t("mail.balCta"), url: `${link}?bayar=1#bayar` },

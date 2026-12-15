@@ -18,6 +18,7 @@ import { requirePagePerm, userCan } from "@/lib/auth";
 import type { Permission } from "@/lib/permissions";
 import { percentFromBp, rupiah } from "@/lib/pricing";
 import { fmtDateTime, waLink } from "@/lib/util";
+import { balanceWaText } from "@/lib/balance";
 import { cn } from "@/lib/utils";
 import { requestBalance, addPayment, assignPhotographer, decideReschedule, deleteBooking, deleteGallery, deletePayment, deletePhoto, reviewProof, setBookingStatus, togglePortfolioPhoto } from "../../../actions";
 import { Textarea } from "@/components/ui/textarea";
@@ -91,7 +92,8 @@ export default async function BookingDetail({ params }: { params: Promise<{ id: 
   const payLink = `${appUrl}${lpFor(isLocale(b.locale) ? b.locale : "id", `/b/${b.code}`)}?bayar=1#bayar`;
   const payCfg = await getSetting("payments");
   const lastRequest = await db.auditLog.findFirst({ where: { entity: "Booking", entityId: b.id, action: "payment.request" }, orderBy: { createdAt: "desc" }, include: { user: { select: { name: true } } } });
-  const waBalance =
+  // Sebelum sesi: tagihan pelunasan H-N (tenggat). Setelah sesi: pelunasan untuk kirim galeri.
+  const waBalance = b.startAt.getTime() > Date.now() ? balanceWaText(b, payCfg.balanceDays) :
     b.locale === "id" || !isLocale(b.locale)
       ? `Halo ${b.client.name}, terima kasih sudah sesi bersama Fazt ${b.city.name}! 📸\n\nKode: ${b.code}\nTotal: ${rupiah(b.total)}\nSudah dibayar: ${rupiah(b.paidAmount)}\nSisa pelunasan: *${rupiah(due)}*\n\nBayar online (QRIS / Virtual Account / e-wallet), otomatis terkonfirmasi:\n${payLink}\n\nSetelah lunas, galeri langsung kami kirim. Terima kasih! 🙏`
       : `Hi ${b.client.name}, thank you for your session with Fazt ${b.city.name}! 📸\n\nBooking: ${b.code}\nTotal: ${rupiah(b.total)}\nPaid: ${rupiah(b.paidAmount)}\nRemaining: *${rupiah(due)}*\n\nPay online (QRIS / Virtual Account / e-wallet), confirmed automatically:\n${payLink}\n\nWe'll deliver your gallery as soon as it's paid. Thank you! 🙏`;

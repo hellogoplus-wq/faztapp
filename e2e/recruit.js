@@ -83,7 +83,7 @@ const waitFor = async (fn, ms = 8000) => {
     const card = owner.locator("[data-testid=applicant]", { hasText: name });
     ok(await seen(card), "owner melihat pendaftar di menu Pendaftar fotografer");
     const wa = await card.locator("[data-testid=applicant-wa]").getAttribute("href");
-    ok(wa.startsWith("https://wa.me/6281298765432?text="), "tombol Chat WhatsApp ke nomor pendaftar (format 62)");
+    ok(wa.startsWith("https://api.whatsapp.com/send?phone=6281298765432&text="), "tombol Chat WhatsApp ke nomor pendaftar (format 62)");
 
     await card.getByLabel("Catatan (hasil chat / interview)").fill("Ramah, portfolio wisuda bagus");
     await card.getByRole("button", { name: "Simpan catatan" }).click();
@@ -173,7 +173,7 @@ const waitFor = async (fn, ms = 8000) => {
     const code = c.url().split("/b/")[1];
     const tb = await waitFor(() => sql(`select subject||'|'||body from "EmailLog" where "to"='${ADMIN_EMAIL}' and kind='teamNewBooking' and subject like '%${code}%' limit 1`));
     ok(!!tb, "booking baru → email ke tim/owner");
-    ok(tb.includes("wa.me/6281234567890") && tb.includes("/admin/bookings/"), "email tim berisi link WhatsApp klien + link panel");
+    ok(tb.includes("phone=6281234567890") && tb.includes("/admin/bookings/"), "email tim berisi link WhatsApp klien + link panel");
   } finally {
     sql(`delete from "Booking" where id='rb${RUN}'`);
     sql(`delete from "Client" where id='rc${RUN}'`);

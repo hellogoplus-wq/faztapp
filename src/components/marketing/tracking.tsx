@@ -86,7 +86,7 @@ export function Tracking() {
         .catch(() => {});
     // Klik WhatsApp = event Contact.
     const onClick = (e: MouseEvent) => {
-      const a = (e.target as HTMLElement).closest?.("a[href*='wa.me']");
+      const a = (e.target as HTMLElement).closest?.("a[href*='wa.me'], a[href*='api.whatsapp.com']");
       if (a) track("Contact", { content_name: "WhatsApp" });
     };
     document.addEventListener("click", onClick);

@@ -193,7 +193,7 @@ export default async function ClientHome({ searchParams }: { searchParams: Promi
                   <span className="rounded-xl bg-white px-4 py-2.5 font-mono text-2xl font-bold tracking-widest text-brand" data-testid="referral-code">{refCode}</span>
                   <CopyButton text={refCode} />
                   <a
-                    href={`https://wa.me/?text=${encodeURIComponent(shareText)}`}
+                    href={`https://api.whatsapp.com/send?text=${encodeURIComponent(shareText)}`}
                     target="_blank"
                     rel="noreferrer"
                     className="inline-flex h-11 items-center gap-2 rounded-full bg-white/15 px-5 text-sm font-semibold hover:bg-white/25"

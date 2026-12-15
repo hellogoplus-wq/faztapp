@@ -82,8 +82,11 @@ const cron = (key = KEY) => fetch(`${BASE}/api/cron/balance`, { method: "POST", 
     const item = a.locator("[data-testid=balance-followup]", { hasText: due.toLocaleString("id-ID") });
     ok(await seen(item), "dashboard admin: daftar Follow-up pelunasan + nominal sisa");
     const wa = decodeURIComponent(await item.locator("[data-testid=balance-followup-wa]").getAttribute("href"));
-    ok(wa.includes("dari Fazt") && wa.includes(`/b/${code}?bayar=1#bayar`), "tombol WA follow-up admin berisi link bayar");
+    ok(wa.includes("Mengingatkan sesi foto") && wa.includes(`/b/${code}?bayar=1#bayar`), "tombol WA follow-up admin berisi link bayar");
+    ok(wa.startsWith("https://api.whatsapp.com/send?phone=") && wa.includes("🙏"), "link WA pakai api.whatsapp.com, emoji utuh");
     await a.goto(`${BASE}/admin/bookings/${bid}`);
+    const bw = decodeURIComponent(await a.locator("[data-testid=balance-wa]").getAttribute("href"));
+    ok(bw.includes("Mengingatkan sesi foto") && !bw.includes("galeri langsung kami kirim"), "detail booking: WA pelunasan sebelum sesi pakai teks H-7");
     ok(await seen(a.locator("[data-testid=balance-auto]", { hasText: "terkirim" })), "admin: status tagihan otomatis terkirim");
     await a.goto(`${BASE}/admin/pembayaran`);
     ok(await seen(a.locator("input[name=balanceDays]")), "admin: pengaturan H-berapa pelunasan");

@@ -23,8 +23,8 @@ export function balanceWaText(
   const deadline = by.getTime() > Date.now() ? fmtDateTime(by, b.city.timezone) : "sebelum sesi dimulai";
   const link = payLinkFor(b);
   if (b.locale !== "id" && isLocale(b.locale))
-    return `Hi ${b.client.name}, this is Fazt for your session on ${fmtDateTime(b.startAt, b.city.timezone, "en-US")} 📸\n\nBooking: ${b.code}\nRemaining balance: *${rupiah(due)}*\nPlease complete the payment ${by.getTime() > Date.now() ? `by ${fmtDateTime(by, b.city.timezone, "en-US")}` : "before the session starts"}.\n\nPay online (QRIS / Virtual Account / e-wallet), confirmed automatically:\n${link}\n\nSee you soon! 🙏`;
-  return `Halo ${b.client.name}, dari Fazt untuk sesi kamu ${fmtDateTime(b.startAt, b.city.timezone)} 📸\n\nKode: ${b.code}\nSisa pelunasan: *${rupiah(due)}*\nMohon dilunasi paling lambat ${deadline}.\n\nBayar online (QRIS / Virtual Account / e-wallet), otomatis terkonfirmasi:\n${link}\n\nSampai ketemu di sesi! 🙏`;
+    return `Hi ${b.client.name}, this is Fazt ${b.city.name} 📸\nA reminder about your photo session on ${fmtDateTime(b.startAt, b.city.timezone, "en-US")}.\n\nBooking: ${b.code}\nTotal: ${rupiah(b.total)}\nPaid: ${rupiah(b.paidAmount)}\nRemaining balance: *${rupiah(due)}*\nPlease complete the payment ${by.getTime() > Date.now() ? `by ${fmtDateTime(by, b.city.timezone, "en-US")}` : "before the session starts"}.\n\nPay online (QRIS / Virtual Account / e-wallet), confirmed automatically:\n${link}\n\nSee you soon! 🙏`;
+  return `Halo ${b.client.name}, ini Fazt ${b.city.name} 📸\nMengingatkan sesi foto kamu pada ${fmtDateTime(b.startAt, b.city.timezone)}.\n\nKode: ${b.code}\nTotal: ${rupiah(b.total)}\nSudah dibayar: ${rupiah(b.paidAmount)}\nSisa pelunasan: *${rupiah(due)}*\nMohon dilunasi paling lambat ${deadline}${by.getTime() > Date.now() ? ` (H-${days} sebelum sesi)` : ""}.\n\nBayar online (QRIS / Virtual Account / e-wallet), otomatis terkonfirmasi:\n${link}\n\nSampai ketemu di sesi! 🙏`;
 }
 
 /**

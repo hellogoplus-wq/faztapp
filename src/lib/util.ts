@@ -28,7 +28,8 @@ export function waNumber(phone: string): string {
 }
 
 export function waLink(phone: string, text: string): string {
-  return `https://wa.me/${waNumber(phone)}?text=${encodeURIComponent(text)}`;
+  // api.whatsapp.com (bukan wa.me): redirect wa.me merusak emoji 4-byte jadi "�".
+  return `https://api.whatsapp.com/send?phone=${waNumber(phone)}&text=${encodeURIComponent(text)}`;
 }
 
 /** Format tanggal/jam di zona waktu kota. */
