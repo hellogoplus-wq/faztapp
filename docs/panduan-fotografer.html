@@ -1,0 +1,340 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<title>Panduan Fotografer Fazt Photo</title>
+<style>
+@font-face{font-family:M;font-weight:400;src:url(../node_modules/@fontsource/montserrat/files/montserrat-latin-400-normal.woff2)}
+@font-face{font-family:M;font-weight:500;src:url(../node_modules/@fontsource/montserrat/files/montserrat-latin-500-normal.woff2)}
+@font-face{font-family:M;font-weight:600;src:url(../node_modules/@fontsource/montserrat/files/montserrat-latin-600-normal.woff2)}
+@font-face{font-family:M;font-weight:700;src:url(../node_modules/@fontsource/montserrat/files/montserrat-latin-700-normal.woff2)}
+@font-face{font-family:M;font-weight:800;src:url(../node_modules/@fontsource/montserrat/files/montserrat-latin-800-normal.woff2)}
+@page{size:A4;margin:0}
+*{box-sizing:border-box}
+:root{--b:#0200A9;--b2:#E9E9FB;--ink:#14142B;--mut:#5B5B73;--line:#DCDCEB;--ok:#0F7B4A;--okb:#E5F5EC;--no:#B42318;--nob:#FDECEA;--warn:#8A5A00;--warnb:#FFF5DB}
+body{margin:0;font-family:M,system-ui,sans-serif;color:var(--ink);font-size:10.2pt;line-height:1.5;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.page{width:210mm;height:297mm;padding:18mm 17mm 20mm;position:relative;page-break-after:always;overflow:hidden}
+.page:last-child{page-break-after:auto}
+.foot{position:absolute;left:17mm;right:17mm;bottom:9mm;display:flex;justify-content:space-between;font-size:7.5pt;color:var(--mut);border-top:1px solid var(--line);padding-top:2.5mm}
+h1,h2,h3{margin:0;line-height:1.2}
+.kicker{font-size:8pt;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--b)}
+h2{font-size:20pt;font-weight:800;margin:1.5mm 0 2mm}
+.lead{color:var(--mut);margin:0 0 6mm;max-width:150mm}
+h3{font-size:11.5pt;font-weight:700;margin:5mm 0 2mm;display:flex;align-items:center;gap:2.5mm}
+h3 .n{display:inline-grid;place-items:center;width:6.5mm;height:6.5mm;border-radius:50%;background:var(--b);color:#fff;font-size:8.5pt;flex:none}
+p{margin:0 0 2.5mm}
+ul{margin:0 0 3mm;padding-left:5mm}
+li{margin:0 0 1.2mm}
+b{font-weight:700}
+.chk{list-style:none;padding:0}
+.chk li{padding-left:7mm;position:relative}
+.chk li:before{content:"";position:absolute;left:0;top:1mm;width:3.6mm;height:3.6mm;border:1.5px solid var(--b);border-radius:1mm}
+.card{border:1px solid var(--line);border-radius:3mm;padding:4mm 5mm;margin:0 0 4mm}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:4mm}
+.note{background:var(--b2);border-radius:3mm;padding:3.5mm 5mm;margin:3mm 0 4mm;font-size:9.5pt}
+.note b{color:var(--b)}
+.warn{background:var(--warnb);color:#4a3300}
+.warn b{color:var(--warn)}
+.tag{display:inline-block;font-size:7.5pt;font-weight:700;padding:.6mm 2.2mm;border-radius:10mm;background:var(--b2);color:var(--b);margin-right:1mm}
+.do{background:var(--okb);border-radius:3mm;padding:4mm 5mm}
+.dont{background:var(--nob);border-radius:3mm;padding:4mm 5mm}
+.do h4,.dont h4{margin:0 0 2mm;font-size:10.5pt}
+.do h4{color:var(--ok)}.dont h4{color:var(--no)}
+.do ul,.dont ul{margin:0;padding-left:4.5mm;font-size:9.4pt}
+.do li,.dont li{margin-bottom:.8mm}
+.wa{background:#F4F4F8;border-left:3px solid var(--b);border-radius:0 2.5mm 2.5mm 0;padding:3.5mm 5mm;margin:0 0 4mm;font-size:9.3pt;white-space:pre-line}
+.wa .t{display:block;font-weight:700;font-size:8pt;color:var(--b);text-transform:uppercase;letter-spacing:.08em;margin-bottom:1.5mm;white-space:normal}
+table{width:100%;border-collapse:collapse;font-size:9.2pt;margin:0 0 4mm}
+th{text-align:left;font-weight:700;color:var(--b);border-bottom:2px solid var(--b);padding:2mm 2mm}
+td{border-bottom:1px solid var(--line);padding:2mm 2mm;vertical-align:top}
+.tight td,.tight th{padding:1.4mm 2mm}
+td:first-child{font-weight:700;white-space:nowrap}
+/* cover */
+.cover{background:var(--b);color:#fff;padding:24mm 20mm}
+.cover .logo{font-weight:800;font-size:13pt;letter-spacing:.02em}
+.cover .logo span{opacity:.6;font-weight:500}
+.cover h1{font-size:38pt;font-weight:800;margin:52mm 0 5mm;line-height:1.05}
+.cover .sub{font-size:13pt;opacity:.85;max-width:140mm}
+.cover .steps{position:absolute;left:20mm;right:20mm;bottom:40mm;display:grid;grid-template-columns:repeat(3,1fr);gap:4mm}
+.cover .steps div{border-top:2px solid rgba(255,255,255,.5);padding-top:3mm;font-size:9pt;opacity:.95}
+.cover .steps b{display:block;font-size:11pt;margin-bottom:1mm}
+.cover .meta{position:absolute;left:20mm;bottom:18mm;font-size:8.5pt;opacity:.7}
+/* timeline */
+.tl{position:relative;margin:2mm 0 0;padding-left:8mm}
+.tl:before{content:"";position:absolute;left:2.4mm;top:2mm;bottom:2mm;width:2px;background:var(--line)}
+.tl .it{position:relative;margin-bottom:3.6mm}
+.tl .it:before{content:"";position:absolute;left:-7.2mm;top:1mm;width:3.5mm;height:3.5mm;border-radius:50%;background:#fff;border:2.5px solid var(--b)}
+.tl .it.key:before{background:var(--b)}
+.tl .when{font-weight:800;color:var(--b);font-size:9pt;letter-spacing:.04em}
+.tl .what{font-weight:700}
+.tl .how{color:var(--mut);font-size:9.2pt}
+.toc{display:grid;grid-template-columns:repeat(3,1fr);gap:3mm;margin-top:6mm}
+.toc div{border:1px solid var(--line);border-radius:2.5mm;padding:3mm 4mm;font-size:8.8pt}
+.toc b{display:block;color:var(--b);font-size:9.5pt}
+</style>
+</head>
+<body>
+
+<!-- 1. COVER -->
+<section class="page cover">
+  <div class="logo">FAZT PHOTO <span>· Mitra Fotografer</span></div>
+  <h1>Panduan Fotografer</h1>
+  <div class="sub">Dari follow-up klien, saat sesi foto, sampai foto terkirim. Pegangan kerja harian untuk semua mitra fotografer Fazt.</div>
+  <div class="steps">
+    <div><b>01 · Sebelum sesi</b>Terima job, follow-up pelunasan H-7, konfirmasi H-1, siapkan gear.</div>
+    <div><b>02 · Hari-H</b>Datang 15 menit lebih awal, scan QR check-in, foto, akhiri sesi di portal.</div>
+    <div><b>03 · Setelah sesi</b>Upload file maks. 3 jam, simpan backup 30 hari, komisi cair setelah galeri terbit.</div>
+  </div>
+  <div class="meta">Versi 1.0 · Desember 2026 · Dokumen internal, jangan dibagikan ke klien</div>
+</section>
+
+<!-- 2. TIMELINE -->
+<section class="page">
+  <div class="kicker">Gambaran besar</div>
+  <h2>Alur satu job, dari awal sampai akhir</h2>
+  <p class="lead">Semua langkah di bawah dikerjakan lewat <b>portal fotografer</b> (menu Fotografer di web Fazt). Kalau ada yang tidak sesuai alur ini, hubungi admin dulu sebelum mengambil keputusan sendiri.</p>
+
+  <div class="tl">
+    <div class="it key"><div class="when">TAWARAN MASUK</div><div class="what">Terima atau tolak dalam 12 jam</div><div class="how">Cek kalender dan lokasi. Kalau diam lebih dari 12 jam, job dialihkan ke fotografer lain.</div></div>
+    <div class="it"><div class="when">SETELAH TERIMA</div><div class="what">Pelajari detail booking</div><div class="how">Paket, durasi, lokasi, jumlah orang, add-on, dan catatan klien di halaman sesi.</div></div>
+    <div class="it key"><div class="when">H-7</div><div class="what">Follow-up pelunasan</div><div class="how">Sistem otomatis mengirim tagihan ke klien. Kamu menyapa klien via tombol WhatsApp di bagian "Follow-up pelunasan" portal.</div></div>
+    <div class="it"><div class="when">H-3 s/d H-2</div><div class="what">Cek ulang pelunasan dan rencana</div><div class="how">Kalau klien belum bayar, ingatkan sekali lagi dengan sopan. Kalau ada kendala bayar, teruskan ke admin.</div></div>
+    <div class="it key"><div class="when">H-1</div><div class="what">Konfirmasi ke klien</div><div class="how">Jam, titik temu, outfit, dan cara check-in QR. Charge baterai, format kartu, cek gear.</div></div>
+    <div class="it key"><div class="when">HARI-H, -15 MENIT</div><div class="what">Tiba di lokasi</div><div class="how">Rapi, siap, sudah survei cahaya dan spot.</div></div>
+    <div class="it key"><div class="when">HARI-H, MULAI</div><div class="what">Scan QR check-in klien</div><div class="how">Timer sesi berjalan sejak scan. QR muncul di HP klien mulai 2 jam sebelum jadwal.</div></div>
+    <div class="it"><div class="when">AKHIR SESI</div><div class="what">Tambah waktu (jika klien mau), lalu "Akhiri sesi"</div><div class="how">Tambah waktu dipesan dan dibayar klien sendiri lewat HP-nya, bukan lewat kamu.</div></div>
+    <div class="it key"><div class="when">MAKS. +3 JAM</div><div class="what">Upload semua file RAW/JPG</div><div class="how">Upload langsung di portal atau tempel link Google Drive di halaman sesi.</div></div>
+    <div class="it"><div class="when">H+1 (SESUAI KOTA)</div><div class="what">Tim editor menerbitkan galeri</div><div class="how">Galeri hanya terbit kalau klien sudah lunas. Sejak itu komisimu tercatat dan bisa dicairkan.</div></div>
+    <div class="it"><div class="when">+30 HARI</div><div class="what">Backup boleh dihapus</div><div class="how">Simpan file asli minimal 30 hari setelah galeri terbit.</div></div>
+  </div>
+  <div class="foot"><span>Panduan Fotografer · Fazt Photo</span><span>2</span></div>
+</section>
+
+<!-- 3. BEFORE -->
+<section class="page">
+  <div class="kicker">Bagian 01</div>
+  <h2>Sebelum sesi: follow-up klien</h2>
+  <p class="lead">Klien yang merasa diperhatikan sebelum sesi datang lebih siap, lebih santai di depan kamera, dan jauh lebih jarang membatalkan.</p>
+
+  <h3><span class="n">1</span>Saat tawaran job masuk</h3>
+  <ul class="chk">
+    <li>Balas dalam <b>12 jam</b> lewat portal: Terima atau Tolak. Jangan terima kalau jadwal belum pasti.</li>
+    <li>Baca detail sesi: paket, durasi, lokasi, jumlah orang, add-on, dan catatan klien.</li>
+    <li>Kalau setelah menerima ternyata berhalangan, batalkan <b>minimal 48 jam</b> sebelum sesi melalui admin, bukan langsung ke klien.</li>
+  </ul>
+
+  <h3><span class="n">2</span>H-7: follow-up pelunasan</h3>
+  <p>Tujuh hari sebelum sesi, sistem otomatis mengirim email tagihan pelunasan ke klien berisi link pembayaran (QRIS, VA, e-wallet). Kamu juga menerima email pemberitahuan.</p>
+  <ul class="chk">
+    <li>Buka beranda portal, bagian <b>"Follow-up pelunasan"</b>. Booking yang belum lunas muncul di sana, lengkap dengan sisa tagihan dan batas bayar.</li>
+    <li>Tekan tombol <b>WhatsApp</b>. Pesan sudah terisi otomatis, termasuk link bayar klien. Rapikan sapaan kalau perlu, lalu kirim.</li>
+    <li>Gunakan kesempatan ini untuk memperkenalkan diri dan menanyakan konsep foto (lihat template di halaman 7).</li>
+  </ul>
+  <div class="note"><b>Ingat:</b> kamu hanya <b>mengingatkan</b>. Jangan pernah menerima transfer, uang tunai, atau "titip bayar" dari klien. Semua pembayaran lewat link resmi Fazt. Kalau klien kesulitan bayar atau minta keringanan, teruskan ke admin.</div>
+
+  <h3><span class="n">3</span>H-3 sampai H-2: cek ulang</h3>
+  <ul class="chk">
+    <li>Cek apakah booking masih ada di "Follow-up pelunasan". Kalau sudah hilang, artinya klien sudah lunas.</li>
+    <li>Kalau belum, kirim pengingat kedua yang singkat dan ramah. Cukup satu kali, jangan menagih berulang-ulang.</li>
+    <li>Tanyakan referensi pose atau mood bila klien belum mengirim.</li>
+  </ul>
+
+  <h3><span class="n">4</span>H-1: konfirmasi akhir</h3>
+  <ul class="chk">
+    <li>Kirim pesan konfirmasi: jam mulai, titik temu yang spesifik (patokan / share location), saran outfit, dan cara check-in QR.</li>
+    <li>Cek ramalan cuaca. Untuk sesi outdoor, siapkan rencana cadangan (spot teduh atau indoor terdekat) dan sampaikan ke klien.</li>
+    <li>Siapkan gear dengan checklist di halaman berikut.</li>
+  </ul>
+  <div class="foot"><span>Panduan Fotografer · Fazt Photo</span><span>3</span></div>
+</section>
+
+<!-- 4. GEAR + DAY -->
+<section class="page">
+  <div class="kicker">Bagian 01 · lanjutan</div>
+  <h2>Checklist gear malam sebelum sesi</h2>
+  <div class="grid2">
+    <div class="card">
+      <ul class="chk" style="margin:0">
+        <li>Body kamera + body cadangan (bila punya)</li>
+        <li>Lensa sesuai paket, dibersihkan</li>
+        <li>Baterai penuh, minimal 2 cadangan</li>
+        <li>Kartu memori kosong dan sudah diformat</li>
+        <li>Flash / reflektor bila diperlukan</li>
+      </ul>
+    </div>
+    <div class="card">
+      <ul class="chk" style="margin:0">
+        <li>HP terisi penuh, kuota aktif (untuk scan QR dan upload)</li>
+        <li>Login portal fotografer masih aktif</li>
+        <li>Powerbank dan kabel</li>
+        <li>Lap lensa, payung kecil</li>
+        <li>Pakaian rapi, sopan, nyaman bergerak</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="kicker" style="margin-top:8mm">Bagian 02</div>
+  <h2>Hari-H: saat sesi foto</h2>
+
+  <h3><span class="n">1</span>Datang 15 menit lebih awal</h3>
+  <ul class="chk">
+    <li>Tiba paling lambat 15 menit sebelum jadwal. Gunakan waktunya untuk survei cahaya, cari 3 sampai 4 spot, dan cek setting kamera.</li>
+    <li>Kalau terlambat karena hal darurat, kabari klien <b>dan</b> admin sebelum jam mulai.</li>
+    <li>Sapa klien dengan nama, perkenalkan diri, jelaskan alur singkat sesi.</li>
+  </ul>
+
+  <h3><span class="n">2</span>Scan QR check-in</h3>
+  <ul class="chk">
+    <li>Minta klien membuka halaman booking-nya. QR check-in muncul mulai <b>2 jam sebelum jadwal</b> dan hanya aktif kalau DP sudah terkonfirmasi.</li>
+    <li>Buka menu <b>Scan</b> di portal (<b>/fotografer/scan</b>), arahkan kamera ke QR klien.</li>
+    <li><b>Timer sesi mulai berjalan sejak scan</b>, bukan sejak jam di jadwal. Jadi scan tepat saat kamu siap memotret.</li>
+  </ul>
+  <div class="note warn"><b>QR tidak muncul atau gagal?</b> Biasanya karena DP belum terkonfirmasi, layar HP klien terlalu redup, atau QR kedaluwarsa (minta klien muat ulang halaman). Kalau tetap gagal, hubungi admin. Jangan mulai sesi tanpa check-in, karena sesi tanpa check-in tidak tercatat.</div>
+  <div class="foot"><span>Panduan Fotografer · Fazt Photo</span><span>4</span></div>
+</section>
+
+<!-- 5. DURING -->
+<section class="page">
+  <div class="kicker">Bagian 02 · lanjutan</div>
+  <h2>Selama sesi berlangsung</h2>
+
+  <h3><span class="n">3</span>Memotret</h3>
+  <ul class="chk">
+    <li>Ikuti cakupan paket: jumlah orang, durasi, dan add-on yang tertera di halaman sesi.</li>
+    <li>Mulai dari pose santai untuk mencairkan suasana, lalu bertahap ke konsep utama klien.</li>
+    <li>Variasikan framing: wide, medium, close-up, candid, dan detail.</li>
+    <li>Arahkan pose dengan jelas dan sopan. Tunjukkan beberapa hasil di layar kamera untuk membangun rasa percaya diri klien.</li>
+    <li>Pantau timer di portal. Beri tahu klien saat sisa waktu tinggal sekitar 10 menit.</li>
+    <li>Rekam dalam RAW (atau RAW+JPG). Jangan menghapus foto di kamera selama sesi.</li>
+  </ul>
+
+  <h3><span class="n">4</span>Klien mau tambah waktu?</h3>
+  <ul class="chk">
+    <li>Sekitar 10 menit sebelum sesi habis, klien bisa memesan <b>tambahan waktu</b> sendiri dari halaman booking-nya.</li>
+    <li>Tambahan waktu dibayar klien melalui sistem. Setelah terkonfirmasi, timer di portal otomatis bertambah.</li>
+    <li>Jangan menyanggupi tambahan waktu atau request di luar paket secara lisan. Semua request ekstra lewat sistem atau admin.</li>
+  </ul>
+
+  <h3><span class="n">5</span>Menutup sesi</h3>
+  <ul class="chk">
+    <li>Tekan <b>"Akhiri sesi"</b> di halaman sesi portal setelah selesai memotret.</li>
+    <li>Sampaikan ke klien: foto akan diedit tim Fazt dan galeri dikirim sesuai estimasi kota (umumnya <b>H+1</b>), setelah pelunasan beres.</li>
+    <li>Ucapkan terima kasih, dan kalau suasananya pas, ajak klien memberi ulasan setelah galeri diterima.</li>
+  </ul>
+
+  <div class="note"><b>Soal uang di lokasi:</b> jangan menerima pembayaran langsung, tip, atau titipan dalam bentuk apa pun. Kalau klien memaksa memberi tip, tolak dengan halus dan sarankan memberi ulasan saja. Pelanggaran ini bisa berujung pemutusan kemitraan.</div>
+  <div class="foot"><span>Panduan Fotografer · Fazt Photo</span><span>5</span></div>
+</section>
+
+<!-- 6. AFTER -->
+<section class="page">
+  <div class="kicker">Bagian 03</div>
+  <h2>Setelah sesi: sampai foto terkirim</h2>
+  <p class="lead">Fotografer menyerahkan file mentah, tim Fazt yang mengedit dan mengirim galeri ke klien. Kecepatan upload-mu menentukan seberapa cepat klien menerima foto.</p>
+
+  <h3><span class="n">1</span>Upload file maksimal 3 jam setelah sesi</h3>
+  <ul class="chk">
+    <li>Pilih semua foto yang layak (buang yang blur, mata tertutup, atau duplikat persis). Jangan mengedit.</li>
+    <li>Upload lewat panel <b>File RAW</b> di halaman sesi portal, <b>atau</b> tempel link Google Drive (akses "siapa saja yang punya link").</li>
+    <li>Pastikan semua file sudah masuk sebelum batas waktu yang tampil di halaman sesi.</li>
+    <li>Ada kendala (laptop rusak, sinyal hilang, kartu error)? Lapor ke admin <b>sebelum</b> batas waktu.</li>
+  </ul>
+  <div class="note warn"><b>Sanksi keterlambatan:</b> upload terlambat lebih dari 12 jam dari batas tanpa pemberitahuan akan memotong komisi sesi tersebut <b>25%</b>.</div>
+
+  <h3><span class="n">2</span>Proses edit dan pengiriman (dikerjakan tim Fazt)</h3>
+  <table>
+    <tr><th style="width:34mm">Tahap</th><th>Yang terjadi</th></tr>
+    <tr><td>Editing</td><td>Editor Fazt memilih dan mengedit foto sesuai standar warna Fazt.</td></tr>
+    <tr><td>Cek pelunasan</td><td>Galeri hanya bisa terbit kalau klien sudah lunas. Inilah alasan follow-up H-7 penting.</td></tr>
+    <tr><td>Galeri terbit</td><td>Klien menerima email dan WhatsApp berisi link galeri "Foto hasil edit", sesuai estimasi kota (umumnya H+1).</td></tr>
+  </table>
+
+  <h3><span class="n">3</span>Backup dan kerahasiaan</h3>
+  <ul class="chk">
+    <li>Simpan file asli minimal <b>30 hari setelah galeri terbit</b>, lalu boleh dihapus.</li>
+    <li><b>Jangan pernah mengirim foto langsung ke klien</b>, termasuk "preview" lewat WhatsApp. Semua foto ke klien lewat galeri Fazt.</li>
+  </ul>
+
+  <h3><span class="n">4</span>Komisi dan pencairan</h3>
+  <ul class="chk">
+    <li>Komisi tercatat setelah galeri terbit. Besarnya mengikuti rate paket per kota (atau rate khususmu), terlihat di menu <b>Pendapatan</b> beserta aturan yang dipakai.</li>
+    <li>Ajukan pencairan dari menu Pendapatan. Admin memproses dalam <b>2 hari kerja</b>.</li>
+  </ul>
+  <div class="foot"><span>Panduan Fotografer · Fazt Photo</span><span>6</span></div>
+</section>
+
+<!-- 7. TEMPLATES -->
+<section class="page">
+  <div class="kicker">Template</div>
+  <h2>Template pesan WhatsApp</h2>
+  <p class="lead">Ganti teks dalam [kurung]. Pesan H-7 dari tombol portal sudah berisi link bayar, jadi template di bawah cukup sebagai acuan nada bicara.</p>
+
+  <div class="wa"><span class="t">H-7 · Perkenalan + pelunasan</span>Halo Kak [Nama], saya [Nama Fotografer] dari Fazt Photo, fotografer untuk sesi Kakak pada [Hari, Tanggal] jam [Jam] di [Lokasi].
+
+Sebagai pengingat, sisa pembayaran sebesar [Nominal] bisa dilunasi sebelum [Batas bayar] lewat link berikut: [Link bayar]
+
+Kalau ada konsep, referensi pose, atau permintaan khusus, boleh dikirim ke sini ya Kak. Sampai ketemu!</div>
+
+  <div class="wa"><span class="t">H-2 · Pengingat kedua (hanya jika belum lunas)</span>Halo Kak [Nama], mengingatkan sesi foto kita tinggal 2 hari lagi. Pelunasan bisa lewat link ini ya: [Link bayar]. Kalau ada kendala pembayaran, admin Fazt siap bantu. Terima kasih Kak!</div>
+
+  <div class="wa"><span class="t">H-1 · Konfirmasi</span>Halo Kak [Nama], konfirmasi untuk besok:
+• Jam: [Jam] (saya tiba 15 menit lebih awal)
+• Titik temu: [Patokan / share location]
+• Outfit: [Saran warna/gaya]
+Saat bertemu, mohon buka halaman booking Kakak untuk menampilkan QR check-in ya (QR muncul 2 jam sebelum sesi). Sampai ketemu besok!</div>
+
+  <div class="wa"><span class="t">Hari-H · Sudah di lokasi</span>Halo Kak [Nama], saya sudah di [Titik temu], pakai [ciri pakaian/tas]. Santai saja Kak, kabari kalau sudah dekat ya.</div>
+
+  <div class="wa"><span class="t">Setelah sesi · Terima kasih</span>Terima kasih banyak Kak [Nama] untuk sesinya hari ini! Foto sedang diproses tim editor Fazt dan link galeri akan dikirim lewat email dan WhatsApp sekitar [Estimasi]. Semoga suka hasilnya!</div>
+  <div class="foot"><span>Panduan Fotografer · Fazt Photo</span><span>7</span></div>
+</section>
+
+<!-- 8. RULES -->
+<section class="page">
+  <div class="kicker">Aturan main</div>
+  <h2>Boleh dan jangan</h2>
+  <div class="grid2" style="margin-top:4mm">
+    <div class="do"><h4>✓ Lakukan</h4><ul>
+      <li>Balas tawaran job dalam 12 jam.</li>
+      <li>Follow-up pelunasan H-7 dari tombol WhatsApp portal.</li>
+      <li>Konfirmasi detail ke klien di H-1.</li>
+      <li>Tiba 15 menit lebih awal, berpakaian rapi.</li>
+      <li>Scan QR check-in sebelum mulai memotret.</li>
+      <li>Tekan "Akhiri sesi" setelah selesai.</li>
+      <li>Upload semua file maksimal 3 jam setelah sesi.</li>
+      <li>Simpan backup 30 hari setelah galeri terbit.</li>
+      <li>Lapor ke admin sebelum batas waktu kalau ada kendala.</li>
+      <li>Pakai hasil foto untuk portofolio pribadi dengan kredit <b>@fazt.photo</b>.</li>
+    </ul></div>
+    <div class="dont"><h4>✕ Jangan</h4><ul>
+      <li>Menerima pembayaran, tip, atau titipan langsung dari klien.</li>
+      <li>Menyanggupi request di luar paket tanpa lewat sistem atau admin.</li>
+      <li>Mengirim foto, termasuk preview, langsung ke klien.</li>
+      <li>Membatalkan job kurang dari 48 jam sebelum sesi.</li>
+      <li>Membagikan data klien (nama, nomor, alamat) ke pihak lain. Data klien dilindungi UU PDP.</li>
+      <li>Menawarkan jasa pribadi ke klien Fazt dalam 12 bulan sejak sesi.</li>
+      <li>Memulai sesi tanpa check-in QR.</li>
+      <li>Menagih pelunasan berulang-ulang atau dengan nada menekan.</li>
+    </ul></div>
+  </div>
+
+  <h3 style="margin-top:6mm">Ringkasan angka penting</h3>
+  <table class="tight">
+    <tr><th>Aturan</th><th>Batas</th></tr>
+    <tr><td>Respons tawaran job</td><td>12 jam</td></tr>
+    <tr><td>Pembatalan oleh fotografer</td><td>Minimal 48 jam sebelum sesi, lewat admin</td></tr>
+    <tr><td>Follow-up pelunasan</td><td>H-7 (otomatis + WhatsApp dari portal)</td></tr>
+    <tr><td>Tiba di lokasi</td><td>15 menit sebelum jadwal</td></tr>
+    <tr><td>QR check-in aktif</td><td>Mulai 2 jam sebelum jadwal, setelah DP terkonfirmasi</td></tr>
+    <tr><td>Upload file</td><td>Maksimal 3 jam setelah sesi</td></tr>
+    <tr><td>Sanksi telat upload</td><td>Lebih dari 12 jam: komisi dipotong 25%</td></tr>
+    <tr><td>Galeri ke klien</td><td>Sesuai estimasi kota (umumnya H+1), setelah lunas</td></tr>
+    <tr><td>Simpan backup</td><td>30 hari setelah galeri terbit</td></tr>
+    <tr><td>Pencairan komisi</td><td>2 hari kerja sejak diajukan</td></tr>
+  </table>
+  <div class="note">Ada pertanyaan atau situasi yang tidak tercakup panduan ini? Hubungi admin Fazt di kota-mu. Lebih baik bertanya dulu daripada mengambil keputusan sendiri di depan klien.</div>
+  <div class="foot"><span>Panduan Fotografer · Fazt Photo</span><span>8</span></div>
+</section>
+
+</body>
+</html>
