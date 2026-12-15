@@ -7,6 +7,10 @@ import { getSetting } from "@/lib/settings";
 import { savePartnerRules } from "../../actions";
 import { db } from "@/lib/db";
 import { requirePagePerm } from "@/lib/auth";
+import { MessageCircle } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { fmtDateTime, waLink } from "@/lib/util";
+import { bookingBriefText, photographerIntroText } from "@/lib/photographer-wa";
 
 export const metadata = { title: "Fotografer" };
 
@@ -30,6 +34,12 @@ export default async function PhotographersPage() {
     db.assignmentDecline.groupBy({ by: ["userId"], _count: { _all: true } }),
     db.review.groupBy({ by: ["photographerId"], where: { photographerId: { not: null } }, _avg: { rating: true }, _count: { _all: true } }),
   ]);
+  // Sesi mendatang per fotografer (untuk tombol "Kirim detail klien").
+  const nextSessions = await db.booking.findMany({
+    where: { photographerId: { in: people.map((p) => p.id) }, status: "CONFIRMED", startAt: { gte: now } },
+    orderBy: { startAt: "asc" },
+    include: { client: true, city: true, items: true, photographer: true, package: { include: { service: true } } },
+  });
   const cityName = Object.fromEntries(cities.map((c) => [c.id, c.name]));
   const count = (rows: { photographerId: string | null; _count: { _all: number } }[]) => Object.fromEntries(rows.map((r) => [r.photographerId, r._count._all]));
   const doneBy = count(done);
@@ -120,6 +130,28 @@ export default async function PhotographersPage() {
                     {p.style && <p><b className="text-foreground">Gaya:</b> {p.style}</p>}
                   </div>
                 </details>
+              )}
+              {p.phone ? (
+                <div className="space-y-2" data-testid="photographer-wa">
+                  <Button asChild size="sm" className="bg-[#25D366] text-white hover:bg-[#1ebe5b]">
+                    <a href={waLink(p.phone, photographerIntroText(p))} target="_blank" rel="noreferrer" data-testid="wa-intro"><MessageCircle /> Intro Fazt & panduan foto</a>
+                  </Button>
+                  {nextSessions.some((s) => s.photographerId === p.id) && (
+                    <details className="text-sm">
+                      <summary className="cursor-pointer text-primary">Kirim detail klien ({nextSessions.filter((s) => s.photographerId === p.id).length} sesi mendatang)</summary>
+                      <ul className="mt-2 divide-y rounded-xl border">
+                        {nextSessions.filter((s) => s.photographerId === p.id).map((s) => (
+                          <li key={s.id} className="flex items-center gap-2 px-3 py-2">
+                            <span className="min-w-0 flex-1 truncate">{s.client.name} · {fmtDateTime(s.startAt, s.city.timezone)}</span>
+                            <a href={waLink(p.phone!, bookingBriefText(s))} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-medium text-[#128C7E] hover:underline" data-testid="wa-brief"><MessageCircle className="size-4" /> Kirim</a>
+                          </li>
+                        ))}
+                      </ul>
+                    </details>
+                  )}
+                </div>
+              ) : (
+                <p className="text-xs text-muted-foreground">Nomor WhatsApp belum diisi, tombol kirim pesan belum bisa dipakai.</p>
               )}
               <div className="flex gap-3 text-sm">
                 <Link href={`/admin/bookings?q=${encodeURIComponent(p.name)}`} className="text-primary hover:underline">Lihat sesi</Link>

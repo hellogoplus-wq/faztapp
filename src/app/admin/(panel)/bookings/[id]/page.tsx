@@ -19,6 +19,7 @@ import type { Permission } from "@/lib/permissions";
 import { percentFromBp, rupiah } from "@/lib/pricing";
 import { fmtDateTime, waLink } from "@/lib/util";
 import { balanceWaText } from "@/lib/balance";
+import { bookingBriefText, photographerIntroText } from "@/lib/photographer-wa";
 import { cn } from "@/lib/utils";
 import { requestBalance, addPayment, assignPhotographer, decideReschedule, deleteBooking, deleteGallery, deletePayment, deletePhoto, reviewProof, setBookingStatus, togglePortfolioPhoto } from "../../../actions";
 import { Textarea } from "@/components/ui/textarea";
@@ -296,6 +297,20 @@ export default async function BookingDetail({ params }: { params: Promise<{ id: 
             </ActionForm>
           ) : (
             <p className="flex items-center gap-2 text-sm"><UserRound className="size-4" /> {b.photographer?.name ?? "–"}</p>
+          )}
+          {b.photographer && (
+            b.photographer.phone ? (
+              <div className="mt-3 flex flex-wrap gap-2" data-testid="photographer-wa">
+                <Button asChild size="sm" className="bg-[#25D366] text-white hover:bg-[#1ebe5b]">
+                  <a href={waLink(b.photographer.phone, bookingBriefText(b))} target="_blank" rel="noreferrer" data-testid="wa-brief"><MessageCircle /> Kirim detail klien</a>
+                </Button>
+                <Button asChild size="sm" variant="outline">
+                  <a href={waLink(b.photographer.phone, photographerIntroText(b.photographer))} target="_blank" rel="noreferrer" data-testid="wa-intro"><MessageCircle /> Intro & panduan</a>
+                </Button>
+              </div>
+            ) : (
+              <p className="mt-3 text-xs text-muted-foreground">Nomor WhatsApp {b.photographer.name} belum diisi (Tim & Role / profil fotografer).</p>
+            )
           )}
         </Panel>
 

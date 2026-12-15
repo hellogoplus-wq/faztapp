@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { termsStatus } from "@/lib/partner";
 import { UploadDue } from "@/components/staff/upload-due";
-import { CalendarDays, CalendarRange, ChevronRight, MapPin, UploadCloud } from "lucide-react";
+import { BookOpen, CalendarDays, CalendarRange, ChevronRight, MapPin, UploadCloud } from "lucide-react";
 import type { Prisma } from "@prisma/client";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -77,9 +77,14 @@ export default async function PhotographerHome() {
         <p className="text-sm text-muted-foreground">Halo, {me.name.split(" ")[0]}</p>
         <div className="flex items-end justify-between gap-3">
           <h1 className="text-4xl">Jadwal kamu</h1>
-          <Link href="/fotografer/kalender" className="inline-flex items-center gap-1.5 rounded-full border bg-background px-3 py-1.5 text-sm font-medium hover:bg-muted">
-            <CalendarRange className="size-4" /> Kalender & blok jam
-          </Link>
+<div className="flex flex-wrap justify-end gap-2">
+            <a href="/fotografer/panduan" target="_blank" className="inline-flex items-center gap-1.5 rounded-full border bg-background px-3 py-1.5 text-sm font-medium hover:bg-muted" data-testid="guide-link">
+              <BookOpen className="size-4" /> Panduan
+            </a>
+            <Link href="/fotografer/kalender" className="inline-flex items-center gap-1.5 rounded-full border bg-background px-3 py-1.5 text-sm font-medium hover:bg-muted">
+              <CalendarRange className="size-4" /> Kalender & blok jam
+            </Link>
+          </div>
         </div>
         {rating._count._all > 0 && (
           <p className="mt-1 text-sm text-muted-foreground" data-testid="my-rating">
