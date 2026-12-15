@@ -18,7 +18,7 @@ import { requirePagePerm, userCan } from "@/lib/auth";
 import type { Permission } from "@/lib/permissions";
 import { percentFromBp, rupiah } from "@/lib/pricing";
 import { fmtDateTime, waLink } from "@/lib/util";
-import { balanceWaText } from "@/lib/balance";
+import { balanceDueAt, balanceNoticeAt, balanceWaText } from "@/lib/balance";
 import { bookingBriefText, photographerIntroText } from "@/lib/photographer-wa";
 import { cn } from "@/lib/utils";
 import { requestBalance, addPayment, assignPhotographer, decideReschedule, deleteBooking, deleteGallery, deletePayment, deletePhoto, reviewProof, setBookingStatus, togglePortfolioPhoto } from "../../../actions";
@@ -411,8 +411,9 @@ export default async function BookingDetail({ params }: { params: Promise<{ id: 
               {due > 0 && b.status === "CONFIRMED" && (
                 <p className="mt-1 text-xs font-medium" data-testid="balance-auto">
                   {b.balanceReminderAt
-                    ? `✓ Tagihan otomatis H-${payCfg.balanceDays} terkirim ${fmtDateTime(b.balanceReminderAt, tz)} (admin follow-up via WhatsApp bila belum lunas).`
-                    : `⏰ Tagihan otomatis H-${payCfg.balanceDays} akan dikirim ${fmtDateTime(new Date(Math.max(Date.now(), b.startAt.getTime() - payCfg.balanceDays * 86_400_000)), tz)}.`}
+                    ? `✓ Tagihan otomatis terkirim ${fmtDateTime(b.balanceReminderAt, tz)} (tenggat H-${payCfg.balanceDays}: ${fmtDateTime(balanceDueAt(b.startAt, payCfg.balanceDays), tz)}).`
+                    : `⏰ Tagihan otomatis akan dikirim ${fmtDateTime(new Date(Math.max(Date.now(), balanceNoticeAt(b.startAt, payCfg.balanceDays, payCfg.balanceNoticeDays).getTime())), tz)} (tenggat H-${payCfg.balanceDays}).`}
+                  {b.balanceDueReminderAt && ` ✓ Pengingat hari tenggat terkirim ${fmtDateTime(b.balanceDueReminderAt, tz)}.`}
                 </p>
               )}
               <ActionForm action={requestBalance} submitLabel={due > 0 ? `Kirim tagihan ${rupiah(due)}` : "Tambah biaya & kirim tagihan"} submitSize="default" className="mt-3">

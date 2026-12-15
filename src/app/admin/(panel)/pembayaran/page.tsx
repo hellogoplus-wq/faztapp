@@ -81,9 +81,11 @@ export default async function PaymentsPage() {
             <F label="Batas waktu bayar (jam)" name="expiredHours" type="number" min={1} max={72} defaultValue={cfg.expiredHours} />
             <F label="Kode channel yang ditampilkan (kosong = semua aktif)" name="methods" defaultValue={cfg.methods} placeholder="mis. QRIS,BRIVA,BNIVA,DANA" />
             <F label="Pelunasan paling lambat H-… sebelum sesi" name="balanceDays" type="number" min={0} max={60} defaultValue={cfg.balanceDays} data-testid="balance-days" />
+            <F label="Tagihan dikirim … hari sebelum tenggat" name="balanceNoticeDays" type="number" min={0} max={30} defaultValue={cfg.balanceNoticeDays} data-testid="balance-notice" />
           </div>
           <p className="text-xs text-muted-foreground">
-            Saat H-{cfg.balanceDays}, klien yang belum lunas otomatis menerima email tagihan + link bayar online, dan muncul di daftar "Follow-up pelunasan" di Dashboard admin untuk di-follow-up lewat WhatsApp. Booking yang dibuat kurang dari {cfg.balanceDays} hari sebelum sesi ditagih segera setelah DP masuk.
+            Saat H-{cfg.balanceDays + cfg.balanceNoticeDays}, klien yang belum lunas otomatis menerima email tagihan + link bayar online (tenggat H-{cfg.balanceDays}), dan muncul di daftar "Follow-up pelunasan" di Dashboard admin untuk di-follow-up lewat WhatsApp.
+            Tepat di tanggal & jam tenggat, klien yang masih belum lunas menerima email pengingat kedua. Booking yang dibuat lebih mepet ditagih segera setelah DP masuk.
           </p>
         </ActionForm>
       </Panel>

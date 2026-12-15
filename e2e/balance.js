@@ -34,9 +34,9 @@ const cron = (key = KEY) => fetch(`${BASE}/api/cron/balance`, { method: "POST", 
   ok(!!bid, "ada booking uji untuk dipinjam");
   const orig = JSON.parse(prev);
   const restore = () =>
-    sql(`update "Booking" set status='CANCELLED', "startAt"='${orig.startAt}', "endAt"='${orig.endAt}', "paidAmount"=${orig.paidAmount}, "photographerId"=${orig.photographerId ? `'${orig.photographerId}'` : "null"}, "photographerStatus"=${orig.photographerStatus ? `'${orig.photographerStatus}'` : "null"}, "balanceReminderAt"=null where id='${bid}'`);
+    sql(`update "Booking" set status='CANCELLED', "startAt"='${orig.startAt}', "endAt"='${orig.endAt}', "paidAmount"=${orig.paidAmount}, "photographerId"=${orig.photographerId ? `'${orig.photographerId}'` : "null"}, "photographerStatus"=${orig.photographerStatus ? `'${orig.photographerStatus}'` : "null"}, "balanceReminderAt"=null, "balanceDueReminderAt"=null where id='${bid}'`);
   const start = new Date(Date.now() + 3 * 86400000 + 4000 * 1000 + Math.floor(Math.random() * 1e6));
-  sql(`update "Booking" set status='CONFIRMED', "startAt"='${start.toISOString()}', "endAt"='${new Date(start.getTime() + 3600e3).toISOString()}', "paidAmount"="depositAmount", "photographerId"='${uid}', "photographerStatus"='ACCEPTED', "balanceReminderAt"=null where id='${bid}'`);
+  sql(`update "Booking" set status='CONFIRMED', "startAt"='${start.toISOString()}', "endAt"='${new Date(start.getTime() + 3600e3).toISOString()}', "paidAmount"="depositAmount", "photographerId"='${uid}', "photographerStatus"='ACCEPTED', "balanceReminderAt"=null, "balanceDueReminderAt"=null where id='${bid}'`);
   const code = sql(`select code from "Booking" where id='${bid}'`);
   const clientEmail = sql(`select c.email from "Client" c join "Booking" b on b."clientId"=c.id where b.id='${bid}'`);
   const due = Number(sql(`select total-"paidAmount" from "Booking" where id='${bid}'`));
@@ -52,6 +52,18 @@ const cron = (key = KEY) => fetch(`${BASE}/api/cron/balance`, { method: "POST", 
     ok(sql(`select count(*) from "EmailLog" where "to"='${pEmail}'`) === "0", "fotografer tidak dikirimi email tagihan");
     const r2 = await (await cron()).json();
     ok(sql(`select count(*) from "EmailLog" where "to"='${clientEmail}' and kind='balanceRequest' and "createdAt">='${since}'`) === "1" && r2.sent === 0, "cron kedua tidak mengirim dobel");
+    ok(r2.dueSent === 0 || !sql(`select "balanceDueReminderAt" from "Booking" where id='${bid}'`), "ditagih setelah tenggat: tanpa pengingat kedua");
+
+    // Pengingat di jam tenggat: tagihan pertama terkirim 3 hari lalu, tenggat baru saja lewat.
+    const start2 = new Date(Date.now() + 7 * 86400000 - 60 * 1000);
+    sql(`update "Booking" set "startAt"='${start2.toISOString()}', "endAt"='${new Date(start2.getTime() + 3600e3).toISOString()}', "balanceReminderAt"=now() - interval '3 days', "balanceDueReminderAt"=null where id='${bid}'`);
+    const r3 = await (await cron()).json();
+    ok(r3.dueSent >= 1 && !!sql(`select "balanceDueReminderAt" from "Booking" where id='${bid}'`), "cron: pengingat di jam tenggat terkirim");
+    const dm = sql(`select subject from "EmailLog" where "to"='${clientEmail}' and kind='balanceDue' and "createdAt">='${since}' order by "createdAt" desc limit 1`);
+    ok(/batas pelunasan|payment deadline|마감|截止/.test(dm), "email pengingat hari tenggat ke klien: " + dm);
+    await cron();
+    ok(sql(`select count(*) from "EmailLog" where "to"='${clientEmail}' and kind='balanceDue' and "createdAt">='${since}'`) === "1", "pengingat tenggat tidak dobel");
+    sql(`update "Booking" set "startAt"='${start.toISOString()}', "endAt"='${new Date(start.getTime() + 3600e3).toISOString()}' where id='${bid}'`);
 
     // Portal fotografer
     const f = await (await browser.newContext({ viewport: { width: 430, height: 932 } })).newPage();
@@ -82,7 +94,7 @@ const cron = (key = KEY) => fetch(`${BASE}/api/cron/balance`, { method: "POST", 
     const item = a.locator("[data-testid=balance-followup]", { hasText: due.toLocaleString("id-ID") });
     ok(await seen(item), "dashboard admin: daftar Follow-up pelunasan + nominal sisa");
     const wa = decodeURIComponent(await item.locator("[data-testid=balance-followup-wa]").getAttribute("href"));
-    ok(wa.includes("Mengingatkan sesi foto") && wa.includes(`/b/${code}?bayar=1#bayar`), "tombol WA follow-up admin berisi link bayar");
+    ok(wa.includes("Mengingatkan sesi foto") && wa.includes(`Fotografer: Bal, akan follow-up setelah pelunasan diterima.`) && wa.includes("Terima kasih 🙏") && wa.includes(`/b/${code}?bayar=1#bayar`), "tombol WA follow-up admin berisi link bayar");
     ok(wa.startsWith("https://api.whatsapp.com/send?phone=") && wa.includes("🙏"), "link WA pakai api.whatsapp.com, emoji utuh");
     await a.goto(`${BASE}/admin/bookings/${bid}`);
     const bw = decodeURIComponent(await a.locator("[data-testid=balance-wa]").getAttribute("href"));

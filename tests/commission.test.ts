@@ -47,7 +47,7 @@ describe("rate per paket per cabang", () => {
   });
 });
 
-import { balanceDueAt, needsBalanceReminder } from "../src/lib/balance-pure";
+import { balanceDueAt, needsBalanceDueReminder, needsBalanceReminder } from "../src/lib/balance-pure";
 
 describe("tagihan pelunasan H-7", () => {
   const now = new Date("2026-12-15T02:00:00Z");
@@ -67,5 +67,26 @@ describe("tagihan pelunasan H-7", () => {
     expect(needsBalanceReminder({ ...base, startAt: soon, status: "PENDING_DP" }, 7, now)).toBe(false);
     expect(needsBalanceReminder({ ...base, startAt: soon, balanceReminderAt: now }, 7, now)).toBe(false);
     expect(needsBalanceReminder({ ...base, startAt: new Date(now.getTime() - day) }, 7, now)).toBe(false);
+  });
+});
+
+describe("tagihan dikirim sebelum tenggat + pengingat di jam tenggat", () => {
+  const day = 86_400_000;
+  const start = new Date("2026-12-23T03:00:00Z"); // tenggat H-7 = 16 Des 03:00
+  const base = { status: "CONFIRMED", total: 1_000_000, paidAmount: 500_000, startAt: start, balanceReminderAt: null as Date | null, balanceDueReminderAt: null as Date | null };
+  it("tagihan pertama dikirim 3 hari sebelum tenggat (H-10)", () => {
+    expect(needsBalanceReminder(base, 7, new Date(start.getTime() - 10 * day - 1000), 3)).toBe(false);
+    expect(needsBalanceReminder(base, 7, new Date(start.getTime() - 10 * day), 3)).toBe(true);
+  });
+  it("pengingat kedua tepat saat tenggat tiba, sekali saja", () => {
+    const sent = { ...base, balanceReminderAt: new Date(start.getTime() - 10 * day) };
+    expect(needsBalanceDueReminder(sent, 7, new Date(start.getTime() - 7 * day - 60_000))).toBe(false);
+    expect(needsBalanceDueReminder(sent, 7, new Date(start.getTime() - 7 * day))).toBe(true);
+    expect(needsBalanceDueReminder({ ...sent, balanceDueReminderAt: new Date() }, 7, new Date(start.getTime() - 6 * day))).toBe(false);
+    expect(needsBalanceDueReminder({ ...sent, paidAmount: 1_000_000 }, 7, new Date(start.getTime() - 6 * day))).toBe(false);
+  });
+  it("booking yang baru ditagih setelah tenggat tidak dikirimi pengingat kedua", () => {
+    const late = { ...base, balanceReminderAt: new Date(start.getTime() - 3 * day) };
+    expect(needsBalanceDueReminder(late, 7, new Date(start.getTime() - 2 * day))).toBe(false);
   });
 });

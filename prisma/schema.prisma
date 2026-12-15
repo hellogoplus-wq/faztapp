@@ -246,7 +246,8 @@ model Booking {
   total                   Int
   depositAmount           Int
   paidAmount              Int           @default(0)
-  balanceReminderAt       DateTime? // tagihan pelunasan otomatis (H-N sebelum sesi) sudah dikirim ke klien & fotografer
+  balanceReminderAt       DateTime? // tagihan pelunasan otomatis sudah dikirim ke klien
+  balanceDueReminderAt    DateTime? // pengingat "hari ini batas pelunasan" sudah dikirim ke klien
   // Jejak SLA
   confirmedAt             DateTime?
   // Check-in QR: sesi resmi dimulai saat fotografer scan QR di HP klien.
