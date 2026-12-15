@@ -1,4 +1,4 @@
-// Uji tagihan pelunasan otomatis H-7: cron → email klien + fotografer, follow-up di portal fotografer, status di admin & klien.
+// Uji tagihan pelunasan otomatis H-7: cron → email klien, follow-up oleh admin di dashboard, fotografer tidak dilibatkan.
 //   BASE_URL=http://localhost:3000 node e2e/balance.js   (server dengan SESSION_SECRET yang sama dengan .env)
 const { chromium } = require("playwright");
 const { execFileSync } = require("child_process");
@@ -49,10 +49,9 @@ const cron = (key = KEY) => fetch(`${BASE}/api/cron/balance`, { method: "POST", 
     ok(r1.sent >= 1, `cron mengirim tagihan (${r1.sent} booking)`);
     ok(!!sql(`select "balanceReminderAt" from "Booking" where id='${bid}'`), "booking ditandai sudah ditagih");
     ok(!!sql(`select id from "EmailLog" where "to"='${clientEmail}' and kind='balanceRequest' and "createdAt">='${since}' limit 1`), "email tagihan ke klien");
-    const pm = sql(`select subject from "EmailLog" where "to"='${pEmail}' and kind='photographerBalance' limit 1`);
-    ok(pm.startsWith("Follow-up pelunasan"), "email follow-up ke fotografer");
+    ok(sql(`select count(*) from "EmailLog" where "to"='${pEmail}'`) === "0", "fotografer tidak dikirimi email tagihan");
     const r2 = await (await cron()).json();
-    ok(sql(`select count(*) from "EmailLog" where "to"='${pEmail}' and kind='photographerBalance'`) === "1" && r2.sent === 0, "cron kedua tidak mengirim dobel");
+    ok(sql(`select count(*) from "EmailLog" where "to"='${clientEmail}' and kind='balanceRequest' and "createdAt">='${since}'`) === "1" && r2.sent === 0, "cron kedua tidak mengirim dobel");
 
     // Portal fotografer
     const f = await (await browser.newContext({ viewport: { width: 430, height: 932 } })).newPage();
@@ -63,13 +62,11 @@ const cron = (key = KEY) => fetch(`${BASE}/api/cron/balance`, { method: "POST", 
     await f.click("button[type=submit]");
     await f.waitForURL(/\/fotografer/);
     await f.goto(`${BASE}/fotografer`);
-    const item = f.locator("[data-testid=balance-followup]");
-    ok(await seen(item), "portal fotografer: daftar Follow-up pelunasan");
-    ok((await item.innerText()).includes(due.toLocaleString("id-ID")), "nominal sisa tampil");
-    const wa = decodeURIComponent(await item.locator("[data-testid=balance-followup-wa]").getAttribute("href"));
-    ok(wa.includes("saya fotografer Fazt") && wa.includes(`/b/${code}?bayar=1#bayar`), "tombol WA follow-up berisi link bayar");
-    await item.locator("a").first().click();
-    ok(await seen(f.locator("[data-testid=session-balance]")), "halaman sesi: banner belum lunas + follow-up");
+    await f.locator("h1").first().waitFor();
+    ok((await f.locator("[data-testid=balance-followups]").count()) === 0, "portal fotografer: tidak ada daftar follow-up pelunasan");
+    await f.goto(`${BASE}/fotografer/sesi/${bid}`);
+    await f.locator("h1").first().waitFor();
+    ok((await f.locator("[data-testid=session-balance]").count()) === 0, "halaman sesi fotografer: tanpa banner tagihan");
 
     // Klien & admin
     const c = await (await browser.newContext()).newPage();
@@ -82,6 +79,10 @@ const cron = (key = KEY) => fetch(`${BASE}/api/cron/balance`, { method: "POST", 
     await a.fill("#password", ADMIN_PASSWORD);
     await a.click("button[type=submit]");
     await a.waitForURL(`${BASE}/admin`);
+    const item = a.locator("[data-testid=balance-followup]", { hasText: due.toLocaleString("id-ID") });
+    ok(await seen(item), "dashboard admin: daftar Follow-up pelunasan + nominal sisa");
+    const wa = decodeURIComponent(await item.locator("[data-testid=balance-followup-wa]").getAttribute("href"));
+    ok(wa.includes("dari Fazt") && wa.includes(`/b/${code}?bayar=1#bayar`), "tombol WA follow-up admin berisi link bayar");
     await a.goto(`${BASE}/admin/bookings/${bid}`);
     ok(await seen(a.locator("[data-testid=balance-auto]", { hasText: "terkirim" })), "admin: status tagihan otomatis terkirim");
     await a.goto(`${BASE}/admin/pembayaran`);
@@ -89,8 +90,9 @@ const cron = (key = KEY) => fetch(`${BASE}/api/cron/balance`, { method: "POST", 
 
     // Lunas → hilang dari follow-up
     sql(`update "Booking" set "paidAmount"=total where id='${bid}'`);
-    await f.goto(`${BASE}/fotografer`);
-    ok(!(await seen(f.locator("[data-testid=balance-followup]", { hasText: due.toLocaleString("id-ID") }), 2000)), "setelah lunas, hilang dari daftar follow-up");
+    await a.goto(`${BASE}/admin`);
+    await a.locator("[data-testid=kpis]").waitFor();
+    ok(!(await seen(a.locator(`[data-testid=balance-followup] a[href*="${bid}"]`), 1500)), "setelah lunas, hilang dari daftar follow-up admin");
     ok(errors.length === 0, "tidak ada error JS " + errors.join(" | "));
     console.log("\nSEMUA UJI PELUNASAN H-7 LOLOS");
   } finally {

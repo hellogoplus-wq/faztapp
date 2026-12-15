@@ -9,7 +9,7 @@ import { isLocale, LOCALE_META, type Locale } from "@/i18n/config";
 import { tr } from "@/i18n/content";
 import { cityName, packageName } from "@/i18n/places";
 
-export type NotifyKind = "bookingCreated" | "paymentReceived" | "proofRejected" | "rescheduleApproved" | "rescheduleRejected" | "galleryReady" | "cancelled" | "referralReward" | "photographerAsk" | "balanceRequest" | "photographerBalance";
+export type NotifyKind = "bookingCreated" | "paymentReceived" | "proofRejected" | "rescheduleApproved" | "rescheduleRejected" | "galleryReady" | "cancelled" | "referralReward" | "photographerAsk" | "balanceRequest";
 
 export const NOTIFY_LABEL: Record<NotifyKind, string> = {
   bookingCreated: "Booking dibuat (invoice & instruksi DP)",
@@ -22,7 +22,6 @@ export const NOTIFY_LABEL: Record<NotifyKind, string> = {
   referralReward: "Kredit ajak teman masuk",
   photographerAsk: "Ke fotografer: sesi baru (terima/tolak) & sesi dibatalkan",
   balanceRequest: "Tagihan pelunasan ke klien (otomatis H-N sebelum sesi + manual dari detail booking)",
-  photographerBalance: "Ke fotografer: minta follow-up pelunasan klien (otomatis H-N sebelum sesi)",
 };
 
 /** Kirim notifikasi email ke klien pemilik booking. Aman dipanggil di mana saja (tidak melempar error). */

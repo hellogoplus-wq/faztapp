@@ -14,8 +14,6 @@ import { UploadDue } from "@/components/staff/upload-due";
 import { liveState } from "@/lib/session";
 import { STATUS_LABEL } from "@/lib/status";
 import { fmtDateTime, waLink } from "@/lib/util";
-import { balanceWaText } from "@/lib/balance";
-import { rupiah } from "@/lib/pricing";
 import { finishSessionAction } from "@/app/admin/actions";
 import { RawFilesPanel } from "@/components/staff/raw-files";
 import { AssignmentRespond } from "@/components/staff/assignment-respond";
@@ -43,8 +41,6 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
     db.colorPreset.findMany({ where: { active: true }, orderBy: { name: "asc" }, select: { id: true, name: true, sourceType: true } }),
     presetForService(b.package.serviceId),
   ]);
-  const payCfg = await getSetting("payments");
-  const balanceBy = new Date(b.startAt.getTime() - payCfg.balanceDays * 86_400_000);
   const canUpload = b.status === "SHOT" || (b.status === "CONFIRMED" && !!b.checkedOutAt);
 
   return (
@@ -67,20 +63,6 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
       )}
       {b.photographerId === me.id && b.photographerStatus === "ACCEPTED" && (
         <p className="rounded-xl bg-emerald-500/10 px-3 py-2 text-sm text-emerald-700" data-testid="session-accepted">✓ Kamu sudah menerima sesi ini.</p>
-      )}
-      {b.status === "CONFIRMED" && b.total > b.paidAmount && b.startAt.getTime() > Date.now() && (
-        <div className="flex flex-wrap items-center gap-3 rounded-2xl border-2 border-rose-500/40 bg-rose-500/5 p-4 text-sm" data-testid="session-balance">
-          <div className="min-w-0 flex-1">
-            <p className="font-semibold">Belum lunas · sisa {rupiah(b.total - b.paidAmount)}</p>
-            <p className="text-muted-foreground">
-              Pelunasan paling lambat {balanceBy.getTime() > Date.now() ? fmtDateTime(balanceBy, b.city.timezone) : "sebelum sesi dimulai"}.
-              {b.balanceReminderAt ? " Tagihan sudah dikirim ke email klien; bantu follow-up." : ""}
-            </p>
-          </div>
-          <Button asChild size="sm" className="rounded-full bg-[#25D366] text-white hover:bg-[#1ebe5b]">
-            <a href={waLink(b.client.phone, balanceWaText(b, payCfg.balanceDays, "fotografer"))} target="_blank" rel="noreferrer"><MessageCircle /> Follow-up pelunasan</a>
-          </Button>
-        </div>
       )}
       <div className="space-y-1.5 rounded-2xl border bg-background p-4 text-sm">
         <p className="flex items-center gap-2"><CalendarDays className="size-4 text-muted-foreground" /> {fmtDateTime(b.startAt, b.city.timezone)}</p>

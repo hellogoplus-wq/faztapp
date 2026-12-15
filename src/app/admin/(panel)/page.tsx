@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowUpRight, CalendarClock, Camera, Clock, Wallet } from "lucide-react";
+import { ArrowUpRight, CalendarClock, Camera, Clock, MessageCircle, Wallet } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { AdminPage, Panel } from "@/components/admin/page";
 import { StatusBadge } from "@/components/admin/status-badge";
@@ -9,6 +9,7 @@ import { cityScope, requirePagePerm } from "@/lib/auth";
 import { onTimeRate } from "@/lib/schedule";
 import { rupiah } from "@/lib/pricing";
 import { fmtDateTime } from "@/lib/util";
+import { balanceFollowUps } from "@/lib/balance";
 import { storage } from "@/lib/storage";
 import { userCan } from "@/lib/auth";
 import { AlertTriangle, Star } from "lucide-react";
@@ -44,6 +45,7 @@ export default async function Dashboard() {
     db.paymentProof.count({ where: { status: "PENDING", booking: scope } }),
     db.rescheduleRequest.count({ where: { status: "PENDING", booking: scope } }),
   ]);
+  const follow = await balanceFollowUps(scope);
   const rate = onTimeRate(published);
   const reviewAgg = await db.review.aggregate({ where: scope.cityId ? { cityId: scope.cityId } : {}, _avg: { rating: true }, _count: { _all: true } });
   const store = userCan(user, "reports.view") ? await storageCheck() : null;
@@ -108,6 +110,35 @@ export default async function Dashboard() {
           </div>
         ))}
       </section>
+
+      {follow.rows.length > 0 && (
+        <Panel
+          title={`Follow-up pelunasan (${follow.rows.length})`}
+          description={`Sesi H-${follow.days} yang belum lunas. Tagihan & link bayar sudah dikirim otomatis ke email klien; sapa klien lewat WhatsApp (pesan sudah berisi link bayar).`}
+          className="border-rose-500/40"
+          data-testid="balance-followups"
+        >
+          <ul className="divide-y">
+            {follow.rows.map(({ b, due, late, wa }) => (
+              <li key={b.id} className="flex flex-wrap items-center gap-3 py-3" data-testid="balance-followup">
+                <Link href={`/admin/bookings/${b.id}`} className="min-w-0 flex-1">
+                  <p className="truncate font-medium">
+                    {b.client.name} · sisa {rupiah(due)}
+                    {late && <span className="ml-2 rounded-full bg-rose-500/15 px-2 py-0.5 text-xs font-semibold text-rose-700">lewat tenggat</span>}
+                  </p>
+                  <p className="truncate text-xs text-muted-foreground">
+                    {fmtDateTime(b.startAt, b.city.timezone)} · {b.city.name} · {b.package.service.name}
+                    {b.photographer ? ` · ${b.photographer.name}` : ""}
+                  </p>
+                </Link>
+                <Button asChild size="sm" className="rounded-full bg-[#25D366] text-white hover:bg-[#1ebe5b]">
+                  <a href={wa} target="_blank" rel="noreferrer" data-testid="balance-followup-wa"><MessageCircle /> Follow-up</a>
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </Panel>
+      )}
 
       <div className="grid gap-6 lg:grid-cols-2">
         <Panel title="Antrian galeri" description="Sesi selesai yang galerinya belum terbit.">

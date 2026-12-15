@@ -1,9 +1,7 @@
 import Link from "next/link";
 import { termsStatus } from "@/lib/partner";
 import { UploadDue } from "@/components/staff/upload-due";
-import { CalendarDays, CalendarRange, ChevronRight, MapPin, MessageCircle, UploadCloud } from "lucide-react";
-import { balanceFollowUps } from "@/lib/balance";
-import { rupiah } from "@/lib/pricing";
+import { CalendarDays, CalendarRange, ChevronRight, MapPin, UploadCloud } from "lucide-react";
 import type { Prisma } from "@prisma/client";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -66,7 +64,7 @@ export default async function PhotographerHome() {
     db.review.aggregate({ where: { photographerId: me.id }, _avg: { rating: true }, _count: { _all: true } }),
   ]);
 
-  const [terms, follow] = await Promise.all([termsStatus(me.id), balanceFollowUps(me.id)]);
+  const terms = await termsStatus(me.id);
   return (
     <div className="space-y-10">
       {terms.needed && (
@@ -107,26 +105,6 @@ export default async function PhotographerHome() {
                 </div>
               </Link>
               <AssignmentRespond bookingId={b.id} compact />
-            </div>
-          ))}
-        </section>
-      )}
-
-      {follow.rows.length > 0 && (
-        <section className="space-y-3" data-testid="balance-followups">
-          <h2 className="flex items-center gap-2 text-2xl">
-            <span className="grid size-7 place-items-center rounded-full bg-rose-500 text-sm font-bold text-white">{follow.rows.length}</span> Follow-up pelunasan
-          </h2>
-          <p className="text-sm text-muted-foreground">Sesi H-{follow.days} yang belum lunas. Tagihan & link bayar sudah dikirim ke email klien. Sapa klien lewat WhatsApp (pesan sudah disiapkan).</p>
-          {follow.rows.map(({ b, due, wa }) => (
-            <div key={b.id} className="flex flex-wrap items-center gap-3 rounded-2xl border-2 border-rose-500/40 bg-rose-500/5 p-4" data-testid="balance-followup">
-              <Link href={`/fotografer/sesi/${b.id}`} className="min-w-0 flex-1">
-                <p className="font-semibold">{b.client.name} · sisa {rupiah(due)}</p>
-                <p className="text-sm text-muted-foreground">{fmtDateTime(b.startAt, b.city.timezone)} · {b.package.service.name}</p>
-              </Link>
-              <Button asChild size="sm" className="rounded-full bg-[#25D366] text-white hover:bg-[#1ebe5b]">
-                <a href={wa} target="_blank" rel="noreferrer" data-testid="balance-followup-wa"><MessageCircle /> Follow-up</a>
-              </Button>
             </div>
           ))}
         </section>

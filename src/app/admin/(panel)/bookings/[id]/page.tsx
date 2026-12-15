@@ -394,7 +394,7 @@ export default async function BookingDetail({ params }: { params: Promise<{ id: 
               {due > 0 && b.status === "CONFIRMED" && (
                 <p className="mt-1 text-xs font-medium" data-testid="balance-auto">
                   {b.balanceReminderAt
-                    ? `✓ Tagihan otomatis H-${payCfg.balanceDays} terkirim ${fmtDateTime(b.balanceReminderAt, tz)} (klien + fotografer diminta follow-up).`
+                    ? `✓ Tagihan otomatis H-${payCfg.balanceDays} terkirim ${fmtDateTime(b.balanceReminderAt, tz)} (admin follow-up via WhatsApp bila belum lunas).`
                     : `⏰ Tagihan otomatis H-${payCfg.balanceDays} akan dikirim ${fmtDateTime(new Date(Math.max(Date.now(), b.startAt.getTime() - payCfg.balanceDays * 86_400_000)), tz)}.`}
                 </p>
               )}
