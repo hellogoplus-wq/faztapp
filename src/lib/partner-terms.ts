@@ -149,5 +149,7 @@ export async function loadPartnerTerms() {
   const { getSetting } = await import("./settings");
   const [rules, fin] = await Promise.all([getSetting("partner"), getSetting("finance")]);
   const commission = fin.commissionType === "PERCENT" ? `${fin.commissionValue}% dari nilai sesi (tanpa pajak)` : `Rp${fin.commissionValue.toLocaleString("id-ID")} per sesi`;
-  return { rules, sections: partnerTerms(rules, commission), summary: SUMMARY(rules) };
+  const rated = (await (await import("./db")).db.photographerRate.count()) > 0;
+  const commissionText = rated ? `sesuai rate per paket di kota sesi (tercantum di menu Pendapatan); bila paket belum diatur: ${commission}` : commission;
+  return { rules, sections: partnerTerms(rules, commissionText), summary: SUMMARY(rules) };
 }

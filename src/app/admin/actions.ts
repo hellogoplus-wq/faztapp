@@ -1351,6 +1351,45 @@ export async function saveFinanceDefaults(_: FormState, f: FormData): Promise<Fo
   }
 }
 
+/** Simpan rate fotografer per paket untuk satu cabang (userId kosong) atau satu fotografer di cabang itu. */
+export async function savePackageRates(_: FormState, f: FormData): Promise<FormState> {
+  try {
+    const cityId = str(f, "cityId");
+    const u = await requirePerm("payments.manage", cityId);
+    const userId = str(f, "userId") || null;
+    const pkgs = f.getAll("pkg").map(String).filter(Boolean);
+    let saved = 0;
+    let cleared = 0;
+    for (const packageId of pkgs) {
+      const type = str(f, `t_${packageId}`);
+      const where = { cityId, packageId, userId };
+      const existing = await db.photographerRate.findFirst({ where });
+      if (!type) {
+        if (existing) {
+          await db.photographerRate.delete({ where: { id: existing.id } });
+          cleared++;
+        }
+        continue;
+      }
+      if (type !== "PERCENT" && type !== "FLAT") return { error: "Jenis rate tidak valid" };
+      const value = num(f, `v_${packageId}`);
+      const addonPercent = num(f, `a_${packageId}`) ?? 0;
+      if (value === null || value < 0 || (type === "PERCENT" && value > 100)) return { error: type === "PERCENT" ? "Rate persen harus 0–100" : "Isi nominal rate per sesi" };
+      if (addonPercent < 0 || addonPercent > 100) return { error: "Persen add-on harus 0–100" };
+      const data = { type, value, addonPercent: type === "FLAT" ? addonPercent : 0 };
+      if (existing) await db.photographerRate.update({ where: { id: existing.id }, data });
+      else await db.photographerRate.create({ data: { ...where, ...data } });
+      saved++;
+    }
+    await audit(u.id, "rate.save", "City", cityId, { userId, saved, cleared });
+    revalidatePath("/admin/keuangan/rate");
+    revalidatePath("/admin/keuangan");
+    return { ok: `Rate ${userId ? "fotografer" : "cabang"} disimpan (${saved} paket${cleared ? `, ${cleared} dikosongkan` : ""}). Sesi yang sudah dicairkan tidak berubah.` };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
 export async function saveUserCommission(_: FormState, f: FormData): Promise<FormState> {
   try {
     const u = await requirePerm("payments.manage");

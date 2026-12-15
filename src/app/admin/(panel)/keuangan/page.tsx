@@ -71,6 +71,7 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
           <Button asChild variant="ghost" size="icon"><Link href={`/admin/keuangan?bulan=${shift(month, -1)}`} aria-label="Bulan sebelumnya"><ChevronLeft /></Link></Button>
           <span className="min-w-36 text-center text-sm font-semibold" data-testid="month">{monthName(month)}</span>
           <Button asChild variant="ghost" size="icon"><Link href={`/admin/keuangan?bulan=${shift(month, 1)}`} aria-label="Bulan berikutnya"><ChevronRight /></Link></Button>
+          {canPay && <Button asChild variant="outline" size="sm" className="ml-2"><Link href="/admin/keuangan/rate" data-testid="rate-link">Rate per paket</Link></Button>}
           <Button asChild variant="outline" size="sm" className="ml-2"><a href={`/api/admin/keuangan?bulan=${month}`}><Download /> CSV</a></Button>
         </div>
       }
@@ -136,7 +137,7 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
         </Panel>
       </div>
 
-      <Panel title="Fotografer" description={`Komisi default: ${ruleLabel(fallback)} dari nilai sesi tanpa pajak. Komisi dihitung saat galeri terbit.`} data-testid="photographer-finance">
+      <Panel title="Fotografer" description={`Komisi default: ${ruleLabel(fallback)} dari nilai sesi tanpa pajak, dipakai bila paket belum punya rate (atur di "Rate per paket"). Komisi dihitung saat galeri terbit.`} data-testid="photographer-finance">
         <div className="overflow-x-auto">
           <Table>
             <TableHeader>

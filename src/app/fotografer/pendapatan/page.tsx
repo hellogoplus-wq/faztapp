@@ -28,7 +28,7 @@ export default async function Earnings() {
     <div className="space-y-8">
       <div>
         <h1 className="text-4xl">Pendapatan</h1>
-        <p className="text-sm text-muted-foreground">Komisi {unpaid.label} per sesi (nilai sesi tanpa pajak). Dihitung setelah galeri terbit ke klien.</p>
+        <p className="text-sm text-muted-foreground">Bayaran {unpaid.label} (rate bisa berbeda per paket & kota). Dihitung setelah galeri terbit ke klien.</p>
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2">
@@ -67,7 +67,7 @@ export default async function Earnings() {
               <li key={r.booking.id} className="flex items-center justify-between gap-3 px-4 py-3">
                 <div className="min-w-0">
                   <p className="truncate font-medium">{r.booking.client.name} · {r.booking.package.service.name}</p>
-                  <p className="text-xs text-muted-foreground">{r.booking.shotAt && fmtDateTime(r.booking.shotAt, r.booking.city.timezone)} · {r.booking.city.name} · nilai {rupiah(r.base)}</p>
+                  <p className="text-xs text-muted-foreground">{r.booking.shotAt && fmtDateTime(r.booking.shotAt, r.booking.city.timezone)} · {r.booking.city.name} · {r.booking.package.name} · {r.rule}</p>
                 </div>
                 <span className="shrink-0 font-semibold tabular-nums">{rupiah(r.amount)}</span>
               </li>

@@ -19,3 +19,30 @@ describe("komisi fotografer", () => {
     expect(ruleLabel(def)).toBe("40%");
   });
 });
+
+import { resolveRule, sessionCommission, resolvedLabel } from "../src/lib/commission";
+
+describe("rate per paket per cabang", () => {
+  const def = { type: "PERCENT" as const, value: 40 };
+  const noUser = { commissionType: null, commissionValue: null };
+  const rates = [
+    { cityId: "mdo", packageId: "p1", userId: null, type: "FLAT", value: 150_000, addonPercent: 50 },
+    { cityId: "mdo", packageId: "p1", userId: "andi", type: "FLAT", value: 200_000, addonPercent: 50 },
+    { cityId: "bali", packageId: "p1", userId: null, type: "PERCENT", value: 35, addonPercent: 0 },
+  ];
+  it("prioritas: fotografer+paket > cabang > komisi umum > default", () => {
+    expect(resolveRule({ cityId: "mdo", packageId: "p1", userId: "andi" }, rates, noUser, def)).toMatchObject({ type: "FLAT", value: 200_000, source: "fotografer-paket" });
+    expect(resolveRule({ cityId: "mdo", packageId: "p1", userId: "budi" }, rates, noUser, def)).toMatchObject({ value: 150_000, source: "cabang-paket" });
+    expect(resolveRule({ cityId: "bali", packageId: "p1", userId: "andi" }, rates, noUser, def)).toMatchObject({ type: "PERCENT", value: 35, source: "cabang-paket" });
+    expect(resolveRule({ cityId: "mdo", packageId: "p2", userId: "budi" }, rates, { commissionType: "FLAT", commissionValue: 120_000 }, def)).toMatchObject({ value: 120_000, source: "fotografer" });
+    expect(resolveRule({ cityId: "mdo", packageId: "p2", userId: "budi" }, rates, noUser, def)).toMatchObject({ value: 40, source: "default" });
+  });
+  it("flat + persen add-on; persen dari seluruh nilai sesi", () => {
+    const flat = resolveRule({ cityId: "mdo", packageId: "p1", userId: "budi" }, rates, noUser, def);
+    expect(sessionCommission({ total: 980_000, taxAmount: 0, addonAmount: 150_000 }, flat)).toBe(225_000);
+    expect(sessionCommission({ total: 830_000, taxAmount: 0, addonAmount: 0 }, flat)).toBe(150_000);
+    expect(resolvedLabel(flat)).toBe("Rp150.000/sesi + 50% add-on");
+    const pct = resolveRule({ cityId: "bali", packageId: "p1", userId: "x" }, rates, noUser, def);
+    expect(sessionCommission({ total: 1_110_000, taxAmount: 110_000, addonAmount: 100_000 }, pct)).toBe(350_000);
+  });
+});

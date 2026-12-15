@@ -1,7 +1,7 @@
 import "server-only";
 import type { Prisma } from "@prisma/client";
 import { db } from "./db";
-import { EARNING_STATUSES, commissionFor, ruleLabel, ruleOf, sessionBase, type Rule } from "./commission";
+import { EARNING_STATUSES, resolveRule, resolvedLabel, ruleLabel, ruleOf, sessionBase, sessionCommission, type PackageRate, type Rule } from "./commission";
 import { getSetting } from "./settings";
 
 export async function defaultRule(): Promise<Rule> {
@@ -9,23 +9,53 @@ export async function defaultRule(): Promise<Rule> {
   return { type: f.commissionType, value: f.commissionValue };
 }
 
+/** Rate per paket (cabang + khusus fotografer). Tanpa userIds = semua. */
+export async function loadRates(userIds?: string[]): Promise<PackageRate[]> {
+  return db.photographerRate.findMany({
+    where: userIds ? { OR: [{ userId: null }, { userId: { in: userIds } }] } : {},
+    select: { cityId: true, packageId: true, userId: true, type: true, value: true, addonPercent: true },
+  });
+}
+
+/** Nilai add-on sesi (tambah waktu, biaya tambahan): semua item selain paket. */
+export const addonAmount = (items: { kind: string; amount: number }[]) => items.filter((i) => i.kind !== "PACKAGE").reduce((s, i) => s + i.amount, 0);
+
+/** Komisi satu sesi untuk fotografernya sesuai rate paket/cabang. */
+export function commissionOf(
+  b: { cityId: string; packageId: string; total: number; taxAmount: number; items: { kind: string; amount: number }[] },
+  userId: string,
+  user: { commissionType: string | null; commissionValue: number | null },
+  rates: PackageRate[],
+  fallback: Rule,
+) {
+  const rule = resolveRule({ cityId: b.cityId, packageId: b.packageId, userId }, rates, user, fallback);
+  return { rule, label: resolvedLabel(rule), amount: sessionCommission({ total: b.total, taxAmount: b.taxAmount, addonAmount: addonAmount(b.items) }, rule) };
+}
+
 /** Sesi yang sudah menghasilkan komisi tapi belum masuk pencairan mana pun. */
 export async function unpaidEarnings(userId: string) {
-  const [user, fallback] = await Promise.all([
+  const [user, fallback, rates] = await Promise.all([
     db.user.findUniqueOrThrow({ where: { id: userId }, select: { commissionType: true, commissionValue: true } }),
     defaultRule(),
+    loadRates([userId]),
   ]);
   const rule = ruleOf(user, fallback);
   const bookings = await db.booking.findMany({
     where: { photographerId: userId, status: { in: [...EARNING_STATUSES] }, payoutItem: null },
     orderBy: { shotAt: "asc" },
-    include: { client: { select: { name: true } }, city: { select: { name: true, timezone: true } }, package: { include: { service: true } } },
+    include: {
+      client: { select: { name: true } },
+      city: { select: { name: true, timezone: true } },
+      package: { include: { service: true } },
+      items: { select: { kind: true, amount: true } },
+    },
   });
   const rows = bookings.map((b) => {
-    const base = sessionBase(b);
-    return { booking: b, base, amount: commissionFor(base, rule) };
+    const c = commissionOf(b, userId, user, rates, fallback);
+    return { booking: b, base: sessionBase(b), amount: c.amount, rule: c.label, source: c.rule.source };
   });
-  return { rule, label: ruleLabel(rule), rows, total: rows.reduce((s, r) => s + r.amount, 0) };
+  const perPackage = rates.some((r) => r.userId === userId || r.userId === null);
+  return { rule, label: perPackage ? "sesuai rate paket" : ruleLabel(rule), rows, total: rows.reduce((s, r) => s + r.amount, 0) };
 }
 
 /** Buat pencairan dari semua sesi yang belum dibayar. Dipakai fotografer (ajukan) dan admin (bayar langsung). */
@@ -52,7 +82,7 @@ export async function createPayout(userId: string, opts: { paidBy?: string; refe
         decidedAt: opts.paidBy ? new Date() : null,
         decidedById: opts.paidBy ?? null,
         // bookingId unik di PayoutItem: sesi yang sama tidak bisa dibayar dua kali (transaksi gagal jika bentrok).
-        items: { create: rows.map((r) => ({ bookingId: r.booking.id, base: r.base, amount: r.amount, rule: label })) },
+        items: { create: rows.map((r) => ({ bookingId: r.booking.id, base: r.base, amount: r.amount, rule: r.rule || label })) },
       },
     });
   });
@@ -76,17 +106,27 @@ export type MonthReport = Awaited<ReturnType<typeof monthReport>>;
 export async function monthReport(month: string, scope: { cityId?: { in: string[] } }) {
   const { start, end } = monthRange(month);
   const bookingScope: Prisma.BookingWhereInput = scope;
-  const [payments, sessions, created, outstanding, cities, users, fallback, payouts] = await Promise.all([
+  const [payments, sessions, created, outstanding, cities, users, fallback, rates, payouts] = await Promise.all([
     db.payment.findMany({ where: { paidAt: { gte: start, lt: end }, booking: bookingScope }, include: { booking: { select: { cityId: true, code: true } } } }),
     db.booking.findMany({
       where: { ...bookingScope, status: { in: [...EARNING_STATUSES] }, shotAt: { gte: start, lt: end } },
-      select: { id: true, cityId: true, photographerId: true, total: true, taxAmount: true, payoutItem: { select: { amount: true, payout: { select: { status: true } } } } },
+      select: {
+        id: true,
+        cityId: true,
+        packageId: true,
+        photographerId: true,
+        total: true,
+        taxAmount: true,
+        items: { select: { kind: true, amount: true } },
+        payoutItem: { select: { amount: true, payout: { select: { status: true } } } },
+      },
     }),
     db.booking.aggregate({ where: { ...bookingScope, createdAt: { gte: start, lt: end }, status: { not: "CANCELLED" } }, _sum: { discountAmount: true, total: true }, _count: { _all: true } }),
     db.booking.findMany({ where: { ...bookingScope, status: { notIn: ["CANCELLED", "COMPLETED"] } }, select: { total: true, paidAmount: true } }),
     db.city.findMany({ where: scope.cityId ? { id: { in: scope.cityId.in } } : {}, orderBy: { name: "asc" } }),
     db.user.findMany({ select: { id: true, name: true, commissionType: true, commissionValue: true, bankName: true, bankAccount: true, bankHolder: true } }),
     defaultRule(),
+    loadRates(),
     db.payout.findMany({ where: { decidedAt: { gte: start, lt: end }, status: "PAID" }, select: { amount: true } }),
   ]);
   const userById = Object.fromEntries(users.map((u) => [u.id, u]));
@@ -98,7 +138,8 @@ export async function monthReport(month: string, scope: { cityId?: { in: string[
   const comm = sessions.map((b) => {
     const base = sessionBase(b);
     const u = b.photographerId ? userById[b.photographerId] : null;
-    const amount = b.payoutItem ? b.payoutItem.amount : u ? commissionFor(base, ruleOf(u, fallback)) : 0;
+    // Sudah dicairkan → pakai angka yang dibekukan; belum → hitung dari rate paket/cabang saat ini.
+    const amount = b.payoutItem ? b.payoutItem.amount : u && b.photographerId ? commissionOf(b, b.photographerId, u, rates, fallback).amount : 0;
     return { ...b, base, commission: amount, paid: b.payoutItem?.payout.status === "PAID" };
   });
   const perCity = cities.map((c) => ({
@@ -116,7 +157,7 @@ export async function monthReport(month: string, scope: { cityId?: { in: string[
     return {
       id,
       name: u?.name ?? "–",
-      rule: ruleLabel(ruleOf(u ?? { commissionType: null, commissionValue: null }, fallback)),
+      rule: rates.some((r) => r.userId === id) ? "rate paket khusus" : rates.length ? "rate paket cabang" : ruleLabel(ruleOf(u ?? { commissionType: null, commissionValue: null }, fallback)),
       sessions: mine.length,
       sessionValue: mine.reduce((s, b) => s + b.base, 0),
       commission: mine.reduce((s, b) => s + b.commission, 0),

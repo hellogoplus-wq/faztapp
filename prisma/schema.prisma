@@ -51,6 +51,7 @@ model City {
   updatedAt           DateTime @updatedAt
 
   prices    Price[]
+  photographerRates PhotographerRate[]
   blocks    TimeBlock[]
   coupons   Coupon[]
   bookings  Booking[]
@@ -88,6 +89,7 @@ model Package {
   sort           Int       @default(0)
   service        Service   @relation(fields: [serviceId], references: [id], onDelete: Cascade)
   prices         Price[]
+  photographerRates PhotographerRate[]
   bookings       Booking[]
 }
 
@@ -159,6 +161,7 @@ model User {
   commissionType      String? // PERCENT | FLAT
   commissionValue     Int? // persen (0–100) atau Rupiah per sesi
   payouts             Payout[]            @relation("PayoutUser")
+  photographerRates   PhotographerRate[]
   // Persetujuan Syarat & Ketentuan Mitra Fotografer (versi terakhir yang disetujui).
   termsVersion        String?
   termsAcceptedAt     DateTime?
@@ -810,4 +813,23 @@ model PhotographerApplication {
 
   @@index([status, createdAt])
   @@index([email])
+}
+
+/// Rate fotografer per paket di satu cabang (kota). userId kosong = rate cabang; terisi = khusus fotografer itu.
+/// Prioritas: fotografer+paket+kota → paket+kota (cabang) → komisi umum fotografer → default Keuangan.
+model PhotographerRate {
+  id           String   @id @default(cuid())
+  cityId       String
+  packageId    String
+  userId       String?
+  type         String // PERCENT | FLAT
+  value        Int // persen 0–100 atau Rupiah per sesi
+  addonPercent Int      @default(0) // untuk FLAT: % dari add-on (tambah waktu, biaya tambahan) yang ikut ke fotografer
+  updatedAt    DateTime @updatedAt
+  city         City     @relation(fields: [cityId], references: [id], onDelete: Cascade)
+  package      Package  @relation(fields: [packageId], references: [id], onDelete: Cascade)
+  user         User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([cityId, packageId, userId])
+  @@index([userId])
 }
