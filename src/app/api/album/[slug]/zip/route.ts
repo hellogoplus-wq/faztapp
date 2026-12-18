@@ -2,7 +2,7 @@ import { PassThrough, Readable } from "node:stream";
 import archiver from "archiver";
 import { db } from "@/lib/db";
 import { storage } from "@/lib/storage";
-import { canDownloadAlbum } from "@/lib/album";
+import { canDownloadAlbum, canViewAlbum } from "@/lib/album";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
@@ -15,7 +15,7 @@ export async function GET(_: Request, ctx: { params: Promise<{ slug: string }> }
     include: { items: { where: { active: true }, orderBy: [{ sort: "asc" }, { createdAt: "asc" }] } },
   });
   if (!album) return new Response("Not found", { status: 404 });
-  if (!(await canDownloadAlbum(album))) return new Response("Butuh password album", { status: 401 });
+  if (!(await canViewAlbum(album)) || !(await canDownloadAlbum(album))) return new Response("Butuh password album", { status: 401 });
   const items = album.items.filter((i) => i.origKey);
   if (items.length === 0) return new Response("Tidak ada foto", { status: 404 });
 

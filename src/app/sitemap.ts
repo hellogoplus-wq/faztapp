@@ -19,7 +19,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     db.price.findFirst({ orderBy: { updatedAt: "desc" }, select: { updatedAt: true } }),
     db.faq.findFirst({ orderBy: { createdAt: "desc" }, select: { createdAt: true } }),
     db.promo.findFirst({ orderBy: { createdAt: "desc" }, select: { createdAt: true } }),
-    db.portfolioAlbum.findMany({ where: { active: true, items: { some: { active: true } } }, select: { slug: true, updatedAt: true } }),
+    db.portfolioAlbum.findMany({ where: { active: true, internal: false, items: { some: { active: true } } }, select: { slug: true, updatedAt: true } }),
   ]);
   const now = new Date();
   return [

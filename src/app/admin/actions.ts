@@ -768,6 +768,11 @@ export async function saveAlbum(_: FormState, f: FormData): Promise<FormState> {
     if (ed && !/^\d{4}-\d{2}-\d{2}$/.test(ed)) return { error: "Tanggal acara tidak valid" };
     const pw = str(f, "downloadPassword");
     if (pw && pw.length < 4) return { error: "Password download minimal 4 karakter" };
+    const internal = f.get("internal") === "on";
+    const vpw = str(f, "viewPassword");
+    if (vpw && vpw.length < 4) return { error: "Password lihat album minimal 4 karakter" };
+    const had = id ? await db.portfolioAlbum.findUnique({ where: { id }, select: { viewHash: true } }) : null;
+    if (internal && !vpw && !had?.viewHash) return { error: "Album internal wajib punya password lihat album" };
     const data = {
       title,
       slug,
@@ -776,7 +781,9 @@ export async function saveAlbum(_: FormState, f: FormData): Promise<FormState> {
       serviceId: str(f, "serviceId") || null,
       cityId: str(f, "cityId") || null,
       eventDate: ed ? new Date(`${ed}T00:00:00Z`) : null,
-      featured: f.get("featured") === "on",
+      featured: !internal && f.get("featured") === "on",
+      internal,
+      ...(internal ? (vpw ? { viewHash: await hashPassword(vpw) } : {}) : { viewHash: null }),
       active: f.get("active") === "on",
       sort: num(f, "sort") ?? 0,
       i18n: i18nFromForm(f, ["title", "subtitle", "story"]) ?? Prisma.DbNull,
@@ -785,12 +792,12 @@ export async function saveAlbum(_: FormState, f: FormData): Promise<FormState> {
     const album = id ? await db.portfolioAlbum.update({ where: { id }, data }) : await db.portfolioAlbum.create({ data });
     // Layanan/kota album juga dipakai untuk filter foto-fotonya.
     await db.portfolioItem.updateMany({ where: { albumId: album.id }, data: { serviceId: album.serviceId, cityId: album.cityId } });
-    await audit(u.id, id ? "album.update" : "album.create", "PortfolioAlbum", album.id, { passwordChanged: !!pw });
+    await audit(u.id, id ? "album.update" : "album.create", "PortfolioAlbum", album.id, { passwordChanged: !!pw, internal, viewPasswordChanged: !!vpw });
     revalidatePath("/admin/portfolio");
     revalidatePath(`/admin/portfolio/album/${album.id}`);
     revalidatePath("/");
     if (!id) createdId = album.id;
-    else return { ok: pw ? "Album & password download tersimpan" : "Album tersimpan" };
+    else return { ok: vpw ? "Album & password lihat tersimpan" : pw ? "Album & password download tersimpan" : "Album tersimpan" };
   } catch (e) {
     return fail(e);
   }

@@ -4,7 +4,7 @@ import { useActionState, useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ChevronLeft, ChevronRight, Download, Lock, X } from "lucide-react";
 import { useI18n } from "@/i18n/client";
-import { unlockAlbum } from "./actions";
+import { unlockAlbum, unlockAlbumView } from "./actions";
 
 type P = { id: string; width: number; height: number };
 
@@ -97,6 +97,30 @@ export function AlbumDownload({ albumId, slug, unlocked }: { albumId: string; sl
       </div>
       {state?.error && <p className="mt-2 text-sm text-destructive" role="alert">{state.error}</p>}
       <p className="mt-2 text-xs text-muted-foreground">{t("album.dlHint")}</p>
+    </form>
+  );
+}
+
+/** Layar kunci album internal: password untuk melihat foto. */
+export function AlbumViewLock({ albumId }: { albumId: string }) {
+  const { t } = useI18n();
+  const router = useRouter();
+  const [state, action, pending] = useActionState(unlockAlbumView.bind(null, albumId), null);
+  useEffect(() => {
+    if (state?.ok) router.refresh();
+  }, [state, router]);
+  return (
+    <form action={action} className="mx-auto w-full max-w-md rounded-3xl border bg-paper p-6 text-center shadow-sm" data-testid="album-view-lock">
+      <span className="mx-auto grid size-12 place-items-center rounded-full bg-primary/10 text-primary"><Lock className="size-5" /></span>
+      <p className="mt-3 text-xl font-semibold">{t("album.privTitle")}</p>
+      <p className="mt-1 text-sm text-muted-foreground">{t("album.privLocked")}</p>
+      <div className="mt-4 flex flex-col gap-2">
+        <input type="password" name="password" required autoFocus autoComplete="off" placeholder={t("album.dlPassword")} aria-label={t("album.dlPassword")} className="h-11 rounded-full border bg-background px-4 text-sm outline-none focus:ring-2 focus:ring-primary/30" />
+        <button type="submit" disabled={pending} className="h-11 rounded-full bg-primary px-5 text-sm font-semibold text-primary-foreground hover:bg-primary/90 disabled:opacity-60">
+          {t("album.privUnlock")}
+        </button>
+      </div>
+      {state?.error && <p className="mt-2 text-sm text-destructive" role="alert">{state.error}</p>}
     </form>
   );
 }

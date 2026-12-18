@@ -9,6 +9,7 @@ import { requirePagePerm } from "@/lib/auth";
 import { deleteAlbum, deletePortfolioItem, setAlbumCover } from "../../../../actions";
 import { AlbumForm } from "../../album-form";
 import { AlbumUploader } from "../../album-uploader";
+import { CopyLink } from "@/components/admin/copy-link";
 
 export default async function AlbumAdmin({ params }: { params: Promise<{ id: string }> }) {
   await requirePagePerm("portfolio.manage");
@@ -23,7 +24,7 @@ export default async function AlbumAdmin({ params }: { params: Promise<{ id: str
   return (
     <AdminPage
       title={a.title}
-      description={`${a.items.length} foto · /portfolio/album/${a.slug}${a.active ? "" : " · nonaktif"}`}
+      description={`${a.items.length} foto · /portfolio/album/${a.slug}${a.internal ? " · internal (tidak tampil di landing/portfolio)" : ""}${a.active ? "" : " · nonaktif"}`}
       actions={
         <div className="flex gap-2">
           <Button asChild variant="ghost" size="sm"><Link href="/admin/portfolio"><ArrowLeft /> Portfolio</Link></Button>
@@ -31,6 +32,15 @@ export default async function AlbumAdmin({ params }: { params: Promise<{ id: str
         </div>
       }
     >
+      {a.internal && (
+        <Panel title="Bagikan album internal" description="Kirim link ini bersama password lihat album. Album tidak muncul di landing page, /portfolio, maupun Google." data-testid="album-share">
+          <div className="flex flex-wrap items-center gap-2">
+            <code className="rounded-lg bg-muted px-3 py-2 text-sm">{`${process.env.APP_URL ?? ""}/portfolio/album/${a.slug}`}</code>
+            <CopyLink text={`${process.env.APP_URL ?? ""}/portfolio/album/${a.slug}`} />
+          </div>
+          {!a.viewHash && <p className="mt-2 text-sm font-medium text-destructive">Belum ada password lihat album, isi di Detail album.</p>}
+        </Panel>
+      )}
       <Panel title="Foto album">
         <AlbumUploader albumId={a.id} startSort={a.items.length} />
         {a.items.length > 0 && (

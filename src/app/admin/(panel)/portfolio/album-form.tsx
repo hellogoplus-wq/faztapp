@@ -19,6 +19,8 @@ type A = {
   active: boolean;
   sort: number;
   downloadHash: string | null;
+  internal: boolean;
+  viewHash: string | null;
   i18n: unknown;
 };
 
@@ -72,6 +74,23 @@ export function AlbumForm({ a, services, cities }: { a?: A; services: { id: stri
         </p>
         {a?.downloadHash && <p className="mt-1 text-xs font-semibold text-emerald-700" data-testid="album-pw-on">● Password download aktif</p>}
       </div>
+      <div className="rounded-xl border border-primary/30 bg-primary/5 p-3" data-testid="album-internal-box">
+        <Check label="Album internal (tidak tampil di landing page, /portfolio & Google; dibagikan lewat link + password)" name="internal" defaultChecked={a?.internal ?? false} />
+        <div className="mt-3 grid gap-3 sm:grid-cols-2">
+          <F
+            label={a?.viewHash ? "Ganti password lihat album" : "Password lihat album"}
+            name="viewPassword"
+            type="text"
+            autoComplete="off"
+            placeholder={a?.viewHash ? "Kosongkan = tetap pakai password lama" : "mis. internal-fazt-2026"}
+          />
+          <p className="self-end pb-2 text-xs text-muted-foreground">Wajib untuk album internal. Bisa sama atau beda dengan password download.</p>
+        </div>
+        <p className="mt-2 text-xs text-muted-foreground">
+          Siapa pun yang membuka link harus memasukkan password ini dulu untuk melihat foto (berlaku 7 hari per browser). Tim yang login admin bisa langsung melihat. Ganti password = akses lama gugur.
+        </p>
+        {a?.internal && a.viewHash && <p className="mt-1 text-xs font-semibold text-primary" data-testid="album-view-pw-on">● Album internal, password lihat aktif</p>}
+      </div>
       <TranslationFields
         idPrefix={`album-${a?.id ?? "new"}`}
         value={a?.i18n}
@@ -82,8 +101,8 @@ export function AlbumForm({ a, services, cities }: { a?: A; services: { id: stri
         ]}
       />
       <div className="flex flex-wrap gap-5">
-        <Check label="Tampilkan di landing page" name="featured" defaultChecked={a?.featured ?? true} />
-        <Check label="Aktif (publik)" name="active" defaultChecked={a?.active ?? true} />
+        <Check label="Tampilkan di landing page (album publik)" name="featured" defaultChecked={a?.featured ?? true} />
+        <Check label="Aktif (link bisa dibuka)" name="active" defaultChecked={a?.active ?? true} />
       </div>
     </ActionForm>
   );

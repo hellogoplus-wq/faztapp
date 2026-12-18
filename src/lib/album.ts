@@ -17,8 +17,39 @@ function secret() {
   return s;
 }
 
-function sign(albumId: string, downloadHash: string) {
-  return createHmac("sha256", secret()).update(`album:${albumId}:${downloadHash}`).digest("base64url");
+const VIEW_PREFIX = "fazt_albumv_";
+
+function sign(albumId: string, downloadHash: string, scope = "album") {
+  return createHmac("sha256", secret()).update(`${scope}:${albumId}:${downloadHash}`).digest("base64url");
+}
+
+async function hasCookie(name: string, want: string) {
+  const got = (await cookies()).get(name)?.value;
+  if (!got) return false;
+  const a = Buffer.from(got);
+  const b = Buffer.from(want);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+/** Album internal: setelah password lihat benar, cookie bertanda tangan 7 hari (ganti password = akses lama gugur). */
+export async function grantAlbumView(albumId: string, viewHash: string) {
+  (await cookies()).set(VIEW_PREFIX + albumId, sign(albumId, viewHash, "albumv"), {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    maxAge: MAX_AGE,
+    path: "/",
+  });
+}
+
+/** Boleh melihat foto album? Tanpa password lihat: ya. Berpassword: cookie benar, atau staf portfolio yang login. */
+export async function canViewAlbum(album: { id: string; viewHash: string | null }) {
+  if (!album.viewHash) return true;
+  if (await hasCookie(VIEW_PREFIX + album.id, sign(album.id, album.viewHash, "albumv"))) return true;
+  const { currentUser } = await import("./auth");
+  const { can } = await import("./permissions");
+  const me = await currentUser();
+  return !!me && can(me.grants, "portfolio.manage");
 }
 
 export async function grantAlbumDownload(albumId: string, downloadHash: string) {
@@ -34,12 +65,7 @@ export async function grantAlbumDownload(albumId: string, downloadHash: string) 
 /** Apakah pengunjung ini sudah membuka download album (password benar). */
 export async function canDownloadAlbum(album: { id: string; downloadHash: string | null }) {
   if (!album.downloadHash) return false;
-  const got = (await cookies()).get(COOKIE_PREFIX + album.id)?.value;
-  if (!got) return false;
-  const want = sign(album.id, album.downloadHash);
-  const a = Buffer.from(got);
-  const b = Buffer.from(want);
-  return a.length === b.length && timingSafeEqual(a, b);
+  return hasCookie(COOKIE_PREFIX + album.id, sign(album.id, album.downloadHash));
 }
 
 // Batas percobaan password per IP + album (in-memory; cukup untuk satu instance).
@@ -96,6 +122,7 @@ export async function publicAlbums(opts: { featured?: boolean; serviceSlug?: str
   const rows = await db.portfolioAlbum.findMany({
     where: {
       active: true,
+      internal: false,
       items: { some: { active: true } },
       ...(opts.featured ? { featured: true } : {}),
       ...(opts.serviceSlug ? { service: { slug: opts.serviceSlug } } : {}),

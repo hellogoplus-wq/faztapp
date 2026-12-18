@@ -31,7 +31,7 @@ export default async function PortfolioAdmin() {
       description="Tampil di landing page, halaman /portfolio, dan halaman kota: foto upload manual + foto dari galeri klien yang mengizinkan (otomatis masuk portfolio kota sesinya)."
       actions={<Button asChild variant="outline" size="sm"><Link href="/portfolio" target="_blank"><ExternalLink /> Lihat halaman</Link></Button>}
     >
-      <Panel title={`Album (${albums.length})`} description="Satu album = satu cerita (wedding, prewed, dll.). Tampil sebagai kartu di landing & /portfolio, dibuka jadi galeri lengkap. Download file asli pakai password per album. Terpisah dari galeri booking klien.">
+      <Panel title={`Album (${albums.length})`} description="Satu album = satu cerita (wedding, prewed, dll.). Tampil sebagai kartu di landing & /portfolio, dibuka jadi galeri lengkap. Download file asli pakai password per album. Album internal tidak tampil di mana pun dan hanya bisa dibuka lewat link + password. Terpisah dari galeri booking klien.">
         {albums.length > 0 && (
           <ul className="mb-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3" data-testid="album-list">
             {albums.map((a) => {
@@ -43,7 +43,7 @@ export default async function PortfolioAdmin() {
                     <span className="min-w-0">
                       <span className="block truncate font-semibold">{a.title}</span>
                       <span className="block text-xs text-muted-foreground">
-                        {a._count.items} foto{a.downloadHash ? " · 🔒 download" : ""}{a.featured ? " · landing" : ""}{a.active ? "" : " · nonaktif"}
+                        {a._count.items} foto{a.internal ? " · 🔐 internal" : ""}{a.downloadHash ? " · 🔒 download" : ""}{a.featured && !a.internal ? " · landing" : ""}{a.active ? "" : " · nonaktif"}
                       </span>
                     </span>
                   </Link>
