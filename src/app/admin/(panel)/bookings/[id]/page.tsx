@@ -21,7 +21,7 @@ import { fmtDateTime, waLink } from "@/lib/util";
 import { balanceDueAt, balanceNoticeAt, balanceWaText } from "@/lib/balance";
 import { bookingBriefText, photographerIntroText } from "@/lib/photographer-wa";
 import { cn } from "@/lib/utils";
-import { requestBalance, addPayment, assignPhotographer, decideReschedule, deleteBooking, deleteGallery, deletePayment, deletePhoto, reviewProof, setBookingStatus, togglePortfolioPhoto } from "../../../actions";
+import { requestBalance, deleteExtraItem, addPayment, assignPhotographer, decideReschedule, deleteBooking, deleteGallery, deletePayment, deletePhoto, reviewProof, setBookingStatus, togglePortfolioPhoto } from "../../../actions";
 import { Textarea } from "@/components/ui/textarea";
 import { RawFilesPanel } from "@/components/staff/raw-files";
 import { ConfirmButton } from "@/components/admin/confirm-button";
@@ -317,7 +317,23 @@ export default async function BookingDetail({ params }: { params: Promise<{ id: 
         <Panel title="Pembayaran">
           <dl className="divide-y text-sm">
             {b.items.map((i) => (
-              <div key={i.id} className="flex justify-between gap-3 py-2"><dt>{i.name}</dt><dd className="tabular-nums">{rupiah(i.amount)}</dd></div>
+              <div key={i.id} className="flex justify-between gap-3 py-2" data-testid={i.kind === "EXTRA" ? "extra-item" : undefined}>
+                <dt>{i.name}{i.kind === "EXTRA" && <span className="ml-1.5 text-xs text-muted-foreground">(biaya tambahan)</span>}</dt>
+                <dd className="flex items-start gap-2 tabular-nums">
+                  {rupiah(i.amount)}
+                  {i.kind === "EXTRA" && can("payments.manage") && (
+                    <form action={deleteExtraItem.bind(null, i.id)}>
+                      <ConfirmButton
+                        message={`Hapus biaya tambahan "${i.name}" ${rupiah(i.amount)}? Total & sisa tagihan dihitung ulang, link bayar lama dengan nominal lama dibatalkan.`}
+                        className="rounded p-0.5 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                        aria-label={`Hapus biaya ${i.name}`}
+                      >
+                        <Trash2 className="size-3.5" />
+                      </ConfirmButton>
+                    </form>
+                  )}
+                </dd>
+              </div>
             ))}
             {b.discountAmount > 0 && (
               <div className="flex justify-between gap-3 py-2 text-emerald-700 dark:text-emerald-400"><dt>Diskon{b.coupon ? ` (${b.coupon.code})` : b.referralCode ? ` (kode teman ${b.referralCode})` : ""}</dt><dd className="tabular-nums">−{rupiah(b.discountAmount)}</dd></div>

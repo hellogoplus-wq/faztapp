@@ -135,6 +135,24 @@ const callback = async (body, sig) => {
   ok(sql(`select count(*) from "BookingItem" i join "Booking" b on b.id=i."bookingId" where b.code='${code}' and i.kind='EXTRA' and i.name='Transport ke Bunaken'`) === "1", "item 'Transport ke Bunaken' tercatat di booking");
   for (let i = 0; i < 30 && !sql(`select id from "EmailLog" where "to"='${email}' and kind='balanceRequest' limit 1`); i++) await new Promise((r) => setTimeout(r, 300));
   ok(!!sql(`select id from "EmailLog" where "to"='${email}' and kind='balanceRequest' limit 1`), "email tagihan pelunasan terkirim ke klien");
+  // Salah klik: kirim lagi dengan biaya yang sama → ditolak, tidak dobel.
+  await owner.reload();
+  await bal.locator("#extraName").fill("Transport ke Bunaken");
+  await bal.locator("#extraAmount").fill("150000");
+  await bal.getByRole("button", { name: /kirim tagihan/i }).click();
+  ok(await toast(owner, "baru saja ditambahkan"), "biaya yang sama dikirim dua kali → ditolak");
+  ok(sql(`select count(*) from "BookingItem" i join "Booking" b on b.id=i."bookingId" where b.code='${code}' and i.kind='EXTRA'`) === "1", "biaya tambahan tidak dobel");
+  // Biaya dobel yang sudah terlanjur masuk → bisa dihapus, total dihitung ulang.
+  const bidX = sql(`select id from "Booking" where code='${code}'`);
+  sql(`insert into "BookingItem"(id,"bookingId",kind,"refId",name,qty,"unitPrice",amount) values ('x${Date.now()}','${bidX}','EXTRA','uji','Overtime dobel',1,50000,50000)`);
+  sql(`update "Booking" set total=total+50000, subtotal=subtotal+50000 where id='${bidX}'`);
+  await owner.reload();
+  const dupRow = owner.locator("[data-testid=extra-item]", { hasText: "Overtime dobel" });
+  ok(await seen(dupRow), "biaya tambahan tampil dengan tombol hapus");
+  owner.once("dialog", (d) => d.accept());
+  await dupRow.getByRole("button", { name: /Hapus biaya/ }).click();
+  for (let i = 0; i < 30 && sql(`select count(*) from "BookingItem" where "bookingId"='${bidX}' and name='Overtime dobel'`) !== "0"; i++) await new Promise((r) => setTimeout(r, 300));
+  ok(sql(`select total from "Booking" where id='${bidX}'`) === taxed, `hapus biaya dobel: total kembali ${taxed}`);
   await owner.reload();
   const wa = await owner.locator("[data-testid=balance-wa]").getAttribute("href");
   ok(decodeURIComponent(wa).includes(`/b/${code}?bayar=1#bayar`) && decodeURIComponent(wa).includes("Sisa pelunasan"), "tombol WhatsApp berisi sisa tagihan & link bayar");

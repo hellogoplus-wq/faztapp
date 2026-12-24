@@ -638,6 +638,31 @@ export async function deleteCoupon(id: string) {
 }
 
 /** Hapus pembayaran yang salah input (khusus izin payments.delete, bawaan hanya Owner). */
+/** Hapus biaya tambahan (EXTRA) yang salah input: total dihitung ulang, invoice online yang nominalnya tak cocok dibatalkan. */
+export async function deleteExtraItem(itemId: string) {
+  const item = await db.bookingItem.findUnique({ where: { id: itemId }, include: { booking: true } });
+  if (!item || item.kind !== "EXTRA") return;
+  const b = item.booking;
+  const u = await requirePerm("payments.manage", b.cityId);
+  const { quote } = await import("@/lib/pricing");
+  const rest = await db.bookingItem.findMany({ where: { bookingId: b.id, NOT: { id: item.id } } });
+  const q = quote(
+    rest.map((i) => i.amount),
+    { enabled: !!b.taxName, name: b.taxName ?? "", rateBp: b.taxRateBp, inclusive: b.taxInclusive },
+    0,
+    b.discountAmount,
+  );
+  await db.$transaction([
+    db.bookingItem.delete({ where: { id: item.id } }),
+    db.booking.update({ where: { id: b.id }, data: { subtotal: q.subtotal, taxAmount: q.taxAmount, total: q.total } }),
+  ]);
+  const due = q.total - b.paidAmount;
+  await db.onlinePayment.updateMany({ where: { bookingId: b.id, status: "PENDING", amount: { not: Math.max(0, due) } }, data: { status: "EXPIRED" } });
+  await audit(u.id, "booking.extra.delete", "Booking", b.id, { name: item.name, amount: item.amount, totalBefore: b.total, totalAfter: q.total });
+  revalidatePath(`/admin/bookings/${b.id}`);
+  revalidatePath(`/b/${b.code}`);
+}
+
 export async function deletePayment(paymentId: string) {
   const p = await db.payment.findUnique({ where: { id: paymentId }, include: { booking: true } });
   if (!p) return;
@@ -718,6 +743,10 @@ export async function requestBalance(_: FormState, f: FormData): Promise<FormSta
     if (extraAmount < 0) return { error: "Biaya tambahan tidak boleh negatif" };
     if (extraAmount > 0 && !extraName) return { error: "Isi keterangan biaya tambahan (mis. Transport ke Bunaken)" };
     if (extraAmount > 0) {
+      // Cegah dobel karena klik dua kali / kirim ulang: biaya yang sama persis dalam 10 menit terakhir.
+      const dup = await db.bookingItem.findFirst({ where: { bookingId: b.id, kind: "EXTRA", name: extraName, amount: extraAmount } });
+      const recent = dup && (await db.auditLog.findFirst({ where: { action: "payment.request", entityId: b.id, createdAt: { gte: new Date(Date.now() - 10 * 60_000) } } }));
+      if (recent) return { error: `Biaya "${extraName}" ${rupiah(extraAmount)} baru saja ditambahkan. Kosongkan biaya tambahan untuk kirim ulang tagihan, atau hapus biaya yang dobel di panel Pembayaran.` };
       const { quote } = await import("@/lib/pricing");
       const items = await db.bookingItem.findMany({ where: { bookingId: b.id } });
       const q = quote(
