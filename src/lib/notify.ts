@@ -94,12 +94,15 @@ export async function notifyBooking(kind: NotifyKind, bookingId: string, extra: 
         break;
       case "balanceRequest": {
         const due = Math.max(0, b.total - b.paidAmount);
+        // Sudah pernah dikirimi tagihan untuk booking ini → tegaskan yang berlaku tagihan terbaru.
+        const before = await db.emailLog.count({ where: { to: b.client.email ?? "",  kind: { in: ["balanceRequest", "balanceDue"] }, status: "SENT", subject: { contains: b.code } } });
         const { balanceDays } = await getSetting("payments");
         const by = new Date(b.startAt.getTime() - balanceDays * 86_400_000);
         mail = {
           subject: t("mail.balSubject", { amount: rupiah(due), code: b.code }),
           title: t("mail.balTitle", { name }),
           lines: [
+            ...(before > 0 ? [t("mail.balLatest")] : []),
             t("mail.balLine", { what, when: esc(when) }),
             t("mail.balAmount", { total: rupiah(b.total), paid: rupiah(b.paidAmount), due: rupiah(due) }),
             ...(extra.note ? [t("mail.balExtra", { note: esc(extra.note) })] : []),

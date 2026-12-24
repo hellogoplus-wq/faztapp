@@ -141,6 +141,14 @@ const callback = async (body, sig) => {
   await bal.locator("#extraAmount").fill("150000");
   await bal.getByRole("button", { name: /kirim tagihan/i }).click();
   ok(await toast(owner, "baru saja ditambahkan"), "biaya yang sama dikirim dua kali → ditolak");
+  // Kirim ulang tagihan (tanpa biaya baru) → email menegaskan tagihan terbaru yang berlaku.
+  await bal.locator("#extraName").fill("");
+  await bal.locator("#extraAmount").fill("");
+  await bal.getByRole("button", { name: /kirim tagihan/i }).click();
+  ok(await toast(owner, "Tagihan Rp"), "kirim ulang tagihan");
+  for (let i = 0; i < 30 && sql(`select count(*) from "EmailLog" where "to"='${email}' and kind='balanceRequest'`) < "2"; i++) await new Promise((r) => setTimeout(r, 300));
+  ok(sql(`select body from "EmailLog" where "to"='${email}' and kind='balanceRequest' order by "createdAt" desc limit 1`).includes("menggantikan tagihan sebelumnya"), "email tagihan kedua: bayar sesuai tagihan terbaru");
+  ok(!sql(`select body from "EmailLog" where "to"='${email}' and kind='balanceRequest' order by "createdAt" asc limit 1`).includes("menggantikan"), "email tagihan pertama tanpa catatan itu");
   ok(sql(`select count(*) from "BookingItem" i join "Booking" b on b.id=i."bookingId" where b.code='${code}' and i.kind='EXTRA'`) === "1", "biaya tambahan tidak dobel");
   // Biaya dobel yang sudah terlanjur masuk → bisa dihapus, total dihitung ulang.
   const bidX = sql(`select id from "Booking" where code='${code}'`);
