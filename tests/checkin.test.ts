@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canExtend, checkinOpen, sessionEndsAt, sessionPhase, signCheckin, verifyCheckin } from "../src/lib/checkin";
+import { canExtend, checkinOpen, lateMinutes, sessionBase, sessionEndsAt, sessionPhase, signCheckin, verifyCheckin } from "../src/lib/checkin";
 
 const SECRET = "x".repeat(40);
 const T = Date.UTC(2026, 11, 20, 1, 0, 0);
@@ -54,5 +54,26 @@ describe("jendela & fase sesi", () => {
     expect(canExtend(b, 60, T + 49 * 60_000)).toBe(false);
     expect(canExtend(b, 60, T + 51 * 60_000)).toBe(true);
     expect(canExtend({ ...b, checkedOutAt: new Date() }, 60, T + 70 * 60_000)).toBe(false);
+  });
+});
+
+describe("waktu sesi dihitung dari jadwal booking", () => {
+  const start = new Date(T);
+  it("klien terlambat 15 menit: tetap selesai sesuai jadwal", () => {
+    const b = { checkedInAt: new Date(T + 15 * 60_000), checkedOutAt: null, extraMinutes: 0, startAt: start };
+    expect(sessionBase(b).getTime()).toBe(T);
+    expect(lateMinutes(b)).toBe(15);
+    expect(sessionPhase(b, 60, T + 59 * 60_000)).toBe("running");
+    expect(sessionPhase(b, 60, T + 60 * 60_000)).toBe("ended");
+  });
+  it("check-in lebih awal: dihitung dari check-in", () => {
+    const b = { checkedInAt: new Date(T - 10 * 60_000), checkedOutAt: null, extraMinutes: 0, startAt: start };
+    expect(sessionBase(b).getTime()).toBe(T - 10 * 60_000);
+    expect(lateMinutes(b)).toBe(0);
+  });
+  it("terlambat karena fotografer: dihitung dari check-in", () => {
+    const b = { checkedInAt: new Date(T + 20 * 60_000), checkedOutAt: null, extraMinutes: 0, startAt: start, timerFromCheckin: true };
+    expect(sessionPhase(b, 60, T + 70 * 60_000)).toBe("running");
+    expect(sessionEndsAt(sessionBase(b), 60, 0).getTime()).toBe(T + 80 * 60_000);
   });
 });

@@ -8,6 +8,7 @@ import { db } from "@/lib/db";
 import { galleryAccess } from "@/lib/gallery";
 import { currentClient } from "@/lib/client-auth";
 import { fmtDate } from "@/lib/util";
+import { rupiah } from "@/lib/pricing";
 import { Logo } from "@/components/site/logo";
 import { GalleryClient } from "./GalleryClient";
 
@@ -44,7 +45,7 @@ export default async function GalleryPage({
       <header className="relative overflow-hidden bg-brand text-white">
         {cover && (
           <img
-            src={`/api/g/${token}/p/${cover.id}/web`}
+            src={`/api/g/${token}/p/${cover.id}/web${access.locked ? "?pv=1" : ""}`}
             alt=""
             aria-hidden
             className="absolute inset-0 size-full scale-110 object-cover opacity-30 blur-2xl"
@@ -79,6 +80,7 @@ export default async function GalleryPage({
       <GalleryClient
         token={token}
         code={booking.code}
+        locked={access.locked ? { amount: rupiah(access.due), payUrl: lp(`/b/${booking.code}?bayar=1#bayar`) } : null}
         quota={booking.package.selectionQuota}
         openId={foto ?? null}
         photos={photos.map((p) => ({

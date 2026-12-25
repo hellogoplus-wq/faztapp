@@ -54,6 +54,7 @@ export function ClientSession({ initial }: { initial: Live }) {
           <p className="mt-1 text-sm text-muted-foreground">
             QR muncul di halaman ini mulai 2 jam sebelum jadwal. Tunjukkan ke fotografer saat bertemu.
           </p>
+          <p className="mt-1 text-xs text-muted-foreground">Waktu sesi dihitung dari jam mulai yang kamu booking, jadi datang tepat waktu ya.</p>
         </div>
       </Card>
     );
@@ -71,6 +72,11 @@ export function ClientSession({ initial }: { initial: Live }) {
           Mulai {fmtTime(live.checkedInAt!, live.timezone)} · selesai {fmtTime(live.endsAt!, live.timezone)}
           {live.extraMinutes > 0 && ` · termasuk tambahan ${live.extraMinutes} menit`}
         </p>
+        {live.lateMinutes > 0 && !live.timerFromCheckin && (
+          <p className="mt-2 rounded-lg bg-amber-500/10 px-3 py-2 text-sm" data-testid="client-late-note">
+            Check-in terlambat {live.lateMinutes} menit dari jadwal {fmtTime(live.startAt, live.timezone)}. Sesuai Syarat Layanan, waktu sesi dihitung dari jadwal booking.
+          </p>
+        )}
         {live.canExtend && live.extras.length > 0 && (
           <Extras live={live} busy={busy} onPick={(id) => post("extend", { addOnId: id })} />
         )}

@@ -14,7 +14,7 @@ import { UploadDue } from "@/components/staff/upload-due";
 import { liveState } from "@/lib/session";
 import { STATUS_LABEL } from "@/lib/status";
 import { fmtDateTime, waLink } from "@/lib/util";
-import { finishSessionAction } from "@/app/admin/actions";
+import { finishSessionAction, photographerLateAction } from "@/app/admin/actions";
 import { RawFilesPanel } from "@/components/staff/raw-files";
 import { AssignmentRespond } from "@/components/staff/assignment-respond";
 
@@ -80,7 +80,7 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
       </div>
 
       {b.checkedInAt ? (
-        <StaffSession initial={live} clientName={b.client.name} finishAction={finishSessionAction.bind(null, b.id)} />
+        <StaffSession initial={live} clientName={b.client.name} finishAction={finishSessionAction.bind(null, b.id)} lateAction={photographerLateAction.bind(null, b.id)} />
       ) : b.status === "CONFIRMED" ? (
         <div className="space-y-3 rounded-3xl border bg-background p-6 text-center">
           <p className="font-semibold">Belum check-in</p>

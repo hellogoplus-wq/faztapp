@@ -216,6 +216,20 @@ async function staffLogin(page, email, password) {
   ok(true, "scan ulang QR yang sama aman (langsung ke layar sesi)");
   ok(await seen(cp.locator("[data-phase=running]")), "HP klien otomatis berubah ke timer sesi");
 
+  // Klien terlambat 15 menit: waktu tetap dihitung dari jadwal booking.
+  sql(`UPDATE "Booking" SET "startAt" = "checkedInAt" - interval '15 minutes', "endAt" = "checkedInAt" + interval '45 minutes' WHERE code = '${code}'`);
+  await cam.reload();
+  ok(await seen(cam.locator("[data-testid=late-note]", { hasText: "Klien terlambat 15 menit" })), "fotografer: keterlambatan klien dihitung otomatis");
+  const left = await cam.locator(".timer").innerText();
+  ok(/^(4[0-5]|3\d):/.test(left), `timer dihitung dari jadwal (sisa ${left}, bukan 60 menit)`);
+  ok(await seen(cp.locator("[data-testid=client-late-note]", { hasText: "terlambat 15 menit" })), "klien melihat info keterlambatan sesuai S&K");
+  cam.once("dialog", (d) => d.accept());
+  await cam.getByTestId("photographer-late").click();
+  ok(await seen(cam.locator("[data-testid=late-note]", { hasText: "karena fotografer" })), "fotografer menandai telat karena dirinya → dihitung dari check-in");
+  let full = "";
+  for (let i = 0; i < 20 && !/^(5\d|60):/.test(full); i++) { await cam.waitForTimeout(500); full = await cam.locator(".timer").innerText(); }
+  ok(/^(5\d|60):/.test(full), `timer kembali durasi penuh (${full})`);
+
   // ── 6. Waktu habis → tambah waktu / selesai ──
   await owner.goto(`${BASE}/admin/harga?kota=manado`);
   await owner.locator("[data-testid='addon-Extra 30 menit'] input").fill("200000");
@@ -286,7 +300,11 @@ async function staffLogin(page, email, password) {
   await cp.waitForTimeout(1200); // tunggu animasi folder terbuka
   await cp.locator(".gf-sheet").last().click();
   await cp.waitForURL(/\/g\/.+\?foto=/);
+  ok(await seen(cp.locator("[data-testid=pay-popup]", { hasText: "Lunasi untuk download" })), "galeri belum lunas → popup bayar muncul");
+  ok((await cp.locator("[data-testid=pay-popup-cta]").getAttribute("href")).includes("bayar=1"), "popup → link bayar sisa tagihan");
+  await cp.getByRole("button", { name: "Lihat pratinjau dulu" }).click();
   ok(await seen(cp.locator("[role=dialog]")), "klik foto di folder → galeri terbuka langsung di foto itu");
+  ok(await seen(cp.locator("[role=dialog] button", { hasText: "Lunasi untuk download" })) && (await cp.locator("[role=dialog] a", { hasText: "Download" }).count()) === 0, "belum lunas → tombol download diganti 'Lunasi untuk download'");
   await cp.locator("[role=dialog] button", { hasText: "Love" }).click();
   await cp.locator("[role=dialog] button", { hasText: "Pilih" }).click();
   await cp.fill("input[name=c]", "Tolong cerahkan sedikit ya");
@@ -301,6 +319,17 @@ async function staffLogin(page, email, password) {
   ok((await cp.locator("[data-testid=photo-tile]").count()) === 5, "galeri berisi 5 foto");
 
   const galleryPath = new URL(cp.url()).pathname;
+  const apiG = `${BASE}${galleryPath.replace("/g/", "/api/g/")}`;
+  ok((await cp.request.get(`${apiG}/zip`)).status() === 402, "belum lunas → ZIP ditolak (402)");
+  ok((await cp.request.get(`${apiG}/p/${id10}/full?dl=1`)).status() === 402, "belum lunas → download foto penuh ditolak");
+  const pvRes = await cp.request.get(`${apiG}/p/${id10}/web?pv=1`);
+  ok(pvRes.status() === 200 && pvRes.headers()["x-fazt-preview"] === "1", "belum lunas → foto tampil sebagai pratinjau ber-watermark");
+  fs.writeFileSync(path.join(OUT, "07-watermark.jpg"), await pvRes.body());
+  ok(await seen(owner.locator("[data-testid=gallery-locked-note]")) || (await owner.reload(), await seen(owner.locator("[data-testid=gallery-locked-note]"))), "admin: catatan galeri terkunci sampai lunas");
+  sql(`UPDATE "Booking" SET "paidAmount" = total WHERE code = '${code}'`);
+  await cp.reload();
+  ok((await cp.locator("[data-testid=pay-popup]").count()) === 0 && (await cp.locator("[data-testid=locked-banner]").count()) === 0, "lunas → popup & watermark hilang");
+  ok((await cp.request.get(`${apiG}/p/${id10}/web`)).headers()["x-fazt-preview"] === undefined, "lunas → foto asli tanpa watermark");
   const zip = await (await cp.request.get(`${BASE}${galleryPath.replace("/g/", "/api/g/")}/zip`)).body();
   ok(zip.slice(0, 2).toString() === "PK" && (zip.toString("latin1").match(/PK\x01\x02/g) || []).length === 5, "ZIP semua berisi 5 foto");
   const fav = await (await cp.request.get(`${BASE}${galleryPath.replace("/g/", "/api/g/")}/zip?f=loved`)).body();

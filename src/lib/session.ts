@@ -7,6 +7,8 @@ import {
   canExtend,
   checkinOpen,
   CONFIRM_GRACE_SECONDS,
+  lateMinutes,
+  sessionBase,
   sessionEndsAt,
   sessionPhase,
   signCheckin,
@@ -49,7 +51,8 @@ export async function liveState(code: string) {
   const now = Date.now();
   const dur = b.package.durationMin;
   const phase = sessionPhase(b, dur, now);
-  const endsAt = b.checkedInAt ? sessionEndsAt(b.checkedInAt, dur, b.extraMinutes) : null;
+  const endsAt = b.checkedInAt ? sessionEndsAt(sessionBase({ ...b, checkedInAt: b.checkedInAt }), dur, b.extraMinutes) : null;
+  const late = lateMinutes(b);
   const extendable = b.status === "CONFIRMED" && canExtend(b, dur, now);
   return {
     code: b.code,
@@ -60,6 +63,8 @@ export async function liveState(code: string) {
     durationMin: dur,
     extraMinutes: b.extraMinutes,
     checkedInAt: b.checkedInAt?.toISOString() ?? null,
+    lateMinutes: late,
+    timerFromCheckin: b.timerFromCheckin,
     endsAt: endsAt?.toISOString() ?? null,
     checkedOutAt: b.checkedOutAt?.toISOString() ?? null,
     checkoutBy: b.checkoutBy,
@@ -109,7 +114,7 @@ export async function extendSession(code: string, addOnId: string) {
     });
     if (!addOn || addOn.prices.length === 0) throw new Error("Opsi tambah waktu tidak tersedia");
 
-    const currentEnd = sessionEndsAt(b.checkedInAt!, b.package.durationMin, b.extraMinutes);
+    const currentEnd = sessionEndsAt(sessionBase({ ...b, checkedInAt: b.checkedInAt! }), b.package.durationMin, b.extraMinutes);
     const newEnd = new Date(currentEnd.getTime() + addOn.extraMinutes! * 60_000);
     // Kota dengan fotografer terdaftar: bentrok dihitung per fotografer (sesi berikutnya miliknya, di kota mana pun).
     // Kota tanpa fotografer terdaftar (1 sesi sekaligus): bentrok dengan sesi mana pun di kota itu.
@@ -159,6 +164,16 @@ export async function extendSession(code: string, addOnId: string) {
     });
     return { minutes: addOn.extraMinutes!, price };
   });
+}
+
+/** Fotografer menandai keterlambatan karena dirinya: waktu sesi dihitung dari check-in, bukan dari jadwal. */
+export async function photographerLate(bookingId: string, user: SessionUser) {
+  const b = await db.booking.findUnique({ where: { id: bookingId } });
+  if (!b) throw new Error("Booking tidak ditemukan");
+  if (!userCan(user, "gallery.manage", b.cityId)) throw new Error("Tidak punya izin");
+  if (b.status !== "CONFIRMED" || !b.checkedInAt || b.checkedOutAt) throw new Error("Sesi tidak sedang berjalan");
+  await db.booking.update({ where: { id: b.id }, data: { timerFromCheckin: true } });
+  await audit(user.id, "session.photographerLate", "Booking", b.id, { lateMinutes: lateMinutes(b) });
 }
 
 /** Akhiri sesi: klien (setelah waktu habis) atau fotografer (kapan saja). Jam SLA 24 jam mulai. */

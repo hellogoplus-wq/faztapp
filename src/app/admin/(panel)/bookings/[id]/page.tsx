@@ -485,6 +485,11 @@ export default async function BookingDetail({ params }: { params: Promise<{ id: 
             </Button>
           }
         >
+          {b.paidAmount < b.total && b.status !== "CANCELLED" && (
+            <p className="mb-3 rounded-lg bg-amber-500/10 px-3 py-2 text-sm text-amber-800 dark:text-amber-300" data-testid="gallery-locked-note">
+              🔒 Belum lunas: klien hanya melihat pratinjau ber-watermark dengan popup bayar, dan download terkunci sampai lunas.
+            </p>
+          )}
           {can("gallery.manage") && b.status !== "CANCELLED" && (
             <div className="mb-4">
               <GalleryUploader galleryId={b.gallery.id} startSort={photos.length ? Math.max(...photos.map((p) => p.sort)) + 1 : 0} presets={presets} defaultPresetId={defaultPreset?.id ?? null} />

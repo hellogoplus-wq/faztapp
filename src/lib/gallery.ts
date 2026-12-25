@@ -16,7 +16,10 @@ export async function galleryAccess(token: string) {
   const isStaff = !!user && userCan(user, "bookings.view", gallery.booking.cityId);
   const published = gallery.booking.status === "PUBLISHED" || gallery.booking.status === "COMPLETED";
   if (!published && !isStaff) return null;
-  return { gallery, booking: gallery.booking, isStaff, user, published };
+  // Belum lunas → klien hanya dapat pratinjau ber-watermark, tanpa download. Staf tidak dikunci.
+  const due = Math.max(0, gallery.booking.total - gallery.booking.paidAmount);
+  const locked = due > 0 && !isStaff;
+  return { gallery, booking: gallery.booking, isStaff, user, published, due, locked };
 }
 
 export const VARIANTS = { thumb: 600, web: 2048 } as const;

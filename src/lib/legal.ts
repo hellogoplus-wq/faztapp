@@ -3,14 +3,15 @@
 // Catatan: draf operasional. Sebaiknya ditinjau konsultan hukum sebelum dipakai luas.
 import type { TermsSection } from "./partner-terms";
 
-export const CLIENT_TERMS_VERSION = "1.1";
-export const CLIENT_TERMS_DATE = "2026-12-15";
+export const CLIENT_TERMS_VERSION = "1.2";
+export const CLIENT_TERMS_DATE = "2026-12-25";
 export const CONTACT_EMAIL = "hi@fazt.photo";
 
 export const CLIENT_TERMS_SUMMARY = [
   "DP mengunci jadwal kamu. DP tidak dapat dikembalikan jika kamu membatalkan.",
   "Reschedule bisa 1x per booking (diajukan sebelum sesi, sesuai jadwal yang tersedia).",
-  "Galeri foto hasil edit siap di link online keesokan hari (±24 jam setelah sesi selesai).",
+  "Waktu sesi dihitung dari jam mulai yang kamu booking. Datang terlambat mengurangi durasi sesi.",
+  "Galeri foto hasil edit siap di link online keesokan hari (±24 jam setelah sesi selesai). Download resolusi penuh tersedia setelah lunas.",
   "Foto untuk pemakaian pribadi. Fazt hanya menampilkan fotomu di portfolio/promosi dengan izinmu.",
 ];
 
@@ -38,7 +39,7 @@ export const CLIENT_TERMS: TermsSection[] = [
       "Reschedule dapat diajukan 1 (satu) kali per booking melalui halaman booking sebelum sesi dimulai, dengan alasan, dan berlaku setelah disetujui tim sesuai ketersediaan jadwal.",
       "Klien dapat membatalkan booking sebelum sesi melalui halaman booking. DP yang sudah dibayar tidak dapat dikembalikan karena jadwal fotografer telah dikunci untukmu.",
       "Pembayaran di atas nilai DP (bila ada) dikembalikan setelah dikurangi DP, kecuali pembatalan dilakukan setelah sesi dimulai.",
-      "Keterlambatan Klien mengurangi durasi sesi; sesi tetap berakhir sesuai jadwal. Tambahan waktu dapat dibeli bila fotografer tersedia.",
+      "Keterlambatan Klien mengurangi durasi sesi (lihat poin 5). Tambahan waktu dapat dibeli bila fotografer tersedia.",
     ],
   },
   {
@@ -53,6 +54,8 @@ export const CLIENT_TERMS: TermsSection[] = [
     title: "5. Saat sesi",
     items: [
       "Tunjukkan QR check-in di halaman booking kepada fotografer saat sesi dimulai.",
+      "Waktu sesi dihitung dari jam mulai yang dibooking, bukan dari waktu check-in. Bila Klien terlambat, sistem otomatis mencatat waktu check-in dan menghitung keterlambatannya; sisa durasi sesi berkurang dan sesi tetap berakhir pada jam mulai + durasi paket (+ tambahan waktu yang dibeli).",
+      "Bila Klien check-in lebih awal dan sesi langsung dimulai, waktu dihitung sejak check-in. Bila keterlambatan disebabkan oleh fotografer, waktu sesi dihitung sejak check-in sehingga Klien tetap mendapat durasi penuh.",
       "Biaya masuk, izin, atau sewa lokasi (bila ada) ditanggung Klien, kecuali tercantum dalam paket.",
       "Fotografer berhak menghentikan sesi bila terjadi pelecehan, kekerasan, atau situasi yang membahayakan keselamatan.",
       "Pembayaran tambahan hanya melalui sistem / admin Fazt. Jangan membayar langsung ke fotografer.",
@@ -62,6 +65,7 @@ export const CLIENT_TERMS: TermsSection[] = [
     title: "6. Hasil foto & galeri",
     items: [
       "Foto hasil edit dengan gaya warna Fazt diserahkan melalui link galeri online, umumnya keesokan hari (±24 jam setelah sesi selesai). Kami akan mengabari bila ada kendala.",
+      "Galeri dapat dilihat sebelum pelunasan dalam bentuk pratinjau ber-watermark. Download foto resolusi penuh (per foto maupun semua) tersedia setelah seluruh tagihan lunas.",
       "Jumlah foto mengikuti paket. File mentah (RAW) dan foto yang tidak terpilih tidak diserahkan, kecuali tercantum dalam paket / add-on.",
       "Galeri dapat diakses melalui akunmu sekurang-kurangnya 12 bulan. Simpan / download foto kamu untuk cadangan pribadi.",
       "Permintaan penyesuaian edit yang wajar dapat disampaikan melalui WhatsApp admin dalam 7 hari setelah galeri terbit.",

@@ -21,10 +21,12 @@ export function StaffSession({
   initial,
   clientName,
   finishAction,
+  lateAction,
 }: {
   initial: Live;
   clientName: string;
   finishAction: () => Promise<void>;
+  lateAction?: () => Promise<void>;
 }) {
   const { live, phase, remainingMs } = useLive(initial.code, initial, 4000);
   useEndAlert(phase, "Sesi berakhir", `Waktu sesi ${clientName} habis. Klien memilih tambah waktu atau selesai.`);
@@ -69,6 +71,32 @@ export function StaffSession({
         Check-in {fmtTime(live.checkedInAt!, live.timezone)} · jadwal selesai {fmtTime(live.endsAt!, live.timezone)}
         {live.extraMinutes > 0 && ` · tambahan ${live.extraMinutes} menit`}
       </p>
+      {live.lateMinutes > 0 && (
+        <div className="mt-3 rounded-lg bg-muted px-3 py-2 text-sm" data-testid="late-note">
+          {live.timerFromCheckin ? (
+            <p>Terlambat {live.lateMinutes} menit karena fotografer: waktu dihitung sejak check-in (klien dapat durasi penuh).</p>
+          ) : (
+            <>
+              <p>
+                Klien terlambat <b>{live.lateMinutes} menit</b>. Sesuai S&K, waktu tetap dihitung dari jadwal {fmtTime(live.startAt, live.timezone)}.
+              </p>
+              {lateAction && (
+                <form
+                  action={lateAction}
+                  className="mt-1"
+                  onSubmit={(e) => {
+                    if (!window.confirm("Keterlambatan karena fotografer? Waktu sesi akan dihitung dari check-in sehingga klien mendapat durasi penuh.")) e.preventDefault();
+                  }}
+                >
+                  <button className="text-xs font-medium text-primary underline-offset-2 hover:underline" data-testid="photographer-late">
+                    Terlambat karena fotografer? Hitung dari check-in
+                  </button>
+                </form>
+              )}
+            </>
+          )}
+        </div>
+      )}
       {ended && (
         <p className="mt-4 rounded-lg bg-amber-500/10 px-3 py-2 text-sm">
           Menunggu klien memilih <strong>tambah waktu</strong> atau <strong>selesai</strong> di HP-nya.

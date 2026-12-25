@@ -6,7 +6,8 @@ import { CONTACT_EMAIL } from "./legal";
 export const CLIENT_TERMS_SUMMARY_EN = [
   "Your deposit locks your session. Deposits are non-refundable if you cancel.",
   "You can reschedule once per booking (requested before the session, subject to availability).",
-  "Your edited photo gallery is ready on an online link the next day (about 24 hours after the session).",
+  "Session time is counted from the start time you booked. Arriving late shortens your session.",
+  "Your edited photo gallery is ready on an online link the next day (about 24 hours after the session). Full-resolution downloads are available once fully paid.",
   "Photos are for personal use. Fazt only shows your photos in its portfolio/promotions with your permission.",
 ];
 
@@ -35,7 +36,7 @@ export const CLIENT_TERMS_EN: TermsSection[] = [
       "You may request one (1) reschedule per booking from the booking page before the session starts, with a reason. It applies once approved by our team, subject to availability.",
       "You may cancel a booking before the session from the booking page. Deposits are non-refundable because the photographer's time has been reserved for you.",
       "Payments above the deposit amount (if any) are refunded minus the deposit, unless the cancellation happens after the session has started.",
-      "If the Client is late, the session time is reduced; the session still ends as scheduled. Extra time can be purchased if the photographer is available.",
+      "If the Client is late, the session time is reduced (see section 5). Extra time can be purchased if the photographer is available.",
     ],
   },
   {
@@ -50,6 +51,8 @@ export const CLIENT_TERMS_EN: TermsSection[] = [
     title: "5. During the session",
     items: [
       "Show the check-in QR code on your booking page to the photographer when the session starts.",
+      "Session time is counted from the booked start time, not from check-in. If the Client is late, the system automatically records the check-in time and calculates the delay; the remaining session time is reduced and the session still ends at the start time + package duration (+ any extra time purchased).",
+      "If the Client checks in early and the session starts right away, time is counted from check-in. If the delay is caused by the photographer, time is counted from check-in so the Client still gets the full duration.",
       "Entry fees, permits, location rental, and for overseas tours transport, tickets and meals (including the photographer's) are paid by the Client unless included in the package.",
       "The photographer may stop the session in case of harassment, violence or any situation that endangers safety.",
       "Additional payments go only through the Fazt system / admin. Do not pay the photographer directly.",
@@ -60,6 +63,7 @@ export const CLIENT_TERMS_EN: TermsSection[] = [
     items: [
       "Photos edited in the Fazt colour style are delivered through an online gallery link, usually the next day (about 24 hours after the session; overseas destinations follow the delivery time shown on the city page). We will let you know if there is any delay.",
       "The number of photos follows the package. RAW files and unselected photos are not delivered unless included in the package / add-ons.",
+      "Before the balance is paid, the gallery can be viewed as a watermarked preview. Full-resolution downloads (single photos or all) are available once the invoice is fully paid.",
       "The gallery is available through your account for at least 12 months. Please download your photos as a personal backup.",
       "Reasonable edit adjustment requests can be sent via WhatsApp within 7 days after the gallery is published.",
     ],

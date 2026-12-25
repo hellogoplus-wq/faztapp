@@ -41,29 +41,47 @@ export function checkinOpen(startAt: Date, endAt: Date, now: number): boolean {
   return now >= startAt.getTime() - OPEN_BEFORE_MIN * 60_000 && now <= endAt.getTime() + OPEN_AFTER_MIN * 60_000;
 }
 
-/** Waktu sesi dihitung penuh sejak check-in: durasi paket + tambahan waktu. */
-export function sessionEndsAt(checkedInAt: Date, durationMin: number, extraMinutes: number): Date {
-  return new Date(checkedInAt.getTime() + (durationMin + extraMinutes) * 60_000);
+type Timed = { checkedInAt: Date | null; checkedOutAt: Date | null; extraMinutes: number; startAt?: Date; timerFromCheckin?: boolean };
+
+/**
+ * Titik mulai hitungan waktu sesi: jadwal yang dibooking. Klien terlambat → waktu tetap dihitung dari jadwal
+ * (keterlambatan memotong durasi). Check-in lebih awal → dihitung dari check-in. Jika keterlambatan karena
+ * fotografer (ditandai di portal), dihitung dari check-in.
+ */
+export function sessionBase(b: { checkedInAt: Date; startAt?: Date; timerFromCheckin?: boolean }): Date {
+  if (!b.startAt || b.timerFromCheckin) return b.checkedInAt;
+  return b.startAt.getTime() < b.checkedInAt.getTime() ? b.startAt : b.checkedInAt;
+}
+
+/** Menit keterlambatan check-in terhadap jadwal (0 bila tepat waktu/lebih awal). */
+export function lateMinutes(b: { checkedInAt: Date | null; startAt: Date }): number {
+  if (!b.checkedInAt) return 0;
+  return Math.max(0, Math.floor((b.checkedInAt.getTime() - b.startAt.getTime()) / 60_000));
+}
+
+/** Waktu sesi berakhir: titik mulai (lihat sessionBase) + durasi paket + tambahan waktu. */
+export function sessionEndsAt(base: Date, durationMin: number, extraMinutes: number): Date {
+  return new Date(base.getTime() + (durationMin + extraMinutes) * 60_000);
 }
 
 export type SessionPhase = "waiting" | "running" | "ended" | "done";
 
 export function sessionPhase(
-  b: { checkedInAt: Date | null; checkedOutAt: Date | null; extraMinutes: number },
+  b: Timed,
   durationMin: number,
   now: number,
 ): SessionPhase {
   if (!b.checkedInAt) return "waiting";
   if (b.checkedOutAt) return "done";
-  return now >= sessionEndsAt(b.checkedInAt, durationMin, b.extraMinutes).getTime() ? "ended" : "running";
+  return now >= sessionEndsAt(sessionBase({ ...b, checkedInAt: b.checkedInAt }), durationMin, b.extraMinutes).getTime() ? "ended" : "running";
 }
 
 export function canExtend(
-  b: { checkedInAt: Date | null; checkedOutAt: Date | null; extraMinutes: number },
+  b: Timed,
   durationMin: number,
   now: number,
 ): boolean {
   if (!b.checkedInAt || b.checkedOutAt) return false;
-  const ends = sessionEndsAt(b.checkedInAt, durationMin, b.extraMinutes).getTime();
+  const ends = sessionEndsAt(sessionBase({ ...b, checkedInAt: b.checkedInAt }), durationMin, b.extraMinutes).getTime();
   return now >= ends - EXTEND_WINDOW_MIN * 60_000;
 }

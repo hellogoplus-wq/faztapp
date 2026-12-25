@@ -524,6 +524,13 @@ export async function finishSessionAction(bookingId: string) {
   revalidatePath(`/admin/bookings/${bookingId}`);
 }
 
+export async function photographerLateAction(bookingId: string) {
+  const { photographerLate } = await import("@/lib/session");
+  await photographerLate(bookingId, await requireUser());
+  revalidatePath(`/fotografer/sesi/${bookingId}`);
+  revalidatePath(`/admin/bookings/${bookingId}`);
+}
+
 // ───────── Fotografer & portfolio ─────────
 
 export async function assignPhotographer(_: FormState, f: FormData): Promise<FormState> {

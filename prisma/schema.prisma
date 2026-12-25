@@ -247,6 +247,7 @@ model Booking {
   depositAmount           Int
   paidAmount              Int           @default(0)
   balanceReminderAt       DateTime? // tagihan pelunasan otomatis sudah dikirim ke klien
+  timerFromCheckin        Boolean   @default(false) // keterlambatan karena fotografer: waktu dihitung dari check-in
   balanceDueReminderAt    DateTime? // pengingat "hari ini batas pelunasan" sudah dikirim ke klien
   // Jejak SLA
   confirmedAt             DateTime?

@@ -4,7 +4,7 @@ import { useI18n } from "@/i18n/client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
-import { ChevronLeft, ChevronRight, Download, Heart, MessageCircle, Check, Share2, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Download, Heart, Lock, MessageCircle, Check, Share2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -23,12 +23,14 @@ type Filter = "all" | "loved" | "selected";
 export function GalleryClient({
   token,
   code,
+  locked = null,
   quota,
   openId: initialOpen = null,
   photos: initial,
 }: {
   token: string;
   code: string;
+  locked?: { amount: string; payUrl: string } | null;
   quota: number | null;
   openId?: string | null;
   photos: Photo[];
@@ -38,6 +40,9 @@ export function GalleryClient({
   const [filter, setFilter] = useState<Filter>("all");
   const [openId, setOpenId] = useState<string | null>(initial.some((p) => p.id === initialOpen) ? initialOpen : null);
   const base = `/api/g/${token}`;
+  // Pratinjau terkunci memakai URL berbeda supaya cache browser tidak tertukar setelah lunas.
+  const pv = locked ? "?pv=1" : "";
+  const [payOpen, setPayOpen] = useState(!!locked);
 
   const shown = useMemo(
     () => photos.filter((p) => (filter === "loved" ? p.loved : filter === "selected" ? p.selected : true)),
@@ -137,15 +142,35 @@ export function GalleryClient({
             {tab("loved", <>{t("gallery.loved", { n: lovedCount })}</>)}
             {tab("selected", <>{t("gallery.selected", { n: `${selectedCount}${quota ? `/${quota}` : ""}` })}</>)}
           </div>
-          <Button asChild size="lg" className="rounded-full">
-            <a href={`${base}/zip${filter === "all" ? "" : `?f=${filter}`}`}>
-              <Download /> {filter === "all" ? t("gallery.dlAll") : filter === "loved" ? t("gallery.dlLoved") : t("gallery.dlSelected")}
-            </a>
-          </Button>
+          {locked ? (
+            <Button size="lg" className="rounded-full" onClick={() => setPayOpen(true)} data-testid="locked-download">
+              <Lock /> {t("gallery.lockBtn")}
+            </Button>
+          ) : (
+            <Button asChild size="lg" className="rounded-full">
+              <a href={`${base}/zip${filter === "all" ? "" : `?f=${filter}`}`}>
+                <Download /> {filter === "all" ? t("gallery.dlAll") : filter === "loved" ? t("gallery.dlLoved") : t("gallery.dlSelected")}
+              </a>
+            </Button>
+          )}
         </div>
       </div>
 
-      <div className="mx-auto max-w-6xl px-4">
+      {locked && (
+        <div className="mx-auto max-w-6xl px-4 pt-3">
+          <button
+            type="button"
+            onClick={() => setPayOpen(true)}
+            data-testid="locked-banner"
+            className="flex w-full items-center gap-2 rounded-xl bg-amber-500/10 px-3 py-2 text-left text-sm text-amber-800 dark:text-amber-300"
+          >
+            <Lock className="size-4 shrink-0" /> {t("gallery.lockBanner", { amount: locked.amount })}
+            <span className="ml-auto font-semibold underline">{t("gallery.lockPay")}</span>
+          </button>
+        </div>
+      )}
+
+      <div className="mx-auto max-w-6xl px-4" onContextMenu={locked ? (e) => e.preventDefault() : undefined}>
         {shown.length === 0 ? (
           <p className="py-16 text-center text-muted-foreground">
             {photos.length === 0 ? t("gallery.processing") : t("gallery.emptyFilter")}
@@ -161,7 +186,8 @@ export function GalleryClient({
                 onClick={() => setOpenId(p.id)}
               >
                 <img
-                  src={`${base}/p/${p.id}/thumb`}
+                  src={`${base}/p/${p.id}/thumb${pv}`}
+                  draggable={!locked}
                   alt={p.filename}
                   width={p.width}
                   height={p.height}
@@ -182,7 +208,13 @@ export function GalleryClient({
       {open && (
         <div className="fixed inset-0 z-50 grid grid-rows-[1fr_auto] bg-black/95 text-white" role="dialog" aria-modal="true" aria-label={open.filename}>
           <div className="relative flex min-h-0 items-center justify-center p-3">
-            <img src={`${base}/p/${open.id}/web`} alt={open.filename} className="max-h-full max-w-full object-contain" />
+            <img
+              src={`${base}/p/${open.id}/web${pv}`}
+              alt={open.filename}
+              draggable={!locked}
+              onContextMenu={locked ? (e) => e.preventDefault() : undefined}
+              className="max-h-full max-w-full object-contain"
+            />
             <button className="absolute top-1/2 left-2 -translate-y-1/2 rounded-full bg-white/10 p-3 hover:bg-white/20" onClick={() => go(-1)} aria-label={t("gallery.prev")}>
               <ChevronLeft />
             </button>
@@ -202,12 +234,20 @@ export function GalleryClient({
                 <LbButton on={open.selected} onClick={() => toggle(open, "selected")}>
                   <Check className="size-4" /> {open.selected ? t("gallery.picked") : t("gallery.pick")}
                 </LbButton>
-                <LbButton href={`${base}/p/${open.id}/full?dl=1`}>
-                  <Download className="size-4" /> {t("gallery.download")}
-                </LbButton>
-                <LbButton onClick={() => share(open)}>
-                  <Share2 className="size-4" /> {t("gallery.share")}
-                </LbButton>
+                {locked ? (
+                  <LbButton onClick={() => setPayOpen(true)}>
+                    <Lock className="size-4" /> {t("gallery.lockBtn")}
+                  </LbButton>
+                ) : (
+                  <>
+                    <LbButton href={`${base}/p/${open.id}/full?dl=1`}>
+                      <Download className="size-4" /> {t("gallery.download")}
+                    </LbButton>
+                    <LbButton onClick={() => share(open)}>
+                      <Share2 className="size-4" /> {t("gallery.share")}
+                    </LbButton>
+                  </>
+                )}
                 <span className="ml-auto text-xs text-white/50">
                   {idx + 1}/{shown.length} · {code}
                 </span>
@@ -240,6 +280,29 @@ export function GalleryClient({
                 </Button>
               </form>
             </div>
+          </div>
+        </div>
+      )}
+      {locked && payOpen && (
+        <div className="fixed inset-0 z-[60] flex items-end justify-center bg-black/60 p-4 sm:items-center" role="dialog" aria-modal="true" data-testid="pay-popup">
+          <div className="w-full max-w-md rounded-3xl bg-background p-6 shadow-2xl">
+            <div className="flex items-start justify-between gap-3">
+              <span className="flex size-11 items-center justify-center rounded-2xl bg-primary/10 text-primary">
+                <Lock className="size-5" />
+              </span>
+              <button type="button" onClick={() => setPayOpen(false)} aria-label={t("gallery.close")} className="rounded-full p-1 hover:bg-muted">
+                <X className="size-5" />
+              </button>
+            </div>
+            <h2 className="mt-4 text-2xl font-semibold">{t("gallery.lockTitle")}</h2>
+            <p className="mt-2 text-sm text-muted-foreground" dangerouslySetInnerHTML={{ __html: t("gallery.lockBody", { amount: locked.amount }) }} />
+            <p className="mt-2 text-xs text-muted-foreground">{t("gallery.lockAfter")}</p>
+            <Button asChild size="lg" className="mt-5 h-12 w-full rounded-full text-base">
+              <a href={locked.payUrl} data-testid="pay-popup-cta">{t("gallery.lockPay")} · {locked.amount}</a>
+            </Button>
+            <button type="button" onClick={() => setPayOpen(false)} className="mt-2 w-full py-2 text-sm text-muted-foreground hover:text-foreground">
+              {t("gallery.lockLater")}
+            </button>
           </div>
         </div>
       )}
