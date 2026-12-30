@@ -774,11 +774,125 @@ export async function requestBalance(_: FormState, f: FormData): Promise<FormSta
     // (Kalau ternyata tetap dibayar, callback tetap mencatatnya.)
     await db.onlinePayment.updateMany({ where: { bookingId: b.id, status: "PENDING", amount: { not: due } }, data: { status: "EXPIRED" } });
     const sendMail = f.get("sendEmail") === "on";
-    if (sendMail) after(() => notifyBooking("balanceRequest", b.id, { note: extraAmount > 0 ? `${extraName} ${rupiah(extraAmount)}` : undefined }));
-    await audit(u.id, "payment.request", "Booking", b.id, { due, extraName: extraName || null, extraAmount, email: sendMail });
+    const note = extraAmount > 0 ? `${extraName} ${rupiah(extraAmount)}` : undefined;
+    // Belum DP: kirim invoice terbaru (instruksi DP + total baru). Sudah DP: tagihan pelunasan.
+    const pendingDp = b.status === "PENDING_DP";
+    if (sendMail) after(() => notifyBooking(pendingDp ? "bookingCreated" : "balanceRequest", b.id, { note, updated: pendingDp && extraAmount > 0 }));
+    await audit(u.id, "payment.request", "Booking", b.id, { due, extraName: extraName || null, extraAmount, email: sendMail, pendingDp });
     revalidatePath(`/admin/bookings/${b.id}`);
     revalidatePath(`/b/${fresh.code}`);
-    return { ok: `Tagihan ${rupiah(due)} siap${sendMail ? " & email terkirim ke klien" : ""}. Kirim juga lewat WhatsApp di bawah.` };
+    return {
+      ok: pendingDp
+        ? `Invoice baru siap: total ${rupiah(fresh.total)}${sendMail ? " & email terkirim ke klien" : ""}.`
+        : `Tagihan ${rupiah(due)} siap${sendMail ? " & email terkirim ke klien" : ""}. Kirim juga lewat WhatsApp di bawah.`,
+    };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+/** Ubah nominal diskon booking (mis. nego harga). Total dihitung ulang; invoice online lama yang tidak cocok dibatalkan. */
+export async function setDiscount(_: FormState, f: FormData): Promise<FormState> {
+  try {
+    const b = await bookingOr404(str(f, "bookingId"));
+    const u = await requirePerm("payments.manage", b.cityId);
+    if (["CANCELLED", "COMPLETED"].includes(b.status)) return { error: "Booking ini sudah tidak bisa diubah" };
+    const raw = str(f, "discount").replace(/[^\d]/g, "");
+    if (raw === "") return { error: "Isi nominal diskon (0 untuk menghapus diskon)" };
+    const discount = Number(raw);
+    const reason = str(f, "reason").slice(0, 200);
+    if (discount === b.discountAmount) return { error: "Nominal diskon tidak berubah" };
+    const { quote } = await import("@/lib/pricing");
+    const items = await db.bookingItem.findMany({ where: { bookingId: b.id } });
+    const q = quote(
+      items.map((i) => i.amount),
+      { enabled: !!b.taxName, name: b.taxName ?? "", rateBp: b.taxRateBp, inclusive: b.taxInclusive },
+      0,
+      discount,
+    );
+    if (discount > q.subtotal) return { error: `Diskon melebihi subtotal ${rupiah(q.subtotal)}` };
+    if (q.total < b.paidAmount) return { error: `Total setelah diskon (${rupiah(q.total)}) lebih kecil dari yang sudah dibayar (${rupiah(b.paidAmount)}). Catat refund dulu bila perlu.` };
+    await db.booking.update({
+      where: { id: b.id },
+      data: { discountAmount: q.discountAmount, subtotal: q.subtotal, taxAmount: q.taxAmount, total: q.total, depositAmount: Math.min(b.depositAmount, q.total) },
+    });
+    const due = q.total - b.paidAmount;
+    await db.onlinePayment.updateMany({ where: { bookingId: b.id, status: "PENDING", amount: { not: Math.max(0, due) } }, data: { status: "EXPIRED" } });
+    const sendMail = f.get("sendEmail") === "on" && due > 0;
+    const note = `Diskon ${rupiah(q.discountAmount)}${reason ? ` (${reason})` : ""}`;
+    if (sendMail) after(() => notifyBooking(b.status === "PENDING_DP" ? "bookingCreated" : "balanceRequest", b.id, { note, updated: true }));
+    await audit(u.id, "booking.discount", "Booking", b.id, { from: b.discountAmount, to: q.discountAmount, reason: reason || null, totalBefore: b.total, totalAfter: q.total, email: sendMail });
+    revalidatePath(`/admin/bookings/${b.id}`);
+    revalidatePath(`/b/${b.code}`);
+    return { ok: `Diskon ${rupiah(q.discountAmount)} disimpan. Total baru ${rupiah(q.total)}${sendMail ? " & invoice terbaru dikirim ke klien" : ""}.` };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+/** Admin memindah jadwal langsung (tanpa permintaan klien, tidak memakai jatah reschedule klien). */
+export async function adminReschedule(_: FormState, f: FormData): Promise<FormState> {
+  try {
+    const b = await db.booking.findUnique({ where: { id: str(f, "bookingId") }, include: { city: true } });
+    if (!b) return { error: "Booking tidak ditemukan" };
+    const u = await requirePerm("bookings.manage", b.cityId);
+    if (!["PENDING_DP", "CONFIRMED"].includes(b.status) || b.checkedInAt) return { error: "Booking ini sudah tidak bisa dipindah jadwalnya" };
+    const date = str(f, "date");
+    const time = str(f, "time");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{2}:\d{2}$/.test(time)) return { error: "Isi tanggal & jam baru" };
+    const startAt = localToUtc(date, time, b.city.timezone);
+    if (startAt.getTime() < Date.now()) return { error: "Jadwal baru sudah lewat" };
+    if (startAt.getTime() === b.startAt.getTime()) return { error: "Jadwal baru sama dengan jadwal sekarang" };
+    const endAt = new Date(startAt.getTime() + (b.endAt.getTime() - b.startAt.getTime()));
+    const note = str(f, "note").slice(0, 500);
+    const result = await db.$transaction(async (tx) => {
+      await lockSchedule(tx);
+      const slot = await checkSlot(tx, b.city, startAt, endAt, { excludeBookingId: b.id, enforceHours: false });
+      if (!slot.ok) return { problem: slot.reason };
+      const keepPhotographer = !b.photographerId || slot.freeIds.includes(b.photographerId) || slot.freeIds.length === 0;
+      const photographerId = keepPhotographer ? b.photographerId : slot.photographerId;
+      const unpaid = b.paidAmount < b.total;
+      await tx.booking.update({
+        where: { id: b.id },
+        data: {
+          startAt,
+          endAt,
+          ...assignedData(photographerId),
+          // Tenggat pelunasan ikut jadwal baru → pengingat otomatis dijadwalkan ulang.
+          ...(unpaid ? { balanceReminderAt: null, balanceDueReminderAt: null } : {}),
+        },
+      });
+      // Permintaan klien yang masih menunggu otomatis selesai karena jadwal sudah diatur tim.
+      await tx.rescheduleRequest.updateMany({
+        where: { bookingId: b.id, status: "PENDING" },
+        data: { status: "REJECTED", decisionNote: "Jadwal sudah diatur langsung oleh tim Fazt", decidedById: u.id, decidedAt: new Date() },
+      });
+      await tx.rescheduleRequest.create({
+        data: {
+          bookingId: b.id,
+          fromStartAt: b.startAt,
+          toStartAt: startAt,
+          reason: `Diubah oleh tim Fazt${note ? `: ${note}` : ""}`,
+          status: "APPROVED",
+          decisionNote: note || null,
+          decidedById: u.id,
+          decidedAt: new Date(),
+        },
+      });
+      return { keepPhotographer };
+    });
+    if ("problem" in result && result.problem) return { error: SLOT_REASON[result.problem] };
+    await audit(u.id, "reschedule.admin", "Booking", b.id, { from: b.startAt, to: startAt, note: note || null });
+    if (f.get("sendEmail") === "on") after(() => notifyBooking("rescheduleApproved", b.id));
+    after(() => askPhotographer(b.id, { force: true }));
+    revalidatePath(`/admin/bookings/${b.id}`);
+    revalidatePath(`/b/${b.code}`);
+    revalidatePath("/admin");
+    return {
+      ok: result.keepPhotographer
+        ? "Jadwal dipindah"
+        : "Jadwal dipindah. Fotografer sebelumnya bentrok di jam baru, jadi otomatis diganti fotografer lain yang bebas.",
+    };
   } catch (e) {
     return fail(e);
   }

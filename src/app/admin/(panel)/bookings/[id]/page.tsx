@@ -21,7 +21,7 @@ import { fmtDateTime, waLink } from "@/lib/util";
 import { balanceDueAt, balanceNoticeAt, balanceWaText } from "@/lib/balance";
 import { bookingBriefText, photographerIntroText } from "@/lib/photographer-wa";
 import { cn } from "@/lib/utils";
-import { requestBalance, deleteExtraItem, addPayment, assignPhotographer, decideReschedule, deleteBooking, deleteGallery, deletePayment, deletePhoto, reviewProof, setBookingStatus, togglePortfolioPhoto } from "../../../actions";
+import { requestBalance, setDiscount, adminReschedule, deleteExtraItem, addPayment, assignPhotographer, decideReschedule, deleteBooking, deleteGallery, deletePayment, deletePhoto, reviewProof, setBookingStatus, togglePortfolioPhoto } from "../../../actions";
 import { Textarea } from "@/components/ui/textarea";
 import { RawFilesPanel } from "@/components/staff/raw-files";
 import { ConfirmButton } from "@/components/admin/confirm-button";
@@ -189,6 +189,32 @@ export default async function BookingDetail({ params }: { params: Promise<{ id: 
         </p>
       )}
 
+      {can("bookings.manage") && ["PENDING_DP", "CONFIRMED"].includes(b.status) && !b.checkedInAt && (
+        <Panel title="Ubah jadwal (admin)" description="Pindahkan jadwal langsung tanpa permintaan klien. Tidak memakai jatah reschedule klien; ketersediaan fotografer tetap dicek." data-testid="admin-reschedule">
+          <ActionForm action={adminReschedule} submitLabel="Pindahkan jadwal" submitSize="default" confirmText="Pindahkan jadwal booking ini?">
+            <input type="hidden" name="bookingId" value={b.id} />
+            <div className="grid gap-3 sm:grid-cols-[1fr_1fr_2fr]">
+              <div className="space-y-1.5">
+                <Label htmlFor="rs-date">Tanggal baru</Label>
+                <Input id="rs-date" name="date" type="date" required defaultValue={b.startAt.toLocaleDateString("en-CA", { timeZone: tz })} />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="rs-time">Jam mulai ({tz.split("/").pop()?.replace("_", " ")})</Label>
+                <Input id="rs-time" name="time" type="time" step={900} required defaultValue={b.startAt.toLocaleTimeString("en-GB", { timeZone: tz, hour: "2-digit", minute: "2-digit" })} />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="rs-note">Catatan (opsional, tampil ke klien)</Label>
+                <Input id="rs-note" name="note" placeholder="mis. permintaan klien via WhatsApp" />
+              </div>
+            </div>
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" name="sendEmail" defaultChecked={!!b.client.email} disabled={!b.client.email} className="accent-[var(--primary)]" />
+              Email jadwal baru ke klien{b.client.email ? "" : " (klien tidak punya email)"}
+            </label>
+          </ActionForm>
+        </Panel>
+      )}
+
       {b.reschedules.length > 0 && (
         <Panel title="Reschedule" description={`Jatah klien 1x · terpakai ${b.rescheduleCount}x`} data-testid="admin-reschedules">
           <ul className="divide-y text-sm">
@@ -197,7 +223,7 @@ export default async function BookingDetail({ params }: { params: Promise<{ id: 
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div>
                     <p className="font-medium">{fmtDateTime(r.fromStartAt, tz)} → {fmtDateTime(r.toStartAt, tz)}</p>
-                    <p className="text-muted-foreground">Alasan klien: {r.reason}</p>
+                    <p className="text-muted-foreground">{r.reason.startsWith("Diubah oleh tim") ? r.reason : `Alasan klien: ${r.reason}`}</p>
                     {r.status !== "PENDING" && (
                       <p className="text-xs text-muted-foreground">
                         {r.status === "APPROVED" ? "Disetujui" : "Ditolak"}{r.decidedBy ? ` oleh ${r.decidedBy.name}` : ""}{r.decidedAt ? ` · ${fmtDateTime(r.decidedAt, tz)}` : ""}{r.decisionNote ? ` · ${r.decisionNote}` : ""}
@@ -417,11 +443,33 @@ export default async function BookingDetail({ params }: { params: Promise<{ id: 
               </div>
             </ActionForm>
           )}
-          {can("payments.manage") && b.status !== "CANCELLED" && b.status !== "PENDING_DP" && (
+          {can("payments.manage") && !["CANCELLED", "COMPLETED"].includes(b.status) && (
+            <ActionForm action={setDiscount} submitLabel="Simpan diskon" submitSize="default" submitVariant="outline" className="mt-4 border-t pt-4" data-testid="discount-form">
+              <input type="hidden" name="bookingId" value={b.id} />
+              <p className="font-semibold">Diskon</p>
+              <div className="grid gap-3 sm:grid-cols-[1fr_2fr]">
+                <div className="space-y-1.5">
+                  <Label htmlFor="discount">Nominal diskon (Rp)</Label>
+                  <Input id="discount" name="discount" inputMode="numeric" defaultValue={b.discountAmount} required />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="discount-reason">Alasan (opsional)</Label>
+                  <Input id="discount-reason" name="reason" placeholder="mis. nego paket, kompensasi telat" />
+                </div>
+              </div>
+              <label className="flex items-center gap-2 text-sm">
+                <input type="checkbox" name="sendEmail" disabled={!b.client.email} className="accent-[var(--primary)]" />
+                Email invoice terbaru ke klien{b.client.email ? "" : " (klien tidak punya email)"}
+              </label>
+            </ActionForm>
+          )}
+          {can("payments.manage") && b.status !== "CANCELLED" && (
             <div className="mt-4 border-t pt-4" data-testid="balance-request">
-              <p className="font-semibold">Tagihan pelunasan (link bayar online)</p>
+              <p className="font-semibold">{b.status === "PENDING_DP" ? "Biaya tambahan & invoice baru" : "Tagihan pelunasan (link bayar online)"}</p>
               <p className="mt-0.5 text-xs text-muted-foreground">
-                Klien bayar sisa tagihan lewat payment gateway tanpa login. Bisa tambah biaya tambahan dulu (transport, tambah foto, dll.); invoice online lama otomatis diganti dengan nominal baru.
+                {b.status === "PENDING_DP"
+                  ? "Klien belum bayar DP. Tambah biaya (transport, tambah orang, dll.) supaya invoice & total ikut diperbarui; klien menerima invoice terbaru. DP minimal tidak berubah."
+                  : "Klien bayar sisa tagihan lewat payment gateway tanpa login. Bisa tambah biaya tambahan dulu (transport, tambah foto, dll.); invoice online lama otomatis diganti dengan nominal baru."}
                 {lastRequest && <> Terakhir dikirim {fmtDateTime(lastRequest.createdAt, tz)}{lastRequest.user ? ` oleh ${lastRequest.user.name}` : ""}.</>}
               </p>
               {due > 0 && b.status === "CONFIRMED" && (
@@ -432,7 +480,7 @@ export default async function BookingDetail({ params }: { params: Promise<{ id: 
                   {b.balanceDueReminderAt && ` ✓ Pengingat hari tenggat terkirim ${fmtDateTime(b.balanceDueReminderAt, tz)}.`}
                 </p>
               )}
-              <ActionForm action={requestBalance} submitLabel={due > 0 ? `Kirim tagihan ${rupiah(due)}` : "Tambah biaya & kirim tagihan"} submitSize="default" className="mt-3">
+              <ActionForm action={requestBalance} submitLabel={b.status === "PENDING_DP" ? "Simpan & buat invoice baru" : due > 0 ? `Kirim tagihan ${rupiah(due)}` : "Tambah biaya & kirim tagihan"} submitSize="default" className="mt-3">
                 <input type="hidden" name="bookingId" value={b.id} />
                 <div className="grid gap-3 sm:grid-cols-[2fr_1fr]">
                   <div className="space-y-1.5">
@@ -449,7 +497,7 @@ export default async function BookingDetail({ params }: { params: Promise<{ id: 
                   Kirim email ke klien{b.client.email ? ` (${b.client.email})` : " (klien tidak punya email)"}
                 </label>
               </ActionForm>
-              {due > 0 && (
+              {due > 0 && b.status !== "PENDING_DP" && (
                 <div className="mt-3 flex flex-wrap items-center gap-2">
                   <Button asChild size="sm" className="bg-[#25D366] text-white hover:bg-[#1ebe5b]">
                     <a href={waLink(b.client.phone, waBalance)} target="_blank" rel="noreferrer" data-testid="balance-wa"><MessageCircle /> Kirim via WhatsApp</a>

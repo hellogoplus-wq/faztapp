@@ -26,7 +26,7 @@ export const NOTIFY_LABEL: Record<NotifyKind, string> = {
 };
 
 /** Kirim notifikasi email ke klien pemilik booking. Aman dipanggil di mana saja (tidak melempar error). */
-export async function notifyBooking(kind: NotifyKind, bookingId: string, extra: { note?: string; amount?: number } = {}) {
+export async function notifyBooking(kind: NotifyKind, bookingId: string, extra: { note?: string; amount?: number; updated?: boolean } = {}) {
   try {
     const cfg = await getSetting("email");
     const b = await db.booking.findUnique({ where: { id: bookingId }, include: { client: true, city: true, package: { include: { service: true } }, gallery: true } });
@@ -53,6 +53,8 @@ export async function notifyBooking(kind: NotifyKind, bookingId: string, extra: 
           subject: t("mail.createdSubject", { code: b.code, amount: rupiah(Math.max(0, b.depositAmount - b.paidAmount)) }),
           title: t("mail.createdTitle", { name }),
           lines: [
+            ...(extra.updated ? [t("mail.invUpdated")] : []),
+            ...(extra.updated && extra.note ? [t("mail.balExtra", { note: esc(extra.note) })] : []),
             `<b>${what}</b><br>${esc(when)} · Fazt ${esc(cityName(locale, b.city.name))}<br>${esc(b.location)}`,
             t("mail.createdTotal", { total: rupiah(b.total), dp: rupiah(b.depositAmount) }),
             ...(b.city.paymentInstructions && locale === "id" ? [esc(b.city.paymentInstructions)] : []),
@@ -102,7 +104,7 @@ export async function notifyBooking(kind: NotifyKind, bookingId: string, extra: 
           subject: t("mail.balSubject", { amount: rupiah(due), code: b.code }),
           title: t("mail.balTitle", { name }),
           lines: [
-            ...(before > 0 ? [t("mail.balLatest")] : []),
+            ...(before > 0 || extra.updated ? [t("mail.balLatest")] : []),
             t("mail.balLine", { what, when: esc(when) }),
             t("mail.balAmount", { total: rupiah(b.total), paid: rupiah(b.paidAmount), due: rupiah(due) }),
             ...(extra.note ? [t("mail.balExtra", { note: esc(extra.note) })] : []),
