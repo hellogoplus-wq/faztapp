@@ -8,6 +8,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { ActionForm } from "@/components/action-form";
 import { db } from "@/lib/db";
+import { ShootRateFields } from "@/components/staff/shoot-rate-fields";
 import { applyPhotographer } from "./actions";
 
 export const dynamic = "force-dynamic";
@@ -141,6 +142,11 @@ export default async function JoinPage({ searchParams }: { searchParams: Promise
                     <Label htmlFor="experience">Pengalaman foto</Label>
                     <Textarea id="experience" name="experience" required rows={4} placeholder="Sudah berapa lama memotret? Jenis sesi yang biasa kamu kerjakan (wisuda, keluarga, couple, event)?" />
                   </div>
+                  <fieldset className="space-y-2">
+                    <legend className="text-sm font-medium">Rate shoot only (opsional)</legend>
+                    <p className="text-xs text-muted-foreground">Bayaran yang kamu harapkan untuk memotret saja, tanpa edit. Jadi bahan obrolan saat interview, bukan rate final.</p>
+                    <ShootRateFields inputClassName="h-11" />
+                  </fieldset>
                   {field("availability", "Kapan biasanya kamu bisa motret? (opsional)", { placeholder: "mis. Sabtu–Minggu, weekday sore" })}
                   <label className="flex items-start gap-2 text-sm">
                     <input type="checkbox" name="agree" required className="mt-0.5 size-4 accent-[var(--primary)]" />

@@ -9,6 +9,7 @@ import { db } from "@/lib/db";
 import { requirePagePerm } from "@/lib/auth";
 import { MessageCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { shootRatesText } from "@/lib/shoot-rate";
 import { fmtDateTime, waLink } from "@/lib/util";
 import { bookingBriefText, photographerIntroText } from "@/lib/photographer-wa";
 
@@ -121,6 +122,7 @@ export default async function PhotographersPage() {
                 )}
               </p>
               <p className="text-sm"><span className="text-muted-foreground">Area: </span>{areas.length ? areas.join(", ") : "–"}</p>
+              <p className="text-sm" data-testid="photographer-rates"><span className="text-muted-foreground">Rate shoot only: </span>{shootRatesText(p) ?? "belum diisi"}</p>
               {(p.gear || p.style || p.bio) && (
                 <details className="text-sm">
                   <summary className="cursor-pointer text-primary">Profil, gear & gaya</summary>

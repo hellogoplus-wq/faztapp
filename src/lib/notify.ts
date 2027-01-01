@@ -3,6 +3,7 @@ import { db } from "./db";
 import { esc, layout, sendEmail } from "./email";
 import { getSetting } from "./settings";
 import { rupiah } from "./pricing";
+import { shootRatesText } from "./shoot-rate";
 import { fmtDateTime } from "./util";
 import { translator } from "@/i18n/server";
 import { isLocale, LOCALE_META, type Locale } from "@/i18n/config";
@@ -233,6 +234,7 @@ export async function notifyTeamApplication(appId: string) {
         ...(a.instagram ? [`Instagram: ${esc(a.instagram)}`] : []),
         ...(a.portfolioUrl ? [`Portfolio: <a href="${esc(a.portfolioUrl)}">${esc(a.portfolioUrl)}</a>`] : []),
         `Gear: ${esc(a.gear)}`,
+        ...(shootRatesText(a) ? [`Rate shoot only: ${shootRatesText(a)}`] : []),
         `Pengalaman: ${esc(a.experience)}`,
       ],
       cta: { label: "Proses di panel (chat WA / jadwalkan Zoom)", url: `${app}/admin/pelamar` },

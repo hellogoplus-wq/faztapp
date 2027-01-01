@@ -81,7 +81,17 @@ export async function approveApplication(_: FormState, f: FormData): Promise<For
       if (!(await tx.userRole.findFirst({ where: { userId: user.id, roleId: role.id, cityId } }))) {
         await tx.userRole.create({ data: { userId: user.id, roleId: role.id, cityId } });
       }
-      await tx.user.update({ where: { id: user.id }, data: { takesSessions: true, active: true } });
+      await tx.user.update({
+        where: { id: user.id },
+        data: {
+          takesSessions: true,
+          active: true,
+          // Kosong di pendaftaran = biarkan rate yang sudah ada di akun.
+          shootRate30: a.shootRate30 ?? undefined,
+          shootRate60: a.shootRate60 ?? undefined,
+          shootRate120: a.shootRate120 ?? undefined,
+        },
+      });
       await tx.photographerApplication.update({ where: { id: a.id }, data: { status: "APPROVED", userId: user.id } });
       return user;
     });

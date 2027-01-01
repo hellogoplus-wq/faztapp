@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
 import { requireUser, userCan } from "@/lib/auth";
 import { audit } from "@/lib/util";
+import { parseShootRates } from "@/lib/shoot-rate";
 
 /** Fotografer mengambil sesi yang belum punya fotografer (siapa cepat, tapi hanya di kotanya). */
 export async function claimSession(bookingId: string) {
@@ -35,6 +36,7 @@ export async function saveMyProfile(_: import("@/lib/form").FormState, f: FormDa
     const bd = str(f, "birthDate");
     if (bd && !/^\d{4}-\d{2}-\d{2}$/.test(bd)) return { error: "Tanggal lahir tidak valid" };
     const ig = str(f, "instagram").replace(/^@/, "").replace(/^https?:\/\/(www\.)?instagram\.com\//i, "").replace(/\/.*$/, "");
+    const rates = parseShootRates(f);
     const clip = (k: string, n: number) => str(f, k).slice(0, n) || null;
     await db.user.update({
       where: { id: me.id },
@@ -47,6 +49,7 @@ export async function saveMyProfile(_: import("@/lib/form").FormState, f: FormDa
         bio: clip("bio", 2000),
         gear: clip("gear", 2000),
         style: clip("style", 2000),
+        ...rates,
         bankName: clip("bankName", 60),
         bankAccount: clip("bankAccount", 40),
         bankHolder: clip("bankHolder", 120),

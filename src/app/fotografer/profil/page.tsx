@@ -5,6 +5,7 @@ import { F } from "@/components/admin/form-bits";
 import { AvatarUpload } from "@/app/akun/avatar";
 import { db } from "@/lib/db";
 import { requirePagePerm } from "@/lib/auth";
+import { ShootRateFields } from "@/components/staff/shoot-rate-fields";
 import { saveMyArea, saveMyProfile } from "../actions";
 import { Check } from "@/components/admin/form-bits";
 import { userCan } from "@/lib/auth";
@@ -70,6 +71,12 @@ export default async function PhotographerProfile() {
           <Area label="Alat yang dipakai" name="gear" value={u.gear} placeholder="mis. Sony A7 IV, 24-70mm f/2.8, 85mm f/1.8, Godox V1, reflektor" />
           <Area label="Style foto" name="style" value={u.style} placeholder="mis. candid, warm tone, golden hour, editorial, banyak arahan pose" />
           <Area label="Tentang kamu & karakter" name="bio" value={u.bio} rows={4} placeholder="mis. Sabar dengan anak-anak, suka ngobrol biar klien rileks, pengalaman 4 tahun wisuda & keluarga" />
+        </section>
+
+        <section className="space-y-3">
+          <h2 className="text-2xl">Rate shoot only</h2>
+          <p className="text-sm text-muted-foreground">Rate yang kamu ajukan untuk memotret saja, tanpa edit. Hanya terlihat oleh Owner/admin dan tidak mengubah komisi sesi kamu.</p>
+          <ShootRateFields values={u} />
         </section>
 
         <section className="space-y-3">

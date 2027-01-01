@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import type { FormState } from "@/lib/form";
+import { parseShootRates, type ShootRates } from "@/lib/shoot-rate";
 import { notifyApplicant, notifyTeamApplication } from "@/lib/notify";
 
 const schema = z.object({
@@ -35,6 +36,12 @@ export async function applyPhotographer(_: FormState, f: FormData): Promise<Form
   const parsed = schema.safeParse(raw);
   if (!parsed.success) return { error: parsed.error.issues[0].message };
   const d = parsed.data;
+  let rates: ShootRates;
+  try {
+    rates = parseShootRates(f);
+  } catch (e) {
+    return { error: (e as Error).message };
+  }
   if (f.get("agree") !== "on") return { error: "Centang persetujuan dulu ya" };
   const cityId = d.cityId && d.cityId !== "lainnya" ? ((await db.city.findUnique({ where: { id: d.cityId } }))?.id ?? null) : null;
   if (!cityId && !d.cityOther) return { error: "Pilih kota kamu atau tulis kotanya" };
@@ -55,6 +62,7 @@ export async function applyPhotographer(_: FormState, f: FormData): Promise<Form
       gear: d.gear,
       experience: d.experience,
       availability: d.availability || null,
+      ...rates,
     },
   });
   after(() => notifyApplicant(app.id, "received"));

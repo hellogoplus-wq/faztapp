@@ -54,6 +54,9 @@ const waitFor = async (fn, ms = 8000) => {
     await a.fill("#portfolioUrl", "https://example.com/portfolio");
     await a.fill("#gear", "Sony A7 III, 35mm f/1.8");
     await a.fill("#experience", "3 tahun foto wisuda dan keluarga");
+    await a.fill("#shootRate30", "150.000");
+    await a.fill("#shootRate60", "250000");
+    await a.fill("#shootRate120", "450.000");
     await a.check("input[name=agree]");
     await a.getByRole("button", { name: "Kirim pendaftaran" }).click();
     ok(await seen(a.locator("[data-testid=apply-sent]"), 15000), "pendaftaran terkirim");
@@ -82,6 +85,7 @@ const waitFor = async (fn, ms = 8000) => {
     await owner.goto(`${BASE}/admin/pelamar`);
     const card = owner.locator("[data-testid=applicant]", { hasText: name });
     ok(await seen(card), "owner melihat pendaftar di menu Pendaftar fotografer");
+    ok(await seen(card.locator("[data-testid=applicant-rates]", { hasText: "30 menit Rp150.000 · 60 menit Rp250.000 · 120 menit Rp450.000" })), "rate shoot only 30/60/120 menit tampil di kartu pendaftar");
     const wa = await card.locator("[data-testid=applicant-wa]").getAttribute("href");
     ok(wa.startsWith("https://api.whatsapp.com/send?phone=6281298765432&text="), "tombol Chat WhatsApp ke nomor pendaftar (format 62)");
 
@@ -116,6 +120,17 @@ const waitFor = async (fn, ms = 8000) => {
     await f.fill("#rp-pass", "fotobaru88");
     await f.getByRole("button", { name: "Simpan password baru" }).click();
     ok(await f.waitForURL(/\/fotografer/, { timeout: 15000 }).then(() => true, () => false), "fotografer baru buat password lewat OTP → masuk portal fotografer");
+
+    // ── Rate shoot only di profil ──
+    await f.goto(`${BASE}/fotografer/profil`);
+    ok((await f.inputValue("#shootRate60")) === "250.000", "rate dari pendaftaran terbawa ke profil fotografer");
+    await f.fill("#shootRate60", "275.000");
+    await f.fill("#shootRate120", "");
+    await f.getByRole("button", { name: "Simpan profil" }).click();
+    ok(await toast(f, "Profil disimpan"), "fotografer mengubah rate shoot only");
+    await owner.goto(`${BASE}/admin/fotografer`);
+    ok(await seen(owner.locator("[data-testid=photographer-card]", { hasText: name }).getByText("30 menit Rp150.000 · 60 menit Rp275.000", { exact: false })), "daftar Fotografer menampilkan rate terbaru");
+    await f.goto(`${BASE}/fotografer`);
 
     // ── S&K mitra + batas upload ──
     ok(await seen(f.locator("[data-testid=terms-banner]")), "portal: banner wajib setujui S&K mitra");

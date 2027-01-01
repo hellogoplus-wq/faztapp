@@ -146,6 +146,9 @@ model User {
   bio                 String?             @db.Text // tentang diri / karakter
   gear                String?             @db.Text // kamera, lensa, lighting
   style               String?             @db.Text // gaya foto
+  shootRate30         Int? // rate shoot only yang diajukan fotografer (Rupiah)
+  shootRate60         Int?
+  shootRate120        Int?
   address             String?             @db.Text
   birthDate           DateTime?           @db.Date
   bankName            String?
@@ -808,6 +811,9 @@ model PhotographerApplication {
   gear         String    @db.Text
   experience   String    @db.Text
   availability String?
+  shootRate30  Int? // rate shoot only yang diajukan fotografer (Rupiah)
+  shootRate60  Int?
+  shootRate120 Int?
   status       String    @default("NEW") // NEW | CONTACTED | INTERVIEW | APPROVED | REJECTED
   interviewAt  DateTime?
   meetingUrl   String?

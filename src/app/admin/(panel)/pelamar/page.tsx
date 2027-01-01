@@ -10,6 +10,7 @@ import { AdminPage } from "@/components/admin/page";
 import { Check } from "@/components/admin/form-bits";
 import { db } from "@/lib/db";
 import { requirePagePerm } from "@/lib/auth";
+import { shootRatesText } from "@/lib/shoot-rate";
 import { fmtDateTime, waLink } from "@/lib/util";
 import { googleCalendarUrl } from "@/lib/ics";
 import { cn } from "@/lib/utils";
@@ -121,6 +122,7 @@ export default async function ApplicantsPage({ searchParams }: { searchParams: P
                 <div><dt className="text-muted-foreground">Kamera & lensa</dt><dd className="whitespace-pre-line">{a.gear}</dd></div>
                 <div><dt className="text-muted-foreground">Pengalaman</dt><dd className="whitespace-pre-line">{a.experience}</dd></div>
                 <div><dt className="text-muted-foreground">Waktu motret</dt><dd>{a.availability ?? "–"}</dd></div>
+                <div className="md:col-span-3" data-testid="applicant-rates"><dt className="text-muted-foreground">Rate shoot only</dt><dd>{shootRatesText(a) ?? "–"}</dd></div>
               </dl>
 
               {a.interviewAt && (
